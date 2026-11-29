@@ -47,7 +47,7 @@ The effect also checks the mapped library. It loads only if that path contains `
 
 ## Requirements
 
-Plasma 6 is the desktop, not a distribution. The wallpaper plugin needs a Plasma 6 session. The installer prefers `pacman -Q kwin` and, if that is missing, reads `/usr/lib/libkwin.so.6`. It will not run as root.
+Plasma 6. The wallpaper plugin needs a Plasma 6 session. The installer prefers `pacman -Q kwin` and, if that is missing, reads `/usr/lib/libkwin.so.6`. It will not run as root.
 
 Already part of that session: `kwin`, plasmashell, and a user systemd instance.
 
