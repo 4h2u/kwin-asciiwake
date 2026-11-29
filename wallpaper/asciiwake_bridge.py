@@ -52,9 +52,10 @@ def note_poll(value) -> int:
 
 
 def cursor_due() -> bool:
+    # 8 ms floor. POLL_MS must not drop samples; the two 16 ms clocks alias.
     global _LAST_CURSOR
     now = time.monotonic()
-    if (now - _LAST_CURSOR) * 1000 < POLL_MS:
+    if (now - _LAST_CURSOR) * 1000 < 8:
         return False
     _LAST_CURSOR = now
     return True
@@ -125,7 +126,7 @@ def state_hash(image: str) -> str:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
         mtime = 0
-    return hashlib.sha256(f"{image}:{mtime}:{COLS}x{ROWS}:{LIFT}".encode()).hexdigest()
+    return hashlib.sha256(f"{image}:{mtime}:{COLS}x{ROWS}:{LIFT}:fit".encode()).hexdigest()
 
 
 def convert_blocking(image: str) -> tuple[bool, str]:

@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""ASCII-Glyphenraster als PNG rendern (Pillow), fuer den Wallpaper-Hintergrund.
+"""ASCII-Glyphenraster als PNG. Das Foto wird nicht beschnitten.
 
-  vendor/ascii-venv/bin/python tools/glyph_png.py bild.jpg \
-      --cols 300 --rows 101 --lift 0.35 --width 1920 --height 1080 \
-      --out .../contents/ui/base.png
+  python3 glyph_png.py bild.jpg --cols 300 --width 1920 --out base.png
 
-Damit muss QML die 30k Zeichen nicht bei jedem Repaint neu zeichnen.
+--cols ist die Zellzahl der längeren Seite, nicht eine feste Breite.
+--rows und --height werden ignoriert.
 """
 from __future__ import annotations
 
@@ -15,6 +14,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from glyph_fit import fit_grid, source_size
+
 RAMP = " .:-=+*#%@"
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
 
@@ -22,10 +23,14 @@ FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
-    ap.add_argument("--cols", type=int, default=300)
-    ap.add_argument("--rows", type=int, default=101)
-    ap.add_argument("--width", type=int, default=1920)
-    ap.add_argument("--height", type=int, default=1080)
+    ap.add_argument("--cols", type=int, default=300,
+                    help="Zellzahl der längeren Seite")
+    ap.add_argument("--rows", type=int, default=0,
+                    help="ignoriert, das Verhältnis kommt vom Foto")
+    ap.add_argument("--width", type=int, default=1920,
+                    help="Pixellänge der längeren Seite")
+    ap.add_argument("--height", type=int, default=0,
+                    help="ignoriert, das Verhältnis kommt vom Foto")
     ap.add_argument("--lift", type=float, default=0.35)
     ap.add_argument("--ramp", default=RAMP)
     ap.add_argument("--scale", type=int, default=2,
@@ -33,14 +38,18 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
+    src_w, src_h = source_size(Path(args.image))
+    cols, rows, png_w, png_h = fit_grid(
+        src_w, src_h, max(8, args.cols), max(64, args.width))
     raw = subprocess.run(
         ["convert", str(args.image), "-colorspace", "sRGB",
-         "-resize", f"{args.cols}x{args.rows}^", "-gravity", "center",
-         "-extent", f"{args.cols}x{args.rows}", "-depth", "8", "rgb:-"],
+         "-resize", f"{cols}x{rows}!", "-depth", "8", "rgb:-"],
         check=True, capture_output=True).stdout
+    if len(raw) != cols * rows * 3:
+        raise SystemExit(f"rgb size {len(raw)} != {cols * rows * 3}")
 
     ramp = args.ramp
-    count = args.cols * args.rows
+    count = cols * rows
     lums = []
     rgbs = []
     lift = max(0.0, min(1.0, args.lift))
@@ -57,25 +66,25 @@ def main() -> int:
         chars[i] = ramp[round(rank / (count - 1) * (len(ramp) - 1))]
 
     scale = max(1, args.scale)
-    cw = args.width / args.cols
-    ch = args.height / args.rows
+    cw = png_w / cols
+    ch = png_h / rows
     font = ImageFont.truetype(FONT, max(4, round(ch * scale)))
-    img = Image.new("RGB", (args.width * scale, args.height * scale), (0, 0, 0))
+    img = Image.new("RGB", (png_w * scale, png_h * scale), (0, 0, 0))
     draw = ImageDraw.Draw(img)
-    for r in range(args.rows):
-        for c in range(args.cols):
-            i = r * args.cols + c
+    for r in range(rows):
+        for c in range(cols):
+            i = r * cols + c
             if chars[i] == " ":
                 continue
             draw.text((c * cw * scale, (r * ch + ch * 0.55) * scale), chars[i],
                       font=font, fill=rgbs[i], anchor="lm")
 
     if scale > 1:
-        img = img.resize((args.width, args.height), Image.LANCZOS)
+        img = img.resize((png_w, png_h), Image.LANCZOS)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)
-    print(f"{out}: {args.cols}x{args.rows} @ {args.width}x{args.height}")
+    print(f"{out}: {cols}x{rows} @ {png_w}x{png_h} from {src_w}x{src_h}")
     return 0
 
 

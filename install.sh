@@ -122,6 +122,7 @@ cp -a "$ROOT/wallpaper/org.fj.asciiwake/." "$WALL/"
 install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.py"
 install -Dm755 "$ROOT/wallpaper/glyph_cells.py" "$BRIDGE/glyph_cells.py"
 install -Dm755 "$ROOT/wallpaper/glyph_png.py" "$BRIDGE/glyph_png.py"
+install -Dm755 "$ROOT/wallpaper/glyph_fit.py" "$BRIDGE/glyph_fit.py"
 install -Dm644 "$ROOT/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$ROOT/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
 cat > "$UNIT_D/asciiwake-bridge.service" <<EOF

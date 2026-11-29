@@ -21,5 +21,9 @@
       <label>Cursor sample interval</label>
       <default>16</default>
     </entry>
+    <entry name="Smooth" type="Int">
+      <label>Motion mode</label>
+      <default>0</default>
+    </entry>
   </group>
 </kcfg>

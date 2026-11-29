@@ -14,10 +14,31 @@ Item {
     property var body: ({})
     property real pointerX: -1
     property real pointerY: -1
+    property real aimX: -1
+    property real aimY: -1
+    property int live: 0
+    property int smoothMode: 0
+    property real lastTick: 0
     property real lastInput: 0
 
-    readonly property real cw: width / Math.max(1, columns)
-    readonly property real ch: height / Math.max(1, rows)
+    readonly property real contentW: {
+        if (width <= 0 || height <= 0 || columns < 1 || rows < 1)
+            return 0
+        var grid = columns / rows
+        var view = width / height
+        return view > grid ? height * grid : width
+    }
+    readonly property real contentH: {
+        if (width <= 0 || height <= 0 || columns < 1 || rows < 1)
+            return 0
+        var grid = columns / rows
+        var view = width / height
+        return view > grid ? height : width / grid
+    }
+    readonly property real contentX: (width - contentW) / 2
+    readonly property real contentY: (height - contentH) / 2
+    readonly property real cw: contentW / Math.max(1, columns)
+    readonly property real ch: contentH / Math.max(1, rows)
     readonly property real fontPx: ch
     readonly property string family: "DejaVu Sans Mono"
     // Pixelwerte sind für 1920 px Breite gebaut. fit ist gedeckelt, damit ein
@@ -38,20 +59,37 @@ Item {
     // 48 px ist die harte Grenze für die Schleife. Darüber werden es
     // tausende Zellen pro Frame und plasmashell hängt.
     readonly property real radius: Math.max(6, Math.min(48, clampRadius(radiusSetting) * fit))
-    readonly property int poolSize: 100
+    readonly property int poolSize: smoothMode === 1 ? 36 : 28
 
     function note(px, py) {
-        pointerX = px
-        pointerY = py
+        if (contentW <= 0 || px < contentX || py < contentY
+                || px > contentX + contentW || py > contentY + contentH) {
+            pointerX = -1
+            pointerY = -1
+            aimX = -1
+            aimY = -1
+            return
+        }
+        aimX = px
+        aimY = py
+        if (pointerX < 0) {
+            pointerX = px
+            pointerY = py
+        }
         lastInput = Date.now()
-        if (!ticker.running)
-            ticker.start()
+        ticker.running = true
     }
 
     function leave() {
     }
 
-    readonly property int pad: Math.min(320, Math.max(96, Math.round(280 * fit)))
+    readonly property int pad: smoothMode === 1
+        ? Math.min(160, Math.max(64, Math.round(48 * fit)))
+        : Math.min(320, Math.max(96, Math.round(280 * fit)))
+    onSmoothModeChanged: {
+        body = ({})
+        live = 0
+    }
 
     function paintItems() {
         if (pointerX < 0 || pointerY < 0) {
@@ -64,51 +102,60 @@ Item {
         overlay.requestPaint()
     }
 
+    function nearest(px, py, x0, y0, x1, y1) {
+        var vx = x1 - x0
+        var vy = y1 - y0
+        var len2 = vx * vx + vy * vy
+        var t = 0
+        if (len2 > 0.01)
+            t = Math.max(0, Math.min(1, ((px - x0) * vx + (py - y0) * vy) / len2))
+        var qx = x0 + t * vx
+        var qy = y0 + t * vy
+        var dx = px - qx
+        var dy = py - qy
+        return { dx: dx, dy: dy, d: Math.sqrt(dx * dx + dy * dy) }
+    }
+
     function physics() {
         if (pointerX < 0 || pointerY < 0)
             return
+        var x0 = pointerX
+        var y0 = pointerY
+        var x1 = aimX >= 0 ? aimX : pointerX
+        var y1 = aimY >= 0 ? aimY : pointerY
+        pointerX = x1
+        pointerY = y1
+        var nowMs = Date.now()
+        var dt = lastTick > 0 ? Math.max(8, Math.min(34, nowMs - lastTick)) : 8
+        lastTick = nowMs
+        var step = dt / 16
         var R = radius
         if (!(R >= 6 && R <= 48))
             R = 16
-        var c0 = Math.max(0, Math.floor((pointerX - R) / cw))
-        var c1 = Math.min(columns - 1, Math.floor((pointerX + R) / cw))
-        var r0 = Math.max(0, Math.floor((pointerY - R) / ch))
-        var r1 = Math.min(rows - 1, Math.floor((pointerY + R) / ch))
+        if (smoothMode === 1)
+            R = Math.max(6, Math.min(R, 8 * fit))
         var now = Date.now()
-
-        for (var r = r0; r <= r1; ++r) {
-            for (var c = c0; c <= c1; ++c) {
-                var i = r * columns + c
-                if (body[i])
-                    continue
-                var cx = c * cw + cw / 2
-                var cy = r * ch + ch / 2
-                var dx = cx - pointerX
-                var dy = cy - pointerY
-                if (dx * dx + dy * dy < R * R)
-                    body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
-            }
-        }
+        var damp = Math.pow(0.84, step)
+        var pushing = now - lastInput < 160
 
         for (var key in body) {
             var b = body[key]
             var i2 = +key
             var col = i2 % columns
             var row = (i2 / columns) | 0
-            var px = col * cw + cw / 2
-            var py = row * ch + ch / 2
-            var dx2 = px - pointerX
-            var dy2 = py - pointerY
-            var d = Math.sqrt(dx2 * dx2 + dy2 * dy2)
-            if (d < R && d > 0.001 && now - lastInput < 160) {
-                var force = 1.4 * fit * (1 - d / R)
-                b.vx += (dx2 / d) * force
-                b.vy += (dy2 / d) * force
+            var px = contentX + col * cw + cw / 2
+            var py = contentY + row * ch + ch / 2
+            var hit = nearest(px, py, x0, y0, x1, y1)
+            var d = hit.d
+            if (d < R && d > 0.001 && pushing) {
+                var force = 1.4 * fit * step * (1 - d / R)
+                b.vx += (hit.dx / d) * force
+                b.vy += (hit.dy / d) * force
             }
-            b.vx += -0.085 * b.x
-            b.vy += -0.085 * b.y
-            b.vx *= 0.84
-            b.vy *= 0.84
+            b.vx += -0.085 * step * b.x
+            b.vy += -0.085 * step * b.y
+            b.vx *= damp
+            b.vy *= damp
             b.x += b.vx
             b.y += b.vy
             var off = Math.sqrt(b.x * b.x + b.y * b.y)
@@ -119,16 +166,56 @@ Item {
                 b.vx *= 0.5
                 b.vy *= 0.5
             }
-            if (d > R + 40 * fit && off < 0.35 &&
-                    Math.abs(b.vx) + Math.abs(b.vy) < 0.35)
+            var far = d > R + 40 * fit
+            var crowded = live >= poolSize && d > R
+            if ((far && off < 0.35 && Math.abs(b.vx) + Math.abs(b.vy) < 0.35)
+                    || (crowded && d > R + 8)) {
                 delete body[key]
+                live--
+            }
+        }
+        if (live < 0)
+            live = 0
+
+        var minX = Math.min(x0, x1) - R
+        var maxX = Math.max(x0, x1) + R
+        var minY = Math.min(y0, y1) - R
+        var maxY = Math.max(y0, y1) + R
+        var c0 = Math.max(0, Math.floor((minX - contentX) / cw))
+        var c1 = Math.min(columns - 1, Math.floor((maxX - contentX) / cw))
+        var r0 = Math.max(0, Math.floor((minY - contentY) / ch))
+        var r1 = Math.min(rows - 1, Math.floor((maxY - contentY) / ch))
+        for (var r = r0; r <= r1; ++r) {
+            for (var c = c0; c <= c1; ++c) {
+                if (smoothMode === 0 && ((c + r) & 1))
+                    continue
+                if (live >= poolSize)
+                    break
+                var i = r * columns + c
+                if (body[i])
+                    continue
+                var cx = contentX + c * cw + cw / 2
+                var cy = contentY + r * ch + ch / 2
+                if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
+                    body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
+                    live++
+                }
+            }
         }
         paintItems()
     }
 
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+    }
+
     Image {
         id: base
-        anchors.fill: parent
+        x: root.contentX
+        y: root.contentY
+        width: root.contentW
+        height: root.contentH
         source: "base.png"
         fillMode: Image.Stretch
         cache: true
@@ -157,8 +244,8 @@ Item {
                     continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
-                var ex = col * root.cw - ox
-                var ey = row * root.ch - oy
+                var ex = root.contentX + col * root.cw - ox
+                var ey = root.contentY + row * root.ch - oy
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
                 ctx.fillStyle = "#000000"
@@ -171,7 +258,7 @@ Item {
 
     Timer {
         id: ticker
-        interval: 16
+        interval: 8
         repeat: true
         running: false
         onTriggered: {
@@ -185,9 +272,8 @@ Item {
                     break
                 }
             }
-            if (!moving && Date.now() - root.lastInput > 350) {
+            if (!moving && Date.now() - root.lastInput > 350)
                 running = false
-            }
         }
     }
 }

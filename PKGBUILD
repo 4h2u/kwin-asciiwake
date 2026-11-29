@@ -30,7 +30,7 @@ package() {
   cp -a "$startdir/effect/package" "$dest/effect/package"
   cp -a "$startdir/systemd/." "$dest/systemd/"
   mkdir -p "$dest/wallpaper"
-  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
+  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
   cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
   rm -rf "$dest/effect/build"
 

@@ -8,8 +8,7 @@ function asciiwakePoll() {
     }
 }
 var asciiwakeTimer = new QTimer();
-// Fest 16 ms. Nicht aus der Config: 0 oder 1 lässt den Timer durchdrehen
-// und kann die Sitzung einfrieren. Die Einstellung begrenzt nur die Bridge.
-asciiwakeTimer.interval = 16;
+// 8 ms: two samples per 60 Hz frame. 0 or 1 spins the timer.
+asciiwakeTimer.interval = 8;
 asciiwakeTimer.timeout.connect(asciiwakePoll);
 asciiwakeTimer.start();

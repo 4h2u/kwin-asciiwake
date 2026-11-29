@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Bild -> ASCII-Zeichenraster als QML-JS-Modul (echte Glyphen, keine Quads).
+"""Bild -> ASCII-Zeichenraster. Das Foto wird nicht beschnitten.
 
-  python3 tools/glyph_cells.py bild.jpg --cols 200 --rows 67 \
-      --out .../contents/ui/glyphcells.js
+  python3 glyph_cells.py bild.jpg --cols 300 --out glyphcells.js
+
+--cols ist die Zellzahl der längeren Seite. --rows wird ignoriert.
 """
 from __future__ import annotations
 
@@ -10,20 +11,18 @@ import argparse
 import subprocess
 from pathlib import Path
 
+from glyph_fit import fit_grid, source_size
+
 RAMP = " .:-=+*#%@"
-
-
-def identify(path: Path) -> tuple[int, int]:
-    out = subprocess.run(["identify", "-format", "%w %h", str(path)],
-                         check=True, capture_output=True, text=True).stdout.split()
-    return int(out[0]), int(out[1])
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
-    ap.add_argument("--cols", type=int, default=200)
-    ap.add_argument("--rows", type=int, default=67)
+    ap.add_argument("--cols", type=int, default=300,
+                    help="Zellzahl der längeren Seite")
+    ap.add_argument("--rows", type=int, default=0,
+                    help="ignoriert, das Verhältnis kommt vom Foto")
     ap.add_argument("--ramp", default=RAMP)
     ap.add_argument("--gamma", type=float, default=1.0)
     ap.add_argument("--lift", type=float, default=0.35,
@@ -33,10 +32,11 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    cols, rows = max(8, args.cols), max(4, args.rows)
-    cmd = ["convert", str(args.image), "-colorspace", "sRGB",
-           "-resize", f"{cols}x{rows}^", "-gravity", "center",
-           "-extent", f"{cols}x{rows}"]
+    src = Path(args.image)
+    src_w, src_h = source_size(src)
+    cols, rows, _, _ = fit_grid(src_w, src_h, max(8, args.cols))
+    cmd = ["convert", str(src), "-colorspace", "sRGB",
+           "-resize", f"{cols}x{rows}!"]
     if args.gamma != 1.0:
         cmd += ["-gamma", str(args.gamma)]
     cmd += ["-depth", "8", "rgb:-"]
@@ -79,7 +79,7 @@ def main() -> int:
         "var colors = [" + ",".join(f'"{c}"' for c in colors) + "];\n",
         encoding="utf-8",
     )
-    print(f"{out}: {cols}x{rows} = {cols*rows} glyphs")
+    print(f"{out}: {cols}x{rows} = {cols*rows} glyphs from {src_w}x{src_h}")
     return 0
 
 

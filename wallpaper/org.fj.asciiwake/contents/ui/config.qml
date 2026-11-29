@@ -11,21 +11,22 @@ Kirigami.FormLayout {
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
+    property alias cfg_Smooth: smoothBox.currentIndex
 
     TextField {
         id: imageField
-        Kirigami.FormData.label: "Image:"
-        placeholderText: "/path/to/image.jpg"
+        Kirigami.FormData.label: "Bild:"
+        placeholderText: "/pfad/zum/bild.jpg"
     }
 
     Button {
-        text: "Choose…"
+        text: "Wählen…"
         onClicked: picker.open()
     }
 
     SpinBox {
         id: colsSpin
-        Kirigami.FormData.label: "Columns:"
+        Kirigami.FormData.label: "Spalten:"
         from: 40
         to: 220
         stepSize: 10
@@ -33,7 +34,7 @@ Kirigami.FormLayout {
 
     SpinBox {
         id: radiusSpin
-        Kirigami.FormData.label: "Effect size:"
+        Kirigami.FormData.label: "Effektgröße:"
         from: 8
         to: 32
         stepSize: 1
@@ -41,28 +42,33 @@ Kirigami.FormLayout {
 
     SpinBox {
         id: pollSpin
-        Kirigami.FormData.label: "Sample rate (ms):"
+        Kirigami.FormData.label: "Abtastung (ms):"
         from: 16
         to: 33
         stepSize: 1
     }
+    ComboBox {
+        id: smoothBox
+        Kirigami.FormData.label: "Flüssigkeit:"
+        model: ["Weniger Zeichen", "Dünner Strich"]
+    }
 
     Label {
-        text: "Effect size is 8–32. Sample rate is 16–33 ms. Below that the timer spins and can freeze the session. Above that the canvas gets large enough to hang the session. The code clamps both again, even if the config file is edited by hand."
+        text: "Effektgröße 8–32, Abtastung 16–33 ms. Darunter würde der Timer durchdrehen, darüber wird das Canvas so groß, dass die Sitzung hängen kann. Beides wird im Code nochmal begrenzt, auch wenn die Config von Hand geändert wurde."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
 
     Label {
-        text: "Each cell reacts to the pointer. Icons and right-click stay with Plasma. This preview shows the image only, not the pointer."
+        text: "Jede Zelle reagiert auf den Zeiger. Icons und Rechtsklick bleiben. Die Vorschau hier zeigt nur das Bild, nicht die Maus."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
 
     FileDialog {
         id: picker
-        title: "Image"
-        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
+        title: "Bild"
+        nameFilters: ["Bilder (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
         onAccepted: imageField.text = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))
     }
 }

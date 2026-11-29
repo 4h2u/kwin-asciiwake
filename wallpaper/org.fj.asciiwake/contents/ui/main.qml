@@ -35,6 +35,7 @@ WallpaperItem {
         id: field
         anchors.fill: parent
         radiusSetting: root.clampRadius(root.configuration.Radius)
+        smoothMode: root.configuration.Smooth === 1 ? 1 : 0
     }
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).
