@@ -1,18 +1,24 @@
 # ASCII Wake
 
-User-local KWin alpha patch and Plasma wallpaper. It does not replace `kwin` and never writes to `/usr`. License: GPL-2.0-or-later.
+Colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin patch so a QML effect can composite with alpha. It does not replace `kwin`. It never writes to `/usr`. License: GPL-2.0-or-later.
 
-# KWin Alpha Patch für ASCII Wake
+Tested on Arch and EndeavourOS (pacman). The installer reads the installed KWin version and rebuilds against that tag.
 
-Einstieg: `./install.sh`. Rückgängig: `./uninstall.sh`. Prüfen: `./verify.sh`.
-Nur `~/.local`. Ein Paket mit `provides/conflicts=kwin` gibt es nicht: der Greeter lädt Plugins aus `/usr` und bleibt sonst schwarz. `install.sh` startet KWin nicht neu.
+## What it does
 
+Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallpaper types. Point it at an image. The desktop becomes colored ASCII of that image. When the pointer crosses a cell, that cell reacts. Icons and right-click stay with Plasma. The settings preview shows the image only, not the pointer.
 
-## Warum
+| Setting | Range | Default |
+|---|---|---|
+| Columns | 40–220 | 140 |
+| Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
+| Sample rate | 16–33 ms | 16 |
 
-`QuickSceneEffect` erzeugt seine View mit `OffscreenQuickView(..., false)` —
-also **ohne Alpha**. Dadurch ist jeder QML-KWin-Effekt opak und überdeckt den
-Desktop schwarz. Der Patch setzt das Flag auf `true`.
+The limits are in the dialog and again in the code. Below 16 ms the cursor timer spins and can freeze the session. Above 32 the cell loop gets large enough to hang plasmashell. Editing the config file by hand does not bypass the clamp.
+
+## Why the KWin patch
+
+`QuickSceneEffect` builds its offscreen view with alpha off:
 
 ```
 src/effect/quickeffect.cpp
@@ -20,58 +26,72 @@ src/effect/quickeffect.cpp
 +    : OffscreenQuickView(ExportMode::Texture, true)
 ```
 
-## Aufbau (alles user-lokal, kein /usr-Eingriff)
+`false` means the view is opaque. A QML effect then paints a solid sheet over the desktop, usually black. `true` keeps the alpha channel, so glyphs can sit on top of the desktop instead of covering it.
 
-| Pfad | Inhalt |
-|---|---|
-| `~/.local/lib/kwin-alpha/libkwin.so.<ver>` | gepatchte Bibliothek |
-| `~/.local/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so` | Effekt |
-| `~/.local/share/kwin/effects/asciiwake/` | QML + Glyphdaten |
-| `~/.local/bin/kwin-alpha-launch` | Wrapper mit Versions-Check |
-| `~/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf` | ExecStart-Override |
-| `~/.local/share/kwin-alpha/version` | gebaute KWin-Version |
+That one flag is the whole patch. The rest of the repo is the installer, the wallpaper plugin, and the guards that keep the patched library away from the login screen.
 
-## Update-Strategie
+## Why it stays out of `/usr`
 
-1. Pacman updatet `kwin` normal. Die gepatchte Lib liegt **nicht** in `/usr`
-   und wird nicht überschrieben.
-2. Beim nächsten KWin-Start vergleicht `kwin-alpha-launch` die installierte
-   KWin-Version mit `~/.local/share/kwin-alpha/version`.
-   - **gleich** → `LD_LIBRARY_PATH` + `QT_PLUGIN_PATH` werden gesetzt,
-     gepatchte Lib und Effekt werden geladen.
-   - **ungleich** → Fallback auf die System-Lib, Effekt wird **nicht** geladen,
-     Notification „Patch veraltet". Kein Crash durch ABI-Mismatch.
-3. `kwin-alpha-check.timer` prüft alle 6 h und nach dem Boot und erinnert.
-4. Nach dem Update:
-   ```bash
-   ./install.sh
-   ```
-   Das baut Lib + Effekt aus dem passenden KDE-Tag neu und setzt den Marker.
-   Nächster KWin-Start (Logout/Login oder Dienst-Restart) nutzt den Patch.
+The login greeter loads `libkwin` and effect plugins from `/usr`. A patched library or an effect plugin there leaves the greeter black. A package that `provides` or `conflicts` with `kwin` does the same thing: it replaces the system library the greeter needs.
 
-## Rollback
+This installer refuses root and refuses a prefix of `/usr` or `/usr/local`. It writes only under `~/.local` and a user systemd drop-in. `install.sh` does not restart KWin. The greeter keeps the distro library.
+
+That is also what makes updates safe. Pacman replaces `/usr/lib/libkwin.so.*` as usual. The patched copy is not in that path, so the update does not overwrite it and the greeter does not pick it up.
+
+On the next KWin start, `kwin-alpha-launch` compares the installed KWin version with `~/.local/share/kwin-alpha/version`:
+
+- Same version: the session loads the patched library and the effect.
+- Different version: the session falls back to the system library and does not load the effect. No ABI crash. A notification says the patch is stale.
+
+The effect also checks the mapped library. It loads only if that path contains `kwin-alpha` and the SHA-256 matches `~/.local/share/kwin-alpha/lib.sha256`. A system library, even a patched one dropped into `/usr`, does not pass that check.
+
+## Install
+
+Dependencies, once:
 
 ```bash
-./uninstall.sh
-# nimmt Drop-in, Timer, Plugin, Lib und Hash-Marker unter ~/.local weg
+sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf \
+  plasma-wayland-protocols wayland-protocols vulkan-headers \
+  python-dbus-next python-websockets python-pillow imagemagick
 ```
-Danach startet KWin wieder die System-Lib; der Effekt wird nicht geladen.
 
-## Build-Abhängigkeiten
+KWin headers come with the `kwin` package. Then, as your user, not as root:
 
-Einmalig (pacman): `plasma-wayland-protocols`, `wayland-protocols`,
-`cmake`, `ninja`, `extra-cmake-modules`, KWin-Header (im `kwin`-Paket).
+```bash
+./install.sh
+./verify.sh
+```
 
-## Nach einem KWin-Update
+`verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
 
-Pacman ersetzt `/usr/lib/libkwin.so.*` durch die Originalversion. Das ist
-gewollt: der Greeter muss die System-Lib behalten. Der Effekt startet nur,
-wenn die **gemappte** Lib unter `kwin-alpha` liegt und ihr Hash zu
-`~/.local/share/kwin-alpha/lib.sha256` passt. Neu bauen:
+Log out and back in so the patched KWin loads. Restart plasmashell once if **ASCII Wake** is not in the wallpaper list yet. KWin itself is not restarted by the installer.
+
+## Where the files go
+
+| Path | What |
+|---|---|
+| `~/.local/lib/kwin-alpha/libkwin.so.<ver>` | patched library |
+| `~/.local/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so` | effect |
+| `~/.local/share/plasma/wallpapers/org.fj.asciiwake/` | wallpaper plugin |
+| `~/.local/share/kwin-alpha/bridge/` | cursor bridge |
+| `~/.local/bin/kwin-alpha-launch` | version-checked launcher |
+| `~/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf` | session drop-in |
+| `~/.local/share/kwin-alpha/lib.sha256` | hash the effect requires |
+
+## After a KWin update
+
+`kwin-alpha-check.timer` checks every 6 hours and after boot. When the versions differ, run:
 
 ```bash
 ./install.sh
 ```
 
-Das Skript schreibt nur nach `~/.local`. Nie `libkwin` oder `asciiwake2.so`
-nach `/usr` legen: der Greeter lädt Plugins von dort und bleibt schwarz.
+That rebuilds the library and the effect from the matching KDE tag and updates the marker. The next login uses the new build. Until then the session stays on the system library.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+This removes the drop-in, the timer, the plugin, the library, and the hash marker under `~/.local`. It does not touch `/usr`. The next login uses the system library. The effect is not loaded.
