@@ -98,15 +98,19 @@ Log out and back in so the patched KWin loads. Restart plasmashell once if **ASC
 | `~/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf` | session drop-in |
 | `~/.local/share/kwin-alpha/lib.sha256` | hash the effect requires |
 
-## After a KWin update
+## Updates
 
-`kwin-alpha-check.timer` checks every 6 hours and after boot. When the versions differ, run:
+`kwin-alpha-check.timer` only notifies. It does not pull and it does not restart anything. Every 6 hours, and once after boot, it checks two things: whether pacman `kwin` still matches `~/.local/share/kwin-alpha/version`, and whether the git checkout has new commits.
+
+Apply an update yourself:
 
 ```bash
-./install.sh
+kwin-asciiwake-update
 ```
 
-That rebuilds the library and the effect from the matching KDE tag and updates the marker. The next login uses the new build. Until then the session stays on the system library.
+A wallpaper, script, or effect-QML change is copied and plasmashell restarts, so the screen goes black briefly. KWin stays up. A library change, or a new KWin version, runs `install.sh` and waits for the next login. The command refuses a dirty checkout and never force-pulls.
+
+A package install has no git history. After `pacman -Syu`, run `kwin-asciiwake-update`. That applies the files pacman already installed. It still does not restart KWin.
 
 ## Uninstall
 

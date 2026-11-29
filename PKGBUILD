@@ -21,7 +21,7 @@ package() {
   local dest="$pkgdir/usr/share/kwin-asciiwake"
   install -d "$dest/effect" "$dest/systemd" "$pkgdir/usr/bin"
   local f
-  for f in common.sh build.sh install.sh uninstall.sh verify.sh check-update.sh kwin-alpha-launch patch.diff; do
+  for f in common.sh build.sh install.sh uninstall.sh verify.sh check-update.sh update.sh kwin-alpha-launch patch.diff; do
     install -Dm755 "$startdir/$f" "$dest/$f"
   done
   chmod 644 "$dest/common.sh" "$dest/patch.diff"
@@ -42,7 +42,11 @@ EOF
 #!/usr/bin/env bash
 exec /usr/share/kwin-asciiwake/uninstall.sh "$@"
 EOF
-  chmod 755 "$pkgdir/usr/bin/kwin-asciiwake-install" "$pkgdir/usr/bin/kwin-asciiwake-uninstall"
+  cat > "$pkgdir/usr/bin/kwin-asciiwake-update" <<'EOF'
+#!/usr/bin/env bash
+exec /usr/share/kwin-asciiwake/update.sh "$@"
+EOF
+  chmod 755 "$pkgdir/usr/bin/kwin-asciiwake-install" "$pkgdir/usr/bin/kwin-asciiwake-uninstall" "$pkgdir/usr/bin/kwin-asciiwake-update"
 
   if find "$pkgdir" \( -name 'libkwin.so*' -o -name 'asciiwake*.so' -o -path '*/qt6/plugins/*' \) | grep -q .; then
     echo "Package would contain libkwin or an effect plugin — refused." >&2

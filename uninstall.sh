@@ -56,6 +56,7 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
     "$HOME/.config/autostart/asciiwake-kwin-bridge.desktop"
     "$UNIT_D/asciiwake-bridge.service"
     "$PREFIX/bin/asciiwake-load-script.sh"
+    "$PREFIX/bin/kwin-asciiwake-update"
   )
 fi
 

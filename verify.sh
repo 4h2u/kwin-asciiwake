@@ -81,6 +81,11 @@ if [[ -f "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js" ]]; then
 else
   bad "KWin script missing"
 fi
+if [[ -x "$PREFIX/bin/kwin-asciiwake-update" && -x "$PREFIX/share/kwin-alpha/update.sh" ]]; then
+  ok "updater"
+else
+  bad "updater missing"
+fi
 if [[ -f /usr/lib/libkwin.so.6.8.3 || -f "/usr/lib/libkwin.so.$VER" ]]; then
   ok "system libkwin present (untouched)"
 fi

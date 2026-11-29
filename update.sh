@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# Tells the user about an update, or applies one when they run it.
+# Never restarts KWin. A bad library must not take the running session.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+usage: update.sh [--check]
+
+--check   notify only. This is what the timer runs.
+          A wallpaper or script update is applied only when you run this
+          without --check. That restarts plasmashell, so the screen goes
+          black briefly. A library update is built and waits for the next login.
+EOF
+}
+
+CHECK=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --check) CHECK=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+  echo "not as root." >&2
+  exit 2
+fi
+
+SHARE="$HOME/.local/share/kwin-alpha"
+PREFIX="$HOME/.local"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SOURCE="$(cat "$SHARE/source" 2>/dev/null || true)"
+if [[ -z "$SOURCE" || ! -f "$SOURCE/install.sh" ]]; then
+  if [[ -f "$HERE/install.sh" ]]; then
+    SOURCE="$HERE"
+  fi
+fi
+if [[ -z "$SOURCE" || ! -f "$SOURCE/install.sh" ]]; then
+  echo "no installer tree. Run install.sh from the checkout or the package." >&2
+  exit 1
+fi
+
+notify() {
+  notify-send -a "ASCII Wake" "$1" "$2" 2>/dev/null || true
+  echo "$1: $2"
+}
+
+kwin_ver() {
+  pacman -Q kwin 2>/dev/null | awk '{print $2}' | sed 's/-[^-]*$//' || true
+}
+
+VER="$(kwin_ver)"
+MARK="$(cat "$SHARE/version" 2>/dev/null || true)"
+REV="$(cat "$SHARE/rev" 2>/dev/null || true)"
+STALE=0
+if [[ -n "$VER" && "$VER" != "$MARK" ]]; then
+  STALE=1
+fi
+
+git_ok=0
+if git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  git_ok=1
+fi
+
+behind=0
+upstream=""
+if [[ "$git_ok" -eq 1 ]]; then
+  if ! GIT_TERMINAL_PROMPT=0 timeout 20 git -C "$SOURCE" fetch --quiet origin; then
+    if [[ "$STALE" -eq 1 ]]; then
+      notify "KWin update: $VER" "The overlay is off. Run kwin-asciiwake-update. It does not restart KWin."
+    fi
+    if [[ "$CHECK" -eq 1 ]]; then
+      echo "fetch failed"
+      exit 0
+    fi
+    echo "fetch failed" >&2
+    exit 1
+  fi
+  upstream="$(git -C "$SOURCE" rev-parse --verify -q '@{u}' || git -C "$SOURCE" rev-parse --verify -q origin/main || true)"
+  head="$(git -C "$SOURCE" rev-parse HEAD)"
+  base="${REV:-$head}"
+  if [[ -n "$upstream" && "$base" != "$upstream" ]]; then
+    behind=1
+  fi
+fi
+
+if [[ "$CHECK" -eq 1 ]]; then
+  if [[ "$STALE" -eq 1 ]]; then
+    notify "KWin update: $VER" "The overlay is off. Run kwin-asciiwake-update. It does not restart KWin."
+  elif [[ "$behind" -eq 1 ]]; then
+    notify "ASCII Wake update" "Run kwin-asciiwake-update. Wallpaper changes reload plasmashell. A library change waits for the next login."
+  else
+    echo "ok ${VER:-unknown}"
+  fi
+  exit 0
+fi
+
+if [[ "$git_ok" -eq 0 ]]; then
+  echo "Package tree, no git history. Applying the installed package files."
+  echo "After pacman -Syu, run this again. KWin is not restarted."
+  exec "$SOURCE/install.sh"
+fi
+
+if [[ -n "$(git -C "$SOURCE" status --porcelain)" ]]; then
+  echo "checkout is dirty: $SOURCE" >&2
+  echo "Commit or stash, then run the update again. Nothing was pulled." >&2
+  exit 2
+fi
+
+before="$(git -C "$SOURCE" rev-parse HEAD)"
+if [[ "$behind" -eq 1 ]]; then
+  git -C "$SOURCE" pull --ff-only
+fi
+
+head="$(git -C "$SOURCE" rev-parse HEAD)"
+old="${REV:-$before}"
+mapfile -t changed < <(git -C "$SOURCE" diff --name-only "$old" "$head" || true)
+
+need_lib=$STALE
+need_wall=0
+need_shell=0
+need_effect=0
+need_script=0
+need_bridge=0
+for f in "${changed[@]}"; do
+  case "$f" in
+    effect/src/*|effect/CMakeLists.txt|patch.diff|build.sh|install.sh|common.sh|kwin-alpha-launch)
+      need_lib=1 ;;
+    wallpaper/org.fj.asciiwake/*)
+      need_wall=1; need_shell=1 ;;
+    effect/package/*)
+      need_wall=1; need_effect=1 ;;
+    wallpaper/*.py|wallpaper/asciiwake-bridge.js|wallpaper/asciiwake-load-script.sh)
+      need_wall=1; need_bridge=1
+      [[ "$f" == *.js ]] && need_script=1
+      ;;
+    wallpaper/*)
+      need_wall=1; need_bridge=1 ;;
+    update.sh|check-update.sh)
+      install -Dm755 "$SOURCE/$f" "$SHARE/$f" ;;
+    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md)
+      ;;
+    "") ;;
+    *) need_lib=1 ;;
+  esac
+done
+
+if [[ "$need_lib" -eq 0 && "$need_wall" -eq 0 ]]; then
+  printf '%s\n' "$head" > "$SHARE/rev"
+  echo "up to date $head"
+  exit 0
+fi
+
+if [[ "$need_lib" -eq 1 ]]; then
+  "$SOURCE/install.sh"
+  notify "ASCII Wake library updated" "KWin was not restarted. Log out and back in to load it."
+  exit 0
+fi
+
+# Wallpaper, script, or effect QML only. The running compositor stays.
+install -Dm755 "$SOURCE/wallpaper/asciiwake_bridge.py" "$SHARE/bridge/asciiwake_bridge.py"
+install -Dm755 "$SOURCE/wallpaper/glyph_cells.py" "$SHARE/bridge/glyph_cells.py"
+install -Dm755 "$SOURCE/wallpaper/glyph_png.py" "$SHARE/bridge/glyph_png.py"
+install -Dm755 "$SOURCE/wallpaper/glyph_fit.py" "$SHARE/bridge/glyph_fit.py"
+install -Dm755 "$SOURCE/wallpaper/grade.py" "$SHARE/bridge/grade.py"
+install -Dm644 "$SOURCE/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
+install -Dm755 "$SOURCE/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
+rm -rf "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
+mkdir -p "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
+cp -a "$SOURCE/wallpaper/org.fj.asciiwake/." "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/"
+mkdir -p "$PREFIX/share/kwin/effects/asciiwake/contents/ui"
+cp "$SOURCE/effect/package/contents/ui/Main.qml" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/Main.qml"
+cp "$SOURCE/effect/package/contents/ui/glyphcells.js" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/glyphcells.js"
+printf '%s\n' "$head" > "$SHARE/rev"
+
+uid="$(id -u)"
+run="/run/user/$uid"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$run}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
+if [[ "$need_bridge" -eq 1 ]]; then
+  systemctl --user restart asciiwake-bridge.service 2>/dev/null || true
+fi
+if [[ "$need_effect" -eq 1 ]]; then
+  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect asciiwake2 >/dev/null 2>&1 || true
+  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect asciiwake2 >/dev/null 2>&1 || true
+fi
+if [[ "$need_script" -eq 1 ]]; then
+  qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript asciiwake-bridge >/dev/null 2>&1 || true
+  "$PREFIX/bin/asciiwake-load-script.sh" >/dev/null 2>&1 || true
+fi
+if [[ "$need_shell" -eq 1 ]]; then
+  if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
+    for name in wayland-0 wayland-1; do
+      if [[ -S "$run/$name" ]]; then
+        export WAYLAND_DISPLAY="$name"
+        break
+      fi
+    done
+  fi
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    systemctl --user set-environment WAYLAND_DISPLAY="$WAYLAND_DISPLAY" || true
+    notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly. KWin stays up."
+    sleep 1
+    systemctl --user restart plasma-plasmashell.service
+  else
+    notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper. KWin was not restarted."
+  fi
+else
+  notify "ASCII Wake updated" "Files copied. KWin was not restarted."
+fi
+echo "applied $head"
+exit 0

@@ -102,6 +102,22 @@ EOF
 rm -f "$LEAK"
 
 install -Dm755 "$ROOT/check-update.sh" "$PREFIX/share/kwin-alpha/check-update.sh"
+install -Dm755 "$ROOT/update.sh" "$PREFIX/share/kwin-alpha/update.sh"
+printf '%s\n' "$ROOT" > "$PREFIX/share/kwin-alpha/source"
+if git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
+  git -C "$ROOT" rev-parse HEAD > "$PREFIX/share/kwin-alpha/rev"
+else
+  echo package > "$PREFIX/share/kwin-alpha/rev"
+fi
+cat > "$PREFIX/bin/kwin-asciiwake-update" <<'EOF'
+#!/usr/bin/env bash
+src="$(cat "$HOME/.local/share/kwin-alpha/source" 2>/dev/null || true)"
+if [[ -n "$src" && -x "$src/update.sh" ]]; then
+  exec "$src/update.sh" "$@"
+fi
+exec "$HOME/.local/share/kwin-alpha/update.sh" "$@"
+EOF
+chmod 755 "$PREFIX/bin/kwin-asciiwake-update"
 cat > "$UNIT_D/kwin-alpha-check.service" <<'EOF'
 [Unit]
 Description=Check whether patched KWin matches installed KWin
@@ -182,4 +198,4 @@ if ! "$ROOT/verify.sh"; then
   exit 1
 fi
 
-echo "OK. ASCII Wake is in the wallpaper list, next to Quarks. Restart plasmashell if the entry is missing. KWin was not restarted. After Apply or OK the wallpaper takes a few seconds, then the screen goes black briefly."
+echo "OK. ASCII Wake is in the wallpaper list, next to Quarks. Restart plasmashell if the entry is missing. KWin was not restarted. Updates: kwin-asciiwake-update. It notifies only until you run it, and it does not restart KWin."
