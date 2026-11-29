@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+src-*/
+**/build/
+shot.py
+wallpaper/apply-settings.sh
+wallpaper/apply-size.sh
+wallpaper/sync-qml.sh
+wallpaper/start-shell.sh
+wallpaper/diag.sh
+wallpaper/reapply.sh
+wallpaper/activate.sh
+wallpaper/set-wallpaper.py
+bin/
+lib/

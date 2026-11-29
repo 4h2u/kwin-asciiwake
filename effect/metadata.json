@@ -1,0 +1,12 @@
+{
+  "KPlugin": {
+    "Id": "asciiwake2",
+    "Name": "ASCII Wake 2",
+    "Description": "ASCII characters dodge the cursor (native overlay)",
+    "Category": "Appearance",
+    "License": "GPL",
+    "EnabledByDefault": false,
+    "Version": "1.0"
+  },
+  "X-KDE-Ordering": 60
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="Image" type="String">
+      <label>Image path</label>
+      <default></default>
+    </entry>
+    <entry name="Columns" type="Int">
+      <label>Columns</label>
+      <default>140</default>
+    </entry>
+    <entry name="Radius" type="Int">
+      <label>Effect radius at 1920 px</label>
+      <default>24</default>
+    </entry>
+    <entry name="PollMs" type="Int">
+      <label>Cursor sample interval</label>
+      <default>16</default>
+    </entry>
+  </group>
+</kcfg>

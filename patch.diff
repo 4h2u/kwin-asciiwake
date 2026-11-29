@@ -1,0 +1,11 @@
+--- a/src/effect/quickeffect.cpp
++++ b/src/effect/quickeffect.cpp
+@@ -94,7 +94,7 @@
+ }
+ 
+ QuickSceneView::QuickSceneView(QuickSceneEffect *effect, LogicalOutput *screen)
+-    : OffscreenQuickView(ExportMode::Texture, false)
++    : OffscreenQuickView(ExportMode::Texture, true)
+     , m_effect(effect)
+     , m_screen(screen)
+ {

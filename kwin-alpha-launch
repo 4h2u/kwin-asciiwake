@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Startet KWin mit gepatchter libkwin, nur wenn die Version exakt passt.
+# QT_PLUGIN_PATH nur in dem Fall. Schreibt nichts nach /usr.
+set -euo pipefail
+VER="$(pacman -Q kwin 2>/dev/null | awk '{print $2}' | sed 's/-[^-]*$//' || true)"
+if [[ -z "$VER" && -L /usr/lib/libkwin.so.6 ]]; then
+  VER="$(basename "$(readlink /usr/lib/libkwin.so.6)" | sed 's/^libkwin\.so\.//')"
+fi
+MARK="$(cat "$HOME/.local/share/kwin-alpha/version" 2>/dev/null || true)"
+BASE="$HOME/.local/lib/kwin-alpha"
+if [[ -n "$VER" && "$VER" == "$MARK" && -e "$BASE/libkwin.so.$VER" ]]; then
+  if [[ -x "$BASE/bin/kwin_wayland" ]]; then
+    export PATH="$BASE/bin:$PATH"
+  fi
+  export LD_LIBRARY_PATH="$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export QT_PLUGIN_PATH="$HOME/.local/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+else
+  notify-send -a "KWin Alpha" "KWin ${VER:-unbekannt}: Patch veraltet" \
+    "ASCII-Overlay deaktiviert. Bitte install.sh ausführen." 2>/dev/null || true
+fi
+exec /usr/bin/kwin_wayland_wrapper "$@"

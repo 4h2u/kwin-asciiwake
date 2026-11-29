@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Cursor-Bridge und ASCII-Konverter fuer das Wallpaper-Plugin.
+
+KWin-Script ruft org.fj.AsciiWake.SetCursor(x, y). Das kommt als
+WebSocket an das Plugin. {"convert": "<bild>"} schreibt base.png und
+glyphcells.js und startet plasmashell einmal neu. Leerer Pfad nimmt
+das letzte org.kde.image-Wallpaper.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import websockets
+from dbus_next.aio import MessageBus
+from dbus_next.service import ServiceInterface, method
+
+NAME = "org.fj.AsciiWake"
+PATH = "/org/fj/AsciiWake"
+WS_PORT = 8765
+HERE = Path(__file__).resolve().parent
+PLUGIN = Path.home() / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui"
+STATE = Path("/tmp/asciiwake-state.json")
+APPLETS = Path.home() / ".config/plasma-org.kde.plasma.desktop-appletsrc"
+COLS, ROWS, LIFT = 300, 101, 0.35
+CLIENTS: set = set()
+CONVERT_LOCK = asyncio.Lock()
+POLL_MIN, POLL_MAX, POLL_DEFAULT = 16, 33, 16
+POLL_MS = POLL_DEFAULT
+_LAST_CURSOR = 0.0
+
+
+def clamp_poll(value) -> int:
+    """0 oder 1 ms würde den Timer durchdrehen. Darüber wird nur langsamer."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return POLL_DEFAULT
+    return max(POLL_MIN, min(POLL_MAX, n))
+
+
+def note_poll(value) -> int:
+    global POLL_MS
+    POLL_MS = clamp_poll(value)
+    return POLL_MS
+
+
+def cursor_due() -> bool:
+    global _LAST_CURSOR
+    now = time.monotonic()
+    if (now - _LAST_CURSOR) * 1000 < POLL_MS:
+        return False
+    _LAST_CURSOR = now
+    return True
+
+
+def runtime_env() -> dict[str, str]:
+    env = dict(os.environ)
+    uid = os.getuid()
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")
+    return env
+
+
+async def broadcast(payload: dict) -> None:
+    text = json.dumps(payload)
+    for ws in list(CLIENTS):
+        try:
+            await ws.send(text)
+        except Exception:
+            CLIENTS.discard(ws)
+
+
+class Cursor(ServiceInterface):
+    def __init__(self) -> None:
+        super().__init__(NAME)
+
+    @method()
+    def SetCursor(self, x: "i", y: "i") -> "s":
+        if cursor_due():
+            asyncio.get_running_loop().create_task(broadcast({"x": int(x), "y": int(y)}))
+        return ""
+
+    @method()
+    def Ping(self) -> "s":
+        return "pong"
+
+
+def current_wallpaper() -> str:
+    try:
+        text = APPLETS.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    section = ""
+    found = ""
+    for line in text.splitlines():
+        if line.startswith("[") and line.endswith("]"):
+            section = line
+        elif line.startswith("Image=") and "org.kde.image" in section:
+            found = line.split("=", 1)[1].strip()
+    return found
+
+
+def resolve_image(image: str) -> str:
+    if not image:
+        return ""
+    if image.startswith("file://"):
+        image = image[7:]
+    p = Path(image)
+    candidates = [p, p.parent / "wallpaper" / p.name]
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand)
+    return image
+
+
+def state_hash(image: str) -> str:
+    try:
+        mtime = int(Path(image).stat().st_mtime)
+    except OSError:
+        mtime = 0
+    return hashlib.sha256(f"{image}:{mtime}:{COLS}x{ROWS}:{LIFT}".encode()).hexdigest()
+
+
+def convert_blocking(image: str) -> tuple[bool, str]:
+    image = resolve_image(image)
+    if not image:
+        return False, "kein Bild"
+    src = Path(image)
+    if not src.is_file():
+        return False, f"Bild fehlt: {image}"
+    digest = state_hash(image)
+    try:
+        if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
+            return True, "unveraendert"
+    except Exception:
+        pass
+    png = PLUGIN / "base.png"
+    cells = PLUGIN / "glyphcells.js"
+    py = sys.executable
+    common = ["--cols", str(COLS), "--rows", str(ROWS), "--lift", str(LIFT)]
+    for script, out, extra in (
+        (HERE / "glyph_png.py", png, ["--width", "1920", "--height", "1080"]),
+        (HERE / "glyph_cells.py", cells, []),
+    ):
+        done = subprocess.run(
+            [py, str(script), str(src), *common, *extra, "--out", str(out)],
+            capture_output=True, text=True, timeout=180,
+        )
+        if done.returncode != 0:
+            err = (done.stderr or done.stdout or "fehlgeschlagen")[-300:]
+            return False, f"{script.name}: {err}"
+    STATE.write_text(json.dumps({"hash": digest, "image": image}), encoding="utf-8")
+    return True, "konvertiert"
+
+
+def restart_plasmashell() -> None:
+    subprocess.Popen(
+        ["systemctl", "--user", "restart", "plasma-plasmashell.service"],
+        env=runtime_env(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+async def handle_convert(ws, requested: str) -> None:
+    async with CONVERT_LOCK:
+        image = requested.strip()
+        if image.startswith("file://"):
+            image = image[7:]
+        if not image:
+            image = current_wallpaper()
+        if image.startswith("file://"):
+            image = image[7:]
+        await broadcast({"converting": True, "image": image})
+        ok, message = await asyncio.get_running_loop().run_in_executor(
+            None, convert_blocking, image)
+        await broadcast({"converted": ok, "message": message, "image": image})
+        if ok and message == "konvertiert":
+            await asyncio.sleep(0.4)
+            restart_plasmashell()
+
+
+async def ws_handler(ws) -> None:
+    CLIENTS.add(ws)
+    try:
+        async for raw in ws:
+            try:
+                data = json.loads(raw)
+            except Exception:
+                continue
+            if "pollMs" in data:
+                note_poll(data.get("pollMs"))
+            if "convert" in data:
+                asyncio.get_running_loop().create_task(
+                    handle_convert(ws, str(data.get("convert") or "")))
+    except Exception:
+        pass
+    finally:
+        CLIENTS.discard(ws)
+
+
+async def main() -> None:
+    bus = await MessageBus().connect()
+    bus.export(PATH, Cursor())
+    await bus.request_name(NAME)
+    print(f"asciiwake-bridge: {NAME} + ws://127.0.0.1:{WS_PORT}", flush=True)
+    async with websockets.serve(ws_handler, "127.0.0.1", WS_PORT):
+        await asyncio.Future()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

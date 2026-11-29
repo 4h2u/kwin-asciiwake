@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# User-lokaler Installer. Baut nichts nach /usr. Startet KWin nicht neu.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=common.sh
+source "$ROOT/common.sh"
+
+DRY=0
+REBUILD=0
+ENABLE=1
+usage() {
+  cat <<'EOF'
+usage: install.sh [--dry-run] [--rebuild] [--no-enable]
+
+Baut die gepatchte libkwin und asciiwake2 nur nach ~/.local, legt den
+Launcher, den systemd-Drop-in und den Hash-Marker an. KWin wird nicht
+neu gestartet — danach Logout/Login.
+
+  --dry-run    nur anzeigen
+  --rebuild    libkwin auch neu bauen, wenn Version und Hash schon passen
+  --no-enable  kwinrc nicht anfassen
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --rebuild) REBUILD=1 ;;
+    --no-enable) ENABLE=0 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unbekannt: $1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+  echo "nicht als root. Der Patch gehört nach \$HOME/.local, nicht nach /usr." >&2
+  exit 2
+fi
+
+PREFIX="$(kwin_alpha_prefix)"
+refuse_prefix "$PREFIX"
+
+VER="$(kwin_version)"
+LIB="$PREFIX/lib/kwin-alpha/libkwin.so.$VER"
+HASHF="$PREFIX/share/kwin-alpha/lib.sha256"
+PLUGIN="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so"
+DROPIN="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf"
+LEAK="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/60-asciiwake-plugin.conf"
+UNIT_D="$HOME/.config/systemd/user"
+
+for dest in "$LIB" "$PLUGIN" "$PREFIX/bin/kwin-alpha-launch" "$DROPIN"; do
+  refuse_dest "$dest"
+done
+
+lib_ok=0
+if [[ "$REBUILD" -eq 0 && -f "$LIB" && -f "$HASHF" ]]; then
+  mark="$(cat "$PREFIX/share/kwin-alpha/version" 2>/dev/null || true)"
+  got="$(sha256sum "$LIB" | awk '{print $1}')"
+  want="$(awk '{print $1}' "$HASHF")"
+  if [[ "$mark" == "$VER" && "$got" == "$want" ]]; then
+    lib_ok=1
+  fi
+fi
+
+echo "KWin $VER -> $PREFIX"
+if [[ "$lib_ok" -eq 1 ]]; then
+  echo "libkwin Hash passt, nur Effekt + Wiring"
+else
+  echo "libkwin wird neu gebaut"
+fi
+echo "Wallpaper org.fj.asciiwake -> ~/.local/share/plasma/wallpapers"
+
+if [[ "$DRY" -eq 1 ]]; then
+  echo "dry-run: kein Schreiben"
+  exit 0
+fi
+
+for cmd in cmake ninja git patchelf; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    echo "fehlt: $cmd" >&2
+    echo "pacman -S --needed cmake ninja extra-cmake-modules git patchelf plasma-wayland-protocols wayland-protocols vulkan-headers" >&2
+    exit 1
+  fi
+done
+
+if [[ "$lib_ok" -eq 1 ]]; then
+  "$ROOT/build.sh" --effect-only
+else
+  "$ROOT/build.sh"
+fi
+
+install -Dm755 "$ROOT/kwin-alpha-launch" "$PREFIX/bin/kwin-alpha-launch"
+
+mkdir -p "$(dirname "$DROPIN")" "$UNIT_D"
+cat > "$DROPIN" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=%h/.local/bin/kwin-alpha-launch --xwayland
+EOF
+# 60- setzt QT_PLUGIN_PATH auch dann, wenn der Launcher den Patch ablehnt.
+rm -f "$LEAK"
+
+install -Dm755 "$ROOT/check-update.sh" "$PREFIX/share/kwin-alpha/check-update.sh"
+cat > "$UNIT_D/kwin-alpha-check.service" <<'EOF'
+[Unit]
+Description=Check whether patched KWin matches installed KWin
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/kwin-alpha/check-update.sh
+EOF
+cp "$ROOT/systemd/kwin-alpha-check.timer" "$UNIT_D/kwin-alpha-check.timer"
+
+WALL="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
+BRIDGE="$PREFIX/share/kwin-alpha/bridge"
+refuse_dest "$WALL"
+refuse_dest "$BRIDGE"
+rm -rf "$WALL"
+mkdir -p "$WALL" "$BRIDGE" "$HOME/.local/share/kwin/scripts" "$HOME/.config/autostart" "$PREFIX/bin"
+cp -a "$ROOT/wallpaper/org.fj.asciiwake/." "$WALL/"
+install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.py"
+install -Dm755 "$ROOT/wallpaper/glyph_cells.py" "$BRIDGE/glyph_cells.py"
+install -Dm755 "$ROOT/wallpaper/glyph_png.py" "$BRIDGE/glyph_png.py"
+install -Dm644 "$ROOT/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
+install -Dm755 "$ROOT/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
+cat > "$UNIT_D/asciiwake-bridge.service" <<EOF
+[Unit]
+Description=ASCII Wake cursor bridge
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=$BRIDGE/asciiwake_bridge.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+cat > "$HOME/.config/autostart/asciiwake-kwin-bridge.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=ASCII Wake KWin Script
+Exec=$PREFIX/bin/asciiwake-load-script.sh
+X-KDE-autostart-after=panel
+X-KDE-StartupNotify=false
+NoDisplay=true
+EOF
+if ! python3 -c 'import dbus_next, websockets, PIL' >/dev/null 2>&1; then
+  echo "WARN: Bridge braucht python-dbus-next, python-websockets, python-pillow und imagemagick." >&2
+  echo "      sudo pacman -S --needed python-dbus-next python-websockets python-pillow imagemagick" >&2
+fi
+if systemctl --user enable --now asciiwake-bridge.service; then
+  true
+else
+  echo "WARN: Bridge-Dienst startet erst nach dem nächsten Login." >&2
+fi
+
+if [[ "$ENABLE" -eq 1 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
+  kwriteconfig6 --file kwinrc --group Plugins --key asciiwake2Enabled true
+  kwriteconfig6 --file kwinrc --group Plugins --key asciiwakeEnabled false
+fi
+
+# Alte Plugin-Id. Nicht laden, sonst zwei Effekte oder die falsche Id.
+old="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so"
+if [[ -f "$old" ]]; then
+  mv -f "$old" "$old.disabled-$(date +%Y%m%d)"
+fi
+
+if systemctl --user daemon-reload; then
+  systemctl --user enable --now kwin-alpha-check.timer
+else
+  echo "WARN: user-systemd nicht erreichbar. Dateien liegen, Timer erst nach dem nächsten Login." >&2
+fi
+
+if ! "$ROOT/verify.sh"; then
+  echo "verify fehlgeschlagen — Drop-in wird zurückgenommen, Lib bleibt." >&2
+  "$ROOT/uninstall.sh" --dropin-only
+  exit 1
+fi
+
+echo "OK. ASCII Wake liegt unter Hintergrund, wie Quarks. plasmashell neu starten, damit der Eintrag erscheint. KWin wurde nicht neu gestartet."

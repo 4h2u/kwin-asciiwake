@@ -1,0 +1,51 @@
+# Maintainer: local
+# Baut kwin nicht ins Paket und ersetzt es nicht.
+# provides/conflicts mit kwin wäre der Blackscreen: der Greeter lädt
+# libkwin und Effekt-Plugins aus /usr. Der Build passiert später als User
+# nach ~/.local (kwin-asciiwake-install).
+pkgname=kwin-asciiwake
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='User-local KWin alpha patch and ASCII wake installer (does not replace kwin)'
+arch=('any')
+url='https://github.com/4h2u/kwin-asciiwake'
+license=('GPL-2.0-or-later')
+depends=('kwin' 'bash' 'cmake' 'ninja' 'extra-cmake-modules' 'git' 'patchelf' 'qt6-tools')
+optdepends=('plasma-wayland-protocols: rebuild against the installed kwin'
+            'wayland-protocols: rebuild against the installed kwin')
+provides=()
+conflicts=()
+install=kwin-asciiwake.install
+
+package() {
+  local dest="$pkgdir/usr/share/kwin-asciiwake"
+  install -d "$dest/effect" "$dest/systemd" "$pkgdir/usr/bin"
+  local f
+  for f in common.sh build.sh install.sh uninstall.sh verify.sh check-update.sh kwin-alpha-launch patch.diff; do
+    install -Dm755 "$startdir/$f" "$dest/$f"
+  done
+  chmod 644 "$dest/common.sh" "$dest/patch.diff"
+  cp -a "$startdir/effect/CMakeLists.txt" "$startdir/effect/metadata.json" "$dest/effect/"
+  cp -a "$startdir/effect/src" "$dest/effect/src"
+  cp -a "$startdir/effect/package" "$dest/effect/package"
+  cp -a "$startdir/systemd/." "$dest/systemd/"
+  mkdir -p "$dest/wallpaper"
+  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
+  cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
+  rm -rf "$dest/effect/build"
+
+  cat > "$pkgdir/usr/bin/kwin-asciiwake-install" <<'EOF'
+#!/usr/bin/env bash
+exec /usr/share/kwin-asciiwake/install.sh "$@"
+EOF
+  cat > "$pkgdir/usr/bin/kwin-asciiwake-uninstall" <<'EOF'
+#!/usr/bin/env bash
+exec /usr/share/kwin-asciiwake/uninstall.sh "$@"
+EOF
+  chmod 755 "$pkgdir/usr/bin/kwin-asciiwake-install" "$pkgdir/usr/bin/kwin-asciiwake-uninstall"
+
+  if find "$pkgdir" \( -name 'libkwin.so*' -o -name 'asciiwake*.so' -o -path '*/qt6/plugins/*' \) | grep -q .; then
+    echo "Paket würde libkwin oder ein Effekt-Plugin enthalten — abgelehnt." >&2
+    exit 1
+  fi
+}
