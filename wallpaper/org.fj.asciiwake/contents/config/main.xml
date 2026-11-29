@@ -10,8 +10,8 @@
       <default></default>
     </entry>
     <entry name="Columns" type="Int">
-      <label>Columns</label>
-      <default>140</default>
+      <label>Cells on the longer side</label>
+      <default>300</default>
     </entry>
     <entry name="Radius" type="Int">
       <label>Effect radius at 1920 px</label>

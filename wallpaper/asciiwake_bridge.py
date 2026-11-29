@@ -52,6 +52,14 @@ def clamp_grade(value, lo: int, hi: int) -> int:
         return 0
     return max(lo, min(hi, n))
 
+def clamp_cols(value) -> int:
+    """Long side of the cell grid. Above 300 the pointer loop gets dense."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 300
+    return max(80, min(300, n))
+
 
 def note_poll(value) -> int:
     global POLL_MS
@@ -144,26 +152,19 @@ def resolve_image(image: str) -> str:
     return image
 
 
-def state_hash(image: str) -> str:
+def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0, cols: int = 300) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
         mtime = 0
-    return hashlib.sha256(f"{image}:{mtime}:{COLS}x{ROWS}:{LIFT}:fit".encode()).hexdigest()
-
-
-def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0) -> str:
-    try:
-        mtime = int(Path(image).stat().st_mtime)
-    except OSError:
-        mtime = 0
-    base = f"{image}:{mtime}:{COLS}x{ROWS}:{LIFT}:fit"
+    cols = clamp_cols(cols)
+    base = f"{image}:{mtime}:{cols}:fit"
     if contrast or hue or saturation:
         base += f":{contrast}:{hue}:{saturation}"
     return hashlib.sha256(base.encode()).hexdigest()
 
 
-def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0) -> tuple[bool, str]:
+def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0, cols: int = 300) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -173,7 +174,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     src = Path(image)
     if not src.is_file():
         return False, f"image missing: {image}"
-    digest = state_hash(image, contrast, hue, saturation)
+    digest = state_hash(image, contrast, hue, saturation, clamp_cols(cols))
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -195,7 +196,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     png = PLUGIN / "base.png"
     cells = PLUGIN / "glyphcells.js"
     py = sys.executable
-    common = ["--cols", str(COLS), "--rows", str(ROWS), "--lift", str(LIFT)]
+    common = ["--cols", str(clamp_cols(cols)), "--rows", str(ROWS), "--lift", str(LIFT)]
     for script, out, extra in (
         (HERE / "glyph_png.py", png, ["--width", "1920", "--height", "1080"]),
         (HERE / "glyph_cells.py", cells, []),
@@ -210,6 +211,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     STATE.write_text(json.dumps({
         "hash": digest, "image": image,
         "contrast": contrast, "hue": hue, "saturation": saturation,
+        "cols": clamp_cols(cols),
     }), encoding="utf-8")
     return True, "konvertiert"
 
@@ -223,7 +225,7 @@ def restart_plasmashell() -> None:
     )
 
 
-async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0, saturation: int = 0) -> None:
+async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0, saturation: int = 0, cols: int = 300) -> None:
     async with CONVERT_LOCK:
         image = requested.strip()
         if image.startswith("file://"):
@@ -234,7 +236,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0, sa
             image = image[7:]
         await broadcast({"converting": True, "image": image})
         ok, message = await asyncio.get_running_loop().run_in_executor(
-            None, convert_blocking, image, contrast, hue, saturation)
+            None, convert_blocking, image, contrast, hue, saturation, cols)
         await broadcast({"converted": ok, "message": message, "image": image})
         if not ok:
             subprocess.Popen(
@@ -260,7 +262,8 @@ async def ws_handler(ws) -> None:
                     ws, str(data.get("convert") or ""),
                     clamp_grade(data.get("contrast"), -100, 100),
                     clamp_grade(data.get("hue"), -180, 180),
-                    clamp_grade(data.get("saturation"), -100, 100)))
+                    clamp_grade(data.get("saturation"), -100, 100),
+                    clamp_cols(data.get("cols", 300))))
     except Exception:
         pass
     finally:
