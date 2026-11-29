@@ -45,17 +45,33 @@ On the next KWin start, `kwin-alpha-launch` compares the installed KWin version 
 
 The effect also checks the mapped library. It loads only if that path contains `kwin-alpha` and the SHA-256 matches `~/.local/share/kwin-alpha/lib.sha256`. A system library, even a patched one dropped into `/usr`, does not pass that check.
 
-## Install
+## Requirements
 
-Dependencies, once:
+A Plasma 6 session on Arch or EndeavourOS. The installer reads the installed KWin version with `pacman -Q kwin` and clones that KDE tag. It will not run as root.
+
+Already part of that session: `kwin`, plasmashell, and a user systemd instance.
+
+Build, once:
 
 ```bash
 sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf \
-  plasma-wayland-protocols wayland-protocols vulkan-headers \
+  plasma-wayland-protocols wayland-protocols vulkan-headers
+```
+
+The KWin headers come with the `kwin` package. `vulkan-headers` is required by the KWin CMake build even though this patch does not use Vulkan.
+
+Runtime, for the wallpaper and the pointer bridge:
+
+```bash
+sudo pacman -S --needed qt6-websockets qt6-tools \
   python-dbus-next python-websockets python-pillow imagemagick
 ```
 
-KWin headers come with the `kwin` package. Then, as your user, not as root:
+`qt6-websockets` is the QML `WebSocket` the wallpaper uses. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick.
+
+## Install
+
+As your user, not as root:
 
 ```bash
 ./install.sh
