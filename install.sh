@@ -83,6 +83,30 @@ for cmd in cmake ninja git patchelf; do
     exit 1
   fi
 done
+missing=0
+if ! python3 -c 'import dbus_next, websockets, PIL' >/dev/null 2>&1; then
+  echo "missing: python-dbus-next python-websockets python-pillow" >&2
+  missing=1
+fi
+if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+  echo "missing: imagemagick" >&2
+  missing=1
+fi
+if ! pacman -Q qt6-websockets >/dev/null 2>&1; then
+  echo "missing: qt6-websockets" >&2
+  missing=1
+fi
+if ! command -v qdbus6 >/dev/null 2>&1; then
+  echo "missing: qdbus6 from qt6-tools" >&2
+  missing=1
+fi
+if [[ "$missing" -eq 1 ]]; then
+  echo "sudo pacman -S --needed qt6-websockets qt6-tools python-dbus-next python-websockets python-pillow imagemagick" >&2
+  exit 1
+fi
+if [[ "$lib_ok" -eq 0 ]]; then
+  echo "First install compiles KWin $VER from the matching tag. That takes several minutes and needs a network. KWin is not restarted."
+fi
 
 if [[ "$lib_ok" -eq 1 ]]; then
   "$ROOT/build.sh" --effect-only
@@ -198,4 +222,4 @@ if ! "$ROOT/verify.sh"; then
   exit 1
 fi
 
-echo "OK. ASCII Wake is in the wallpaper list, next to Quarks. Restart plasmashell if the entry is missing. KWin was not restarted. Updates: kwin-asciiwake-update. It notifies only until you run it, and it does not restart KWin."
+echo "OK. Log out and back in so the patched KWin loads. If ASCII Wake is missing from the wallpaper list, restart plasmashell. KWin was not restarted by this script. Updates: kwin-asciiwake-update."

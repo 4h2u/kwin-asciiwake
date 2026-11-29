@@ -11,7 +11,7 @@
         "Description": "Colored ASCII wallpaper. Each cell reacts when the pointer crosses it. Desktop clicks stay with Plasma.",
         "License": "GPL-2.0-or-later",
         "Version": "1.0",
-        "Website": ""
+        "Website": "https://github.com/4h2u/kwin-asciiwake"
     },
     "X-KDE-ParentApp": "org.kde.plasmashell",
     "X-Plasma-API-Minimum-Version": "6.0"

@@ -113,9 +113,29 @@ Kirigami.FormLayout {
     }
 
     property bool gradePending: false
+    property string gradeKey: ""
+    property bool gradeReady: false
+
+    function currentGradeKey() {
+        return imageField.text + "\n" + contrastSpin.value + "\n" + hueSpin.value + "\n" + saturationSpin.value
+    }
+
+    Timer {
+        interval: 0
+        running: true
+        repeat: false
+        onTriggered: {
+            root.gradeKey = root.currentGradeKey()
+            root.gradeReady = true
+        }
+    }
     property string gradeStatus: ""
 
     function saveConfig() {
+        if (!gradeReady)
+            gradeKey = currentGradeKey()
+        if (currentGradeKey() === gradeKey)
+            return
         if (!imageField.text) {
             gradeStatus = "Choose an image first. Contrast, hue, and saturation need the original photo, not the ASCII picture already on the desktop."
             return
@@ -135,6 +155,7 @@ Kirigami.FormLayout {
             hue: hueSpin.value,
             saturation: saturationSpin.value
         }))
+        gradeKey = currentGradeKey()
     }
 
     Label {
@@ -146,7 +167,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, and saturation rebuild only after Apply or OK. That takes a few seconds, then the screen goes black briefly while plasmashell restarts. Keep aspect leaves black bars so the picture is not distorted. Stretched fills the screen and distorts it. Neither fit mode rebuilds the image. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, and saturation rebuild only after Apply or OK, and only if one of those four changed. That takes a few seconds, then the screen goes black briefly while plasmashell restarts. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

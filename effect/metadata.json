@@ -1,8 +1,8 @@
 {
   "KPlugin": {
     "Id": "asciiwake2",
-    "Name": "ASCII Wake 2",
-    "Description": "ASCII characters dodge the cursor (native overlay)",
+    "Name": "ASCII Wake",
+    "Description": "Glyphs move away from the pointer.",
     "Category": "Appearance",
     "License": "GPL",
     "EnabledByDefault": false,

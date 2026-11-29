@@ -13,12 +13,13 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Columns | 40–220 | 140 |
 | Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
 | Sample rate | 16–33 ms | 16 |
+| Smoothness | Fewer glyphs or Thinner stroke | Fewer glyphs |
 | Contrast | −100–100 | 0, unchanged |
 | Hue | −180–180 degrees | 0, unchanged |
 | Saturation | −100–100 | 0, unchanged |
 | Fit | Keep aspect or Stretched | Keep aspect |
 
-Contrast, hue, and saturation rebuild the ASCII image only after Apply or OK. The rebuild takes a few seconds. plasmashell then restarts, so the screen goes black briefly and the settings window closes. Cancel does not rebuild. Fit does not rebuild: Keep aspect is the current letterbox, Stretched fills the screen and distorts the picture.
+Contrast, hue, and saturation rebuild the ASCII image only after Apply or OK, and only if the photo or one of those three values changed. The rebuild takes a few seconds. plasmashell then restarts, so the screen goes black briefly and the settings window closes. Cancel does not rebuild. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
 The limits are in the dialog and again in the code. Below 16 ms the cursor timer spins and can freeze the session. Above 32 the cell loop gets large enough to hang plasmashell. Editing the config file by hand does not bypass the clamp.
 
 ## Why the KWin patch
@@ -84,6 +85,7 @@ As your user, not as root:
 ```
 
 `verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
+The first run clones the KWin tag that matches `pacman -Q kwin` and compiles it. That takes several minutes and needs a network. It does not restart the running session.
 
 Log out and back in so the patched KWin loads. Restart plasmashell once if **ASCII Wake** is not in the wallpaper list yet. KWin itself is not restarted by the installer.
 
