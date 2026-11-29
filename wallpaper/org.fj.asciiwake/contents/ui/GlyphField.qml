@@ -18,12 +18,15 @@ Item {
     property real aimY: -1
     property int live: 0
     property int smoothMode: 0
+    property int fitMode: 0
     property real lastTick: 0
     property real lastInput: 0
 
     readonly property real contentW: {
         if (width <= 0 || height <= 0 || columns < 1 || rows < 1)
             return 0
+        if (fitMode === 1)
+            return width
         var grid = columns / rows
         var view = width / height
         return view > grid ? height * grid : width
@@ -31,6 +34,8 @@ Item {
     readonly property real contentH: {
         if (width <= 0 || height <= 0 || columns < 1 || rows < 1)
             return 0
+        if (fitMode === 1)
+            return height
         var grid = columns / rows
         var view = width / height
         return view > grid ? height : width / grid

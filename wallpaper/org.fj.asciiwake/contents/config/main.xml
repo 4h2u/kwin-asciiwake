@@ -25,6 +25,10 @@
       <label>Motion mode</label>
       <default>0</default>
     </entry>
+    <entry name="Fit" type="Int">
+      <label>How the picture fills the screen</label>
+      <default>0</default>
+    </entry>
     <entry name="Contrast" type="Int">
       <label>Contrast</label>
       <default>0</default>

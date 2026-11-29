@@ -13,6 +13,7 @@ Kirigami.FormLayout {
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
     property alias cfg_Smooth: smoothBox.currentIndex
+    property alias cfg_Fit: fitBox.currentIndex
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
@@ -55,6 +56,11 @@ Kirigami.FormLayout {
         id: smoothBox
         Kirigami.FormData.label: "Smoothness:"
         model: ["Fewer glyphs", "Thinner stroke"]
+    }
+    ComboBox {
+        id: fitBox
+        Kirigami.FormData.label: "Fit:"
+        model: ["Keep aspect", "Stretched"]
     }
 
     SpinBox {
@@ -140,7 +146,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, and saturation rebuild only after Apply or OK. That takes a few seconds, then the screen goes black briefly while plasmashell restarts. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, and saturation rebuild only after Apply or OK. That takes a few seconds, then the screen goes black briefly while plasmashell restarts. Keep aspect leaves black bars so the picture is not distorted. Stretched fills the screen and distorts it. Neither fit mode rebuilds the image. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
