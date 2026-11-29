@@ -91,13 +91,31 @@ Kirigami.FormLayout {
         onStatusChanged: (st) => {
             if (st === WebSocket.Open)
                 root.sendGrade()
+            else if (st === WebSocket.Error && root.gradePending)
+                root.gradeStatus = "Bridge is not running."
+        }
+        onTextMessageReceived: (message) => {
+            try {
+                var p = JSON.parse(message)
+                if (p.converted === false)
+                    root.gradeStatus = p.message || "Rebuild failed."
+                else if (p.converted === true)
+                    root.gradeStatus = "Rebuilt. The desktop goes black briefly."
+            } catch (e) {
+            }
         }
     }
 
     property bool gradePending: false
+    property string gradeStatus: ""
 
     function saveConfig() {
+        if (!imageField.text) {
+            gradeStatus = "Choose an image first. Contrast, hue, and saturation need the original photo, not the ASCII picture already on the desktop."
+            return
+        }
         gradePending = true
+        gradeStatus = "Rebuilding…"
         sendGrade()
     }
 
@@ -114,7 +132,15 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "0 leaves the photo unchanged. Contrast, hue, and saturation rebuild the wallpaper only after Apply or OK. That takes a few seconds, then the desktop goes black for a moment while plasmashell restarts. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: gradeStatus
+        visible: gradeStatus !== ""
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+        color: Kirigami.Theme.negativeTextColor
+    }
+
+    Label {
+        text: "Choose the original photo. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, and saturation rebuild only after Apply or OK. That takes a few seconds, then the screen goes black briefly while plasmashell restarts. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

@@ -91,6 +91,8 @@ WallpaperItem {
             if (st === WebSocket.Open) {
                 root.maybeConvert()
                 root.pushPoll()
+            } else if (st === WebSocket.Error || st === WebSocket.Closed) {
+                bridgeRetry.restart()
             }
         }
         onTextMessageReceived: (message) => {
@@ -101,6 +103,15 @@ WallpaperItem {
                                p.y * field.height / Math.max(1, Screen.height))
             } catch (e) {
             }
+        }
+    }
+
+    Timer {
+        id: bridgeRetry
+        interval: 1000
+        onTriggered: {
+            bridge.active = false
+            bridge.active = true
         }
     }
 

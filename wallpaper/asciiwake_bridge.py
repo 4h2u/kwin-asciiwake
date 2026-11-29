@@ -72,8 +72,14 @@ def cursor_due() -> bool:
 def runtime_env() -> dict[str, str]:
     env = dict(os.environ)
     uid = os.getuid()
-    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
-    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")
+    run = f"/run/user/{uid}"
+    env.setdefault("XDG_RUNTIME_DIR", run)
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={run}/bus")
+    if not env.get("WAYLAND_DISPLAY"):
+        for name in ("wayland-0", "wayland-1"):
+            if os.path.exists(f"{run}/{name}"):
+                env["WAYLAND_DISPLAY"] = name
+                break
     return env
 
 
@@ -107,13 +113,22 @@ def current_wallpaper() -> str:
     except OSError:
         return ""
     section = ""
-    found = ""
+    own = ""
+    kde = ""
     for line in text.splitlines():
         if line.startswith("[") and line.endswith("]"):
             section = line
-        elif line.startswith("Image=") and "org.kde.image" in section:
-            found = line.split("=", 1)[1].strip()
-    return found
+            continue
+        if not line.startswith("Image="):
+            continue
+        value = line.split("=", 1)[1].strip()
+        if not value:
+            continue
+        if "org.fj.asciiwake" in section:
+            own = value
+        elif "org.kde.image" in section:
+            kde = value
+    return own or kde
 
 
 def resolve_image(image: str) -> str:
@@ -154,7 +169,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     hue = clamp_grade(hue, -180, 180)
     saturation = clamp_grade(saturation, -100, 100)
     if not image:
-        return False, "kein Bild"
+        return False, "Choose an image first."
     src = Path(image)
     if not src.is_file():
         return False, f"image missing: {image}"
@@ -221,10 +236,14 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0, sa
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation)
         await broadcast({"converted": ok, "message": message, "image": image})
+        if not ok:
+            subprocess.Popen(
+                ["notify-send", "-a", "ASCII Wake", "Wallpaper was not rebuilt", message],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
         if ok and message == "konvertiert":
             await asyncio.sleep(0.4)
             restart_plasmashell()
-
 
 async def ws_handler(ws) -> None:
     CLIENTS.add(ws)

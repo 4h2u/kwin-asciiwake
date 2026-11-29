@@ -134,11 +134,24 @@ Item {
         id: bridge
         url: "ws://127.0.0.1:8765"
         active: true
+        onStatusChanged: (st) => {
+            if (st === WebSocket.Error || st === WebSocket.Closed)
+                bridgeRetry.restart()
+        }
         onTextMessageReceived: (message) => {
             try {
                 var p = JSON.parse(message)
                 if (p.x !== undefined) root.note(p.x, p.y)
             } catch (e) {}
+        }
+    }
+
+    Timer {
+        id: bridgeRetry
+        interval: 1000
+        onTriggered: {
+            bridge.active = false
+            bridge.active = true
         }
     }
 
