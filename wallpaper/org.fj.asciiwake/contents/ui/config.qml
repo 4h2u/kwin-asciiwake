@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
+import QtWebSockets
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
@@ -12,21 +13,24 @@ Kirigami.FormLayout {
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
     property alias cfg_Smooth: smoothBox.currentIndex
+    property alias cfg_Contrast: contrastSpin.value
+    property alias cfg_Hue: hueSpin.value
+    property alias cfg_Saturation: saturationSpin.value
 
     TextField {
         id: imageField
-        Kirigami.FormData.label: "Bild:"
-        placeholderText: "/pfad/zum/bild.jpg"
+        Kirigami.FormData.label: "Image:"
+        placeholderText: "/path/to/image.jpg"
     }
 
     Button {
-        text: "Wählen…"
+        text: "Choose…"
         onClicked: picker.open()
     }
 
     SpinBox {
         id: colsSpin
-        Kirigami.FormData.label: "Spalten:"
+        Kirigami.FormData.label: "Columns:"
         from: 40
         to: 220
         stepSize: 10
@@ -34,7 +38,7 @@ Kirigami.FormLayout {
 
     SpinBox {
         id: radiusSpin
-        Kirigami.FormData.label: "Effektgröße:"
+        Kirigami.FormData.label: "Effect size:"
         from: 8
         to: 32
         stepSize: 1
@@ -42,33 +46,89 @@ Kirigami.FormLayout {
 
     SpinBox {
         id: pollSpin
-        Kirigami.FormData.label: "Abtastung (ms):"
+        Kirigami.FormData.label: "Sample rate (ms):"
         from: 16
         to: 33
         stepSize: 1
     }
     ComboBox {
         id: smoothBox
-        Kirigami.FormData.label: "Flüssigkeit:"
-        model: ["Weniger Zeichen", "Dünner Strich"]
+        Kirigami.FormData.label: "Smoothness:"
+        model: ["Fewer glyphs", "Thinner stroke"]
+    }
+
+    SpinBox {
+        id: contrastSpin
+        Kirigami.FormData.label: "Contrast:"
+        from: -100
+        to: 100
+        stepSize: 5
+        editable: true
+    }
+
+    SpinBox {
+        id: hueSpin
+        Kirigami.FormData.label: "Hue:"
+        from: -180
+        to: 180
+        stepSize: 5
+        editable: true
+    }
+
+    SpinBox {
+        id: saturationSpin
+        Kirigami.FormData.label: "Saturation:"
+        from: -100
+        to: 100
+        stepSize: 5
+        editable: true
+    }
+
+    WebSocket {
+        id: gradeSocket
+        url: "ws://127.0.0.1:8765"
+        active: true
+        onStatusChanged: (st) => {
+            if (st === WebSocket.Open)
+                root.sendGrade()
+        }
+    }
+
+    property bool gradePending: false
+
+    function saveConfig() {
+        gradePending = true
+        sendGrade()
+    }
+
+    function sendGrade() {
+        if (!gradePending || gradeSocket.status !== WebSocket.Open)
+            return
+        gradePending = false
+        gradeSocket.sendTextMessage(JSON.stringify({
+            convert: imageField.text,
+            contrast: contrastSpin.value,
+            hue: hueSpin.value,
+            saturation: saturationSpin.value
+        }))
     }
 
     Label {
-        text: "Effektgröße 8–32, Abtastung 16–33 ms. Darunter würde der Timer durchdrehen, darüber wird das Canvas so groß, dass die Sitzung hängen kann. Beides wird im Code nochmal begrenzt, auch wenn die Config von Hand geändert wurde."
+        text: "0 leaves the photo unchanged. Contrast, hue, and saturation rebuild the wallpaper only after Apply or OK. That takes a few seconds, then the desktop goes black for a moment while plasmashell restarts. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
 
     Label {
-        text: "Jede Zelle reagiert auf den Zeiger. Icons und Rechtsklick bleiben. Die Vorschau hier zeigt nur das Bild, nicht die Maus."
+        text: "Each cell reacts to the pointer. Icons and right-click stay. This preview shows the image only, not the pointer."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
 
     FileDialog {
         id: picker
-        title: "Bild"
-        nameFilters: ["Bilder (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
+        title: "Image"
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
         onAccepted: imageField.text = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))
     }
 }

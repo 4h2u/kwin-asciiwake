@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""ASCII-Glyphenraster als PNG. Das Foto wird nicht beschnitten.
+"""ASCII glyph grid as a PNG. The photo is not cropped.
 
-  python3 glyph_png.py bild.jpg --cols 300 --width 1920 --out base.png
+  python3 glyph_png.py image.jpg --cols 300 --width 1920 --out base.png
 
---cols ist die Zellzahl der längeren Seite, nicht eine feste Breite.
---rows und --height werden ignoriert.
+--cols is the cell count of the long side, not a fixed width.
+--rows and --height are ignored.
 """
 from __future__ import annotations
 
@@ -24,17 +24,17 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
     ap.add_argument("--cols", type=int, default=300,
-                    help="Zellzahl der längeren Seite")
+                    help="cell count of the long side")
     ap.add_argument("--rows", type=int, default=0,
-                    help="ignoriert, das Verhältnis kommt vom Foto")
+                    help="ignored; the ratio comes from the photo")
     ap.add_argument("--width", type=int, default=1920,
-                    help="Pixellänge der längeren Seite")
+                    help="pixel length of the long side")
     ap.add_argument("--height", type=int, default=0,
-                    help="ignoriert, das Verhältnis kommt vom Foto")
+                    help="ignored; the ratio comes from the photo")
     ap.add_argument("--lift", type=float, default=0.35)
     ap.add_argument("--ramp", default=RAMP)
     ap.add_argument("--scale", type=int, default=2,
-                    help="Renderfaktor (2 = 2x rendern, dann downsample)")
+                    help="render factor (2 = render at 2x, then downsample)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 

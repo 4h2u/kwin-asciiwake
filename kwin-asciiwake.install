@@ -1,7 +1,7 @@
 post_install() {
-  echo "kwin-asciiwake ersetzt kwin nicht und schreibt nichts nach /usr."
-  echo "Als User, nicht als root: kwin-asciiwake-install"
-  echo "Danach Logout/Login. Das Skript startet KWin nicht neu."
+  echo "kwin-asciiwake does not replace kwin and writes nothing to /usr."
+  echo "As your user, not as root: kwin-asciiwake-install"
+  echo "Then log out and back in. The script does not restart KWin."
 }
 
 post_upgrade() {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nimmt den User-Patch zurück. Die System-libkwin bleibt.
+# Removes the user patch. The system libkwin stays.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
@@ -11,9 +11,9 @@ usage() {
   cat <<'EOF'
 usage: uninstall.sh [--dry-run] [--dropin-only]
 
-Entfernt Launcher, Drop-in, Timer, Plugin, gepatchte Lib, Wallpaper-Plugin,
-Bridge und Hash-Marker unter ~/.local. /usr/lib/libkwin.so.* bleibt.
-KWin wird nicht neu gestartet — danach Logout/Login.
+Removes the launcher, drop-in, timer, plugin, patched library, wallpaper
+plugin, bridge, and hash marker under ~/.local. /usr/lib/libkwin.so.* stays.
+KWin is not restarted. Log out and back in afterwards.
 EOF
 }
 
@@ -22,13 +22,13 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY=1 ;;
     --dropin-only) DROPIN_ONLY=1 ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "unbekannt: $1" >&2; usage >&2; exit 2 ;;
+    *) echo "unknown: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
 
 if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-  echo "nicht als root." >&2
+  echo "not as root." >&2
   exit 2
 fi
 
@@ -59,21 +59,21 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
   )
 fi
 
-echo "Rollback, KWin wird nicht neu gestartet"
+echo "Rollback. KWin is not restarted"
 for p in "${paths[@]}"; do
   refuse_dest "$p"
   if [[ -e "$p" || -L "$p" ]]; then
-    echo "  weg  $p"
+    echo "  remove  $p"
   else
-    echo "  fehlt  $p"
+    echo "  missing  $p"
   fi
 done
 if [[ -f /usr/lib/libkwin.so.6 ]]; then
-  echo "  bleibt  /usr/lib/libkwin.so.6 -> $(readlink /usr/lib/libkwin.so.6)"
+  echo "  kept  /usr/lib/libkwin.so.6 -> $(readlink /usr/lib/libkwin.so.6)"
 fi
 
 if [[ "$DRY" -eq 1 ]]; then
-  echo "dry-run: kein Löschen"
+  echo "dry-run: nothing removed"
   exit 0
 fi
 
@@ -93,4 +93,4 @@ if [[ "$DROPIN_ONLY" -eq 0 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
 fi
 
 systemctl --user daemon-reload 2>/dev/null || true
-echo "OK. System-libkwin unangetastet. Logout/Login für den Stock-Compositor."
+echo "OK. System libkwin untouched. Log out and back in for the stock compositor."

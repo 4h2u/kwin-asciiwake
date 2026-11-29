@@ -25,5 +25,17 @@
       <label>Motion mode</label>
       <default>0</default>
     </entry>
+    <entry name="Contrast" type="Int">
+      <label>Contrast</label>
+      <default>0</default>
+    </entry>
+    <entry name="Hue" type="Int">
+      <label>Hue in degrees</label>
+      <default>0</default>
+    </entry>
+    <entry name="Saturation" type="Int">
+      <label>Saturation</label>
+      <default>0</default>
+    </entry>
   </group>
 </kcfg>

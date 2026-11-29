@@ -1,8 +1,8 @@
 # Maintainer: local
-# Baut kwin nicht ins Paket und ersetzt es nicht.
-# provides/conflicts mit kwin wäre der Blackscreen: der Greeter lädt
-# libkwin und Effekt-Plugins aus /usr. Der Build passiert später als User
-# nach ~/.local (kwin-asciiwake-install).
+# Does not build kwin into the package and does not replace it.
+# provides/conflicts with kwin would be the black screen: the greeter loads
+# libkwin and effect plugins from /usr. The build happens later, as the user,
+# into ~/.local (kwin-asciiwake-install).
 pkgname=kwin-asciiwake
 pkgver=1.0.0
 pkgrel=1
@@ -30,7 +30,7 @@ package() {
   cp -a "$startdir/effect/package" "$dest/effect/package"
   cp -a "$startdir/systemd/." "$dest/systemd/"
   mkdir -p "$dest/wallpaper"
-  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
+  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/grade.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
   cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
   rm -rf "$dest/effect/build"
 
@@ -45,7 +45,7 @@ EOF
   chmod 755 "$pkgdir/usr/bin/kwin-asciiwake-install" "$pkgdir/usr/bin/kwin-asciiwake-uninstall"
 
   if find "$pkgdir" \( -name 'libkwin.so*' -o -name 'asciiwake*.so' -o -path '*/qt6/plugins/*' \) | grep -q .; then
-    echo "Paket würde libkwin oder ein Effekt-Plugin enthalten — abgelehnt." >&2
+    echo "Package would contain libkwin or an effect plugin — refused." >&2
     exit 1
   fi
 }

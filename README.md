@@ -13,7 +13,11 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Columns | 40–220 | 140 |
 | Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
 | Sample rate | 16–33 ms | 16 |
+| Contrast | −100–100 | 0, unchanged |
+| Hue | −180–180 degrees | 0, unchanged |
+| Saturation | −100–100 | 0, unchanged |
 
+Contrast, hue, and saturation rebuild the ASCII image only after Apply or OK. The rebuild takes a few seconds. plasmashell then restarts, so the screen goes black briefly and the settings window closes. Cancel does not rebuild.
 The limits are in the dialog and again in the code. Below 16 ms the cursor timer spins and can freeze the session. Above 32 the cell loop gets large enough to hang plasmashell. Editing the config file by hand does not bypass the clamp.
 
 ## Why the KWin patch

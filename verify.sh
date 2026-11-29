@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prüft den User-Patch. Schreibt nichts, startet nichts.
+# Checks the user patch. Writes nothing, starts nothing.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
@@ -22,67 +22,67 @@ dropin="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.c
 leak="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/60-asciiwake-plugin.conf"
 launch="$PREFIX/bin/kwin-alpha-launch"
 
-if [[ "$mark" == "$VER" ]]; then ok "version $VER"; else bad "version marker '${mark:-leer}' != $VER"; fi
-if [[ -f "$lib" ]]; then ok "lib $lib"; else bad "lib fehlt: $lib"; fi
+if [[ "$mark" == "$VER" ]]; then ok "version $VER"; else bad "version marker '${mark:-empty}' != $VER"; fi
+if [[ -f "$lib" ]]; then ok "lib $lib"; else bad "lib missing: $lib"; fi
 if [[ -f "$lib" && -f "$hashf" ]]; then
   got="$(sha256sum "$lib" | awk '{print $1}')"
   want="$(awk '{print $1}' "$hashf")"
-  if [[ "$got" == "$want" ]]; then ok "hash"; else bad "hash weicht ab"; fi
+  if [[ "$got" == "$want" ]]; then ok "hash"; else bad "hash mismatch"; fi
 else
-  bad "hash-marker fehlt"
+  bad "hash marker missing"
 fi
 if [[ -f "$plugin" ]]; then
   if grep -q -a -F 'asciiwake2' "$plugin"; then
     ok "plugin asciiwake2"
   else
-    bad "plugin ohne eingebettete Id asciiwake2"
+    bad "plugin has no embedded id asciiwake2"
   fi
 else
-  bad "plugin fehlt: $plugin"
+  bad "plugin missing: $plugin"
 fi
 if [[ -e "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so" ]]; then
-  bad "alte asciiwake.so liegt noch im Plugin-Pfad"
+  bad "old asciiwake.so is still on the plugin path"
 else
-  ok "keine alte asciiwake.so"
+  ok "no old asciiwake.so"
 fi
-if [[ -f "$launch" ]]; then ok "launcher"; else bad "launcher fehlt"; fi
+if [[ -f "$launch" ]]; then ok "launcher"; else bad "launcher missing"; fi
 if [[ -f "$dropin" ]] && grep -q 'kwin-alpha-launch' "$dropin"; then
   ok "drop-in"
 else
-  bad "drop-in fehlt oder zeigt nicht auf kwin-alpha-launch"
+  bad "drop-in missing or does not point at kwin-alpha-launch"
 fi
 if [[ -e "$leak" ]]; then
-  bad "60-asciiwake-plugin.conf setzt QT_PLUGIN_PATH bedingungslos"
+  bad "60-asciiwake-plugin.conf sets QT_PLUGIN_PATH unconditionally"
 else
-  ok "kein QT_PLUGIN_PATH-Leck"
+  ok "no QT_PLUGIN_PATH leak"
 fi
 
 usr_live=0
 shopt -s nullglob
 for p in /usr/lib/qt6/plugins/kwin/effects/plugins/asciiwake*.so; do
-  echo "  FAIL Greeter-Plugin: $p" 
+  echo "  FAIL greeter plugin: $p"
   usr_live=1
 done
 shopt -u nullglob
-if [[ "$usr_live" -eq 0 ]]; then ok "kein Effekt-Plugin unter /usr"; else fail=1; fi
+if [[ "$usr_live" -eq 0 ]]; then ok "no effect plugin under /usr"; else fail=1; fi
 wall="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/metadata.json"
 if [[ -f "$wall" ]] && grep -q 'org.fj.asciiwake' "$wall"; then
-  ok "Wallpaper-Plugin org.fj.asciiwake"
+  ok "wallpaper plugin org.fj.asciiwake"
 else
-  bad "Wallpaper-Plugin fehlt: $wall"
+  bad "wallpaper plugin missing: $wall"
 fi
 if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]]; then
   ok "Bridge"
 else
-  bad "Bridge fehlt"
+  bad "bridge missing"
 fi
 if [[ -f "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js" ]]; then
-  ok "KWin-Script"
+  ok "KWin script"
 else
-  bad "KWin-Script fehlt"
+  bad "KWin script missing"
 fi
 if [[ -f /usr/lib/libkwin.so.6.8.3 || -f "/usr/lib/libkwin.so.$VER" ]]; then
-  ok "System-libkwin vorhanden (nicht angefasst)"
+  ok "system libkwin present (untouched)"
 fi
 
 if [[ "$fail" -ne 0 ]]; then

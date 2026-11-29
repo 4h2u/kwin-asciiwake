@@ -15,7 +15,7 @@ if [[ -n "$VER" && "$VER" == "$MARK" && -e "$BASE/libkwin.so.$VER" ]]; then
   export LD_LIBRARY_PATH="$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   export QT_PLUGIN_PATH="$HOME/.local/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
 else
-  notify-send -a "KWin Alpha" "KWin ${VER:-unbekannt}: Patch veraltet" \
-    "ASCII-Overlay deaktiviert. Bitte install.sh ausführen." 2>/dev/null || true
+  notify-send -a "KWin Alpha" "KWin ${VER:-unknown}: patch is stale" \
+    "ASCII overlay disabled. Run install.sh." 2>/dev/null || true
 fi
 exec /usr/bin/kwin_wayland_wrapper "$@"

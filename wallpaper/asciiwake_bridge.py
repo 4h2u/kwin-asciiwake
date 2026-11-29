@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Cursor-Bridge und ASCII-Konverter fuer das Wallpaper-Plugin.
+"""Cursor bridge and ASCII converter for the wallpaper plugin.
 
-KWin-Script ruft org.fj.AsciiWake.SetCursor(x, y). Das kommt als
-WebSocket an das Plugin. {"convert": "<bild>"} schreibt base.png und
-glyphcells.js und startet plasmashell einmal neu. Leerer Pfad nimmt
-das letzte org.kde.image-Wallpaper.
+The KWin script calls org.fj.AsciiWake.SetCursor(x, y). That arrives on the
+plugin websocket. {"convert": "<image>", "contrast", "hue", "saturation"}
+writes base.png and glyphcells.js, then restarts plasmashell once. An empty
+path uses the last org.kde.image wallpaper. Contrast, hue, and saturation
+come from grade.py. All three at 0 leave the file unchanged.
 """
 from __future__ import annotations
 
@@ -37,12 +38,19 @@ _LAST_CURSOR = 0.0
 
 
 def clamp_poll(value) -> int:
-    """0 oder 1 ms würde den Timer durchdrehen. Darüber wird nur langsamer."""
+    """0 or 1 ms would spin the timer. Above the cap it only gets slower."""
     try:
         n = int(value)
     except (TypeError, ValueError):
         return POLL_DEFAULT
     return max(POLL_MIN, min(POLL_MAX, n))
+
+def clamp_grade(value, lo: int, hi: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(lo, min(hi, n))
 
 
 def note_poll(value) -> int:
@@ -129,19 +137,46 @@ def state_hash(image: str) -> str:
     return hashlib.sha256(f"{image}:{mtime}:{COLS}x{ROWS}:{LIFT}:fit".encode()).hexdigest()
 
 
-def convert_blocking(image: str) -> tuple[bool, str]:
+def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0) -> str:
+    try:
+        mtime = int(Path(image).stat().st_mtime)
+    except OSError:
+        mtime = 0
+    base = f"{image}:{mtime}:{COLS}x{ROWS}:{LIFT}:fit"
+    if contrast or hue or saturation:
+        base += f":{contrast}:{hue}:{saturation}"
+    return hashlib.sha256(base.encode()).hexdigest()
+
+
+def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0) -> tuple[bool, str]:
     image = resolve_image(image)
+    contrast = clamp_grade(contrast, -100, 100)
+    hue = clamp_grade(hue, -180, 180)
+    saturation = clamp_grade(saturation, -100, 100)
     if not image:
         return False, "kein Bild"
     src = Path(image)
     if not src.is_file():
-        return False, f"Bild fehlt: {image}"
-    digest = state_hash(image)
+        return False, f"image missing: {image}"
+    digest = state_hash(image, contrast, hue, saturation)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
     except Exception:
         pass
+    work = src
+    if contrast or hue or saturation:
+        graded = PLUGIN / ".graded.png"
+        done = subprocess.run(
+            [sys.executable, str(HERE / "grade.py"), str(src), str(graded),
+             "--contrast", str(contrast), "--hue", str(hue),
+             "--saturation", str(saturation)],
+            capture_output=True, text=True, timeout=180,
+        )
+        if done.returncode != 0:
+            err = (done.stderr or done.stdout or "fehlgeschlagen")[-300:]
+            return False, f"grade.py: {err}"
+        work = graded
     png = PLUGIN / "base.png"
     cells = PLUGIN / "glyphcells.js"
     py = sys.executable
@@ -151,13 +186,16 @@ def convert_blocking(image: str) -> tuple[bool, str]:
         (HERE / "glyph_cells.py", cells, []),
     ):
         done = subprocess.run(
-            [py, str(script), str(src), *common, *extra, "--out", str(out)],
+            [py, str(script), str(work), *common, *extra, "--out", str(out)],
             capture_output=True, text=True, timeout=180,
         )
         if done.returncode != 0:
             err = (done.stderr or done.stdout or "fehlgeschlagen")[-300:]
             return False, f"{script.name}: {err}"
-    STATE.write_text(json.dumps({"hash": digest, "image": image}), encoding="utf-8")
+    STATE.write_text(json.dumps({
+        "hash": digest, "image": image,
+        "contrast": contrast, "hue": hue, "saturation": saturation,
+    }), encoding="utf-8")
     return True, "konvertiert"
 
 
@@ -170,7 +208,7 @@ def restart_plasmashell() -> None:
     )
 
 
-async def handle_convert(ws, requested: str) -> None:
+async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0, saturation: int = 0) -> None:
     async with CONVERT_LOCK:
         image = requested.strip()
         if image.startswith("file://"):
@@ -181,7 +219,7 @@ async def handle_convert(ws, requested: str) -> None:
             image = image[7:]
         await broadcast({"converting": True, "image": image})
         ok, message = await asyncio.get_running_loop().run_in_executor(
-            None, convert_blocking, image)
+            None, convert_blocking, image, contrast, hue, saturation)
         await broadcast({"converted": ok, "message": message, "image": image})
         if ok and message == "konvertiert":
             await asyncio.sleep(0.4)
@@ -199,12 +237,16 @@ async def ws_handler(ws) -> None:
             if "pollMs" in data:
                 note_poll(data.get("pollMs"))
             if "convert" in data:
-                asyncio.get_running_loop().create_task(
-                    handle_convert(ws, str(data.get("convert") or "")))
+                asyncio.get_running_loop().create_task(handle_convert(
+                    ws, str(data.get("convert") or ""),
+                    clamp_grade(data.get("contrast"), -100, 100),
+                    clamp_grade(data.get("hue"), -180, 180),
+                    clamp_grade(data.get("saturation"), -100, 100)))
     except Exception:
         pass
     finally:
         CLIENTS.discard(ws)
+
 
 
 async def main() -> None:

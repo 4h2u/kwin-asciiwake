@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Laedt das KWin-Script, das den Cursor an die Bridge gibt.
+# Load the KWin script that sends the cursor to the bridge.
 uid="$(id -u)"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uid}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$uid/bus}"

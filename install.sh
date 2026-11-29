@@ -12,13 +12,13 @@ usage() {
   cat <<'EOF'
 usage: install.sh [--dry-run] [--rebuild] [--no-enable]
 
-Baut die gepatchte libkwin und asciiwake2 nur nach ~/.local, legt den
-Launcher, den systemd-Drop-in und den Hash-Marker an. KWin wird nicht
-neu gestartet — danach Logout/Login.
+Builds the patched libkwin and asciiwake2 under ~/.local only, and installs
+the launcher, the systemd drop-in, and the hash marker. It does not restart
+KWin. Log out and back in afterwards.
 
-  --dry-run    nur anzeigen
-  --rebuild    libkwin auch neu bauen, wenn Version und Hash schon passen
-  --no-enable  kwinrc nicht anfassen
+  --dry-run    print the plan, write nothing
+  --rebuild    rebuild libkwin even when the version and hash already match
+  --no-enable  do not touch kwinrc
 EOF
 }
 
@@ -28,13 +28,13 @@ while [[ $# -gt 0 ]]; do
     --rebuild) REBUILD=1 ;;
     --no-enable) ENABLE=0 ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "unbekannt: $1" >&2; usage >&2; exit 2 ;;
+    *) echo "unknown: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
 
 if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-  echo "nicht als root. Der Patch gehört nach \$HOME/.local, nicht nach /usr." >&2
+  echo "not as root. The patch belongs in \$HOME/.local, not in /usr." >&2
   exit 2
 fi
 
@@ -65,20 +65,20 @@ fi
 
 echo "KWin $VER -> $PREFIX"
 if [[ "$lib_ok" -eq 1 ]]; then
-  echo "libkwin Hash passt, nur Effekt + Wiring"
+  echo "libkwin hash matches, effect and wiring only"
 else
-  echo "libkwin wird neu gebaut"
+  echo "rebuilding libkwin"
 fi
 echo "Wallpaper org.fj.asciiwake -> ~/.local/share/plasma/wallpapers"
 
 if [[ "$DRY" -eq 1 ]]; then
-  echo "dry-run: kein Schreiben"
+  echo "dry-run: nothing written"
   exit 0
 fi
 
 for cmd in cmake ninja git patchelf; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
-    echo "fehlt: $cmd" >&2
+    echo "missing: $cmd" >&2
     echo "pacman -S --needed cmake ninja extra-cmake-modules git patchelf plasma-wayland-protocols wayland-protocols vulkan-headers" >&2
     exit 1
   fi
@@ -123,6 +123,7 @@ install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.p
 install -Dm755 "$ROOT/wallpaper/glyph_cells.py" "$BRIDGE/glyph_cells.py"
 install -Dm755 "$ROOT/wallpaper/glyph_png.py" "$BRIDGE/glyph_png.py"
 install -Dm755 "$ROOT/wallpaper/glyph_fit.py" "$BRIDGE/glyph_fit.py"
+install -Dm755 "$ROOT/wallpaper/grade.py" "$BRIDGE/grade.py"
 install -Dm644 "$ROOT/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$ROOT/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
 cat > "$UNIT_D/asciiwake-bridge.service" <<EOF
@@ -149,13 +150,13 @@ X-KDE-StartupNotify=false
 NoDisplay=true
 EOF
 if ! python3 -c 'import dbus_next, websockets, PIL' >/dev/null 2>&1; then
-  echo "WARN: Bridge braucht python-dbus-next, python-websockets, python-pillow und imagemagick." >&2
+  echo "WARN: the bridge needs python-dbus-next, python-websockets, python-pillow, and imagemagick." >&2
   echo "      sudo pacman -S --needed python-dbus-next python-websockets python-pillow imagemagick" >&2
 fi
 if systemctl --user enable --now asciiwake-bridge.service; then
   true
 else
-  echo "WARN: Bridge-Dienst startet erst nach dem nächsten Login." >&2
+  echo "WARN: the bridge service starts after the next login." >&2
 fi
 
 if [[ "$ENABLE" -eq 1 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
@@ -172,13 +173,13 @@ fi
 if systemctl --user daemon-reload; then
   systemctl --user enable --now kwin-alpha-check.timer
 else
-  echo "WARN: user-systemd nicht erreichbar. Dateien liegen, Timer erst nach dem nächsten Login." >&2
+  echo "WARN: user systemd is not reachable. Files are in place; the timer starts after the next login." >&2
 fi
 
 if ! "$ROOT/verify.sh"; then
-  echo "verify fehlgeschlagen — Drop-in wird zurückgenommen, Lib bleibt." >&2
+  echo "verify failed — drop-in removed, library kept." >&2
   "$ROOT/uninstall.sh" --dropin-only
   exit 1
 fi
 
-echo "OK. ASCII Wake liegt unter Hintergrund, wie Quarks. plasmashell neu starten, damit der Eintrag erscheint. KWin wurde nicht neu gestartet."
+echo "OK. ASCII Wake is in the wallpaper list, next to Quarks. Restart plasmashell if the entry is missing. KWin was not restarted. After Apply or OK the wallpaper takes a few seconds, then the screen goes black briefly."

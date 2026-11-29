@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zellraster und PNG-Größe, die dem Bild folgen. Kein Beschnitt."""
+"""Cell grid and PNG size that follow the photo. No crop."""
 from __future__ import annotations
 
 import subprocess
@@ -20,10 +20,10 @@ def fit_grid(
     long_cells: int = 300,
     long_px: int = 1920,
 ) -> tuple[int, int, int, int]:
-    """Längere Seite bekommt long_cells. Die kürzere folgt dem Foto.
+    """The long side gets long_cells. The short side follows the photo.
 
-    Die PNG hat dasselbe Verhältnis wie das Zellraster, damit eine Zelle
-    in der PNG quadratisch bleibt. Der Fehler ist höchstens eine halbe Zelle.
+    The PNG has the same ratio as the cell grid, so one cell stays square
+    in the PNG. The error is at most half a cell.
     """
     src_w = max(1, int(src_w))
     src_h = max(1, int(src_h))

@@ -40,14 +40,47 @@ WallpaperItem {
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).
     property string lastConvertRequest: "\u0000"
+    property string pendingConvert: ""
+
+    function clampGrade(v, lo, hi) {
+        var n = Math.round(Number(v))
+        if (!isFinite(n))
+            return 0
+        return Math.max(lo, Math.min(hi, n))
+    }
+
+    function convertKey() {
+        var img = root.configuration.Image || ""
+        return [
+            img,
+            root.clampGrade(root.configuration.Contrast, -100, 100),
+            root.clampGrade(root.configuration.Hue, -180, 180),
+            root.clampGrade(root.configuration.Saturation, -100, 100)
+        ].join("\u001f")
+    }
 
     function maybeConvert() {
-        var img = root.configuration.Image || ""
-        if (img === lastConvertRequest)
+        var key = root.convertKey()
+        if (key === lastConvertRequest)
             return
-        lastConvertRequest = img
-        if (bridge.status === WebSocket.Open)
-            bridge.sendTextMessage(JSON.stringify({ convert: img }))
+        pendingConvert = key
+        convertHold.restart()
+    }
+
+    function sendConvert() {
+        var key = root.convertKey()
+        if (key !== pendingConvert || key === lastConvertRequest)
+            return
+        if (bridge.status !== WebSocket.Open)
+            return
+        var parts = key.split("\u001f")
+        lastConvertRequest = key
+        bridge.sendTextMessage(JSON.stringify({
+            convert: parts[0],
+            contrast: Number(parts[1]),
+            hue: Number(parts[2]),
+            saturation: Number(parts[3])
+        }))
     }
 
     WebSocket {
@@ -79,6 +112,12 @@ WallpaperItem {
         }))
     }
 
+
+    Timer {
+        id: convertHold
+        interval: 2000
+        onTriggered: root.sendConvert()
+    }
     Timer {
         interval: 1000
         repeat: true

@@ -66,11 +66,11 @@ Item {
         var w = viewW > 0 ? viewW : width
         var h = viewH > 0 ? viewH : height
         if (w < 40 || h < 40 || !imagePath) {
-            status = imagePath ? "zu klein" : "kein Bild"
+            status = imagePath ? "too small" : "no image"
             return
         }
         if (src.status !== Image.Ready) {
-            status = "lädt"
+            status = "loading"
             return
         }
         if (ready && Math.abs(w - builtW) < 8 && Math.abs(h - builtH) < 8)
@@ -506,7 +506,7 @@ Item {
             if (status === Image.Ready)
                 field.schedule()
             else if (status === Image.Error)
-                field.status = "bild fehlt"
+                field.status = "image missing"
         }
     }
 
@@ -540,7 +540,7 @@ Item {
             var dw = field.gridCols * 4
             var dh = field.gridRows * 4
             if (dw > width || dh > height) {
-                field.status = "zu klein"
+                field.status = "too small"
                 return
             }
             ctx.imageSmoothingEnabled = false

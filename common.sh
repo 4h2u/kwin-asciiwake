@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Gemeinsame Pfade. Nur sourcen, nicht ausführen.
-# Der Greeter lädt libkwin und Effekt-Plugins aus /usr. Dort darf nichts hin.
+# Shared paths. Source this file, do not run it.
+# The greeter loads libkwin and effect plugins from /usr. Nothing may land there.
 
 kwin_version() {
   local ver=""
@@ -11,7 +11,7 @@ kwin_version() {
     ver="$(basename "$(readlink /usr/lib/libkwin.so.6)" | sed 's/^libkwin\.so\.//')"
   fi
   if [[ -z "$ver" ]]; then
-    echo "kwin-Version nicht erkennbar (pacman -Q kwin oder /usr/lib/libkwin.so.6)" >&2
+    echo "cannot read the kwin version (pacman -Q kwin or /usr/lib/libkwin.so.6)" >&2
     return 1
   fi
   printf '%s\n' "$ver"
@@ -28,8 +28,8 @@ refuse_prefix() {
   want="$(realpath -m "$HOME/.local")"
   have="$(realpath -m "$1")"
   if [[ "$have" != "$want" ]]; then
-    echo "Prefix $have abgelehnt. Nur $want." >&2
-    echo "Nicht /usr und nicht /usr/local: der Greeter bleibt sonst schwarz." >&2
+    echo "Prefix $have refused. Only $want." >&2
+    echo "Not /usr and not /usr/local: the greeter would stay black." >&2
     return 2
   fi
 }
@@ -38,7 +38,7 @@ refuse_dest() {
   local dest="$1"
   case "$dest" in
     /usr|/usr/*|/usr/local|/usr/local/*)
-      echo "Ziel $dest liegt unter /usr — abgelehnt (Greeter)." >&2
+      echo "Destination $dest is under /usr — refused (greeter)." >&2
       return 2
       ;;
   esac

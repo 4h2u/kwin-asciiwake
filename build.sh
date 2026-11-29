@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Baut libkwin mit Alpha-Patch + den ASCII-Effekt, alles unter ~/.local.
-# Nie nach /usr. Der Greeter lädt Plugins aus /usr/lib und bleibt sonst schwarz.
+# Build patched libkwin and the ASCII effect, all under ~/.local.
+# Never into /usr. The greeter loads plugins from /usr/lib and would stay black.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
@@ -10,12 +10,12 @@ EFFECT_ONLY=0
 if [[ "${1:-}" == "--effect-only" ]]; then
   EFFECT_ONLY=1
 elif [[ -n "${1:-}" ]]; then
-  echo "unbekannt: $1" >&2
+  echo "unknown: $1" >&2
   exit 2
 fi
 
 if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
-  echo "nicht als root." >&2
+  echo "not as root." >&2
   exit 2
 fi
 
@@ -42,10 +42,10 @@ if [[ "$EFFECT_ONLY" -eq 0 ]]; then
   cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF >/dev/null
   ninja -C build kwin
-  ninja -C build kwin_wayland || echo "WARN: kwin_wayland fehlt, Launcher nutzt LD_LIBRARY_PATH"
+  ninja -C build kwin_wayland || echo "WARN: kwin_wayland missing, launcher uses LD_LIBRARY_PATH"
 
   LIB="$(find build -name "libkwin.so.$VER" -type f | head -1)"
-  [[ -n "$LIB" ]] || { echo "libkwin nicht gefunden"; exit 1; }
+  [[ -n "$LIB" ]] || { echo "libkwin not found"; exit 1; }
   mkdir -p "$LIBDIR/bin" "$(dirname "$MARK")"
   install -m755 "$LIB" "$LIBDIR/libkwin.so.$VER"
   ln -sfn "libkwin.so.$VER" "$LIBDIR/libkwin.so.6"
@@ -57,11 +57,11 @@ if [[ "$EFFECT_ONLY" -eq 0 ]]; then
     patchelf --set-rpath "$LIBDIR" "$LIBDIR/bin/kwin_wayland"
   fi
 else
-  [[ -f "$LIBDIR/libkwin.so.$VER" ]] || { echo "libkwin fehlt, volles build.sh nötig"; exit 1; }
+  [[ -f "$LIBDIR/libkwin.so.$VER" ]] || { echo "libkwin missing, a full build.sh is required"; exit 1; }
 fi
 
-# Build ausserhalb des Quellbaums. Der Baum darf nur gelesen werden
-# (9p-Share, Paketdatei). Ein Touch dort bricht den Installer ab.
+# Build outside the source tree. The tree may only be read
+# (9p share, package file). A touch there aborts the installer.
 EFFECT_BUILD="$PREFIX/share/kwin-alpha/effect-build"
 refuse_dest "$EFFECT_BUILD"
 rm -rf "$EFFECT_BUILD"
@@ -70,7 +70,7 @@ cmake -S "$ROOT/effect" -B "$EFFECT_BUILD" -G Ninja \
 ninja -C "$EFFECT_BUILD"
 install -Dm644 "$EFFECT_BUILD/asciiwake2.so" "$PLUGIN_DIR/asciiwake2.so"
 if ! grep -q -a -F 'asciiwake2' "$PLUGIN_DIR/asciiwake2.so"; then
-  echo "eingebettete Plugin-Id asciiwake2 fehlt" >&2
+  echo "embedded plugin id asciiwake2 missing" >&2
   exit 1
 fi
 mkdir -p "$PREFIX/share/kwin/effects/asciiwake/contents/ui"
@@ -78,4 +78,4 @@ cp "$ROOT/effect/package/contents/ui/Main.qml" "$PREFIX/share/kwin/effects/ascii
 cp "$ROOT/effect/package/contents/ui/glyphcells.js" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/glyphcells.js"
 sha256sum "$LIBDIR/libkwin.so.$VER" | awk '{print $1}' > "$PREFIX/share/kwin-alpha/lib.sha256"
 
-echo "OK: libkwin $VER + Effekt installiert"
+echo "OK: libkwin $VER + effect installed"

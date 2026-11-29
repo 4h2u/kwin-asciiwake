@@ -41,8 +41,8 @@ Item {
     readonly property real ch: contentH / Math.max(1, rows)
     readonly property real fontPx: ch
     readonly property string family: "DejaVu Sans Mono"
-    // Pixelwerte sind für 1920 px Breite gebaut. fit ist gedeckelt, damit ein
-    // falsches Screen.width das Canvas nicht auf Bildschirmgröße aufbläst.
+    // Pixel values are built for a 1920 px width. fit is capped so a wrong
+    // Screen.width cannot blow the canvas up to the full screen.
     readonly property real fit: {
         var w = width > 200 ? width : Screen.width
         if (!(w > 0))
@@ -56,8 +56,8 @@ Item {
             return 24
         return Math.max(8, Math.min(32, n))
     }
-    // 48 px ist die harte Grenze für die Schleife. Darüber werden es
-    // tausende Zellen pro Frame und plasmashell hängt.
+    // 48 px is the hard cap for the loop. Above that it is thousands of
+    // cells per frame and plasmashell hangs.
     readonly property real radius: Math.max(6, Math.min(48, clampRadius(radiusSetting) * fit))
     readonly property int poolSize: smoothMode === 1 ? 36 : 28
 

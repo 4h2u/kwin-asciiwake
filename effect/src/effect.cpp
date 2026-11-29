@@ -33,8 +33,8 @@ static QString mappedLibkwin()
     }
 }
 
-// Nur die gemappte Lib zählt. Eine Datei unter /usr, die zufällig denselben
-// Hash hat, reicht nicht: der Greeter darf den Effekt nie starten.
+// Only the mapped library counts. A file under /usr that happens to have
+// the same hash is not enough: the greeter must never start this effect.
 static bool alphaInstalled()
 {
     const QString expectPath = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)

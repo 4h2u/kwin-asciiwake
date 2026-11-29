@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Bild -> ASCII-Zeichenraster. Das Foto wird nicht beschnitten.
+"""Image to an ASCII cell grid. The photo is not cropped.
 
-  python3 glyph_cells.py bild.jpg --cols 300 --out glyphcells.js
+  python3 glyph_cells.py image.jpg --cols 300 --out glyphcells.js
 
---cols ist die Zellzahl der längeren Seite. --rows wird ignoriert.
+--cols is the cell count of the long side. --rows is ignored.
 """
 from __future__ import annotations
 
@@ -20,15 +20,15 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
     ap.add_argument("--cols", type=int, default=300,
-                    help="Zellzahl der längeren Seite")
+                    help="cell count of the long side")
     ap.add_argument("--rows", type=int, default=0,
-                    help="ignoriert, das Verhältnis kommt vom Foto")
+                    help="ignored; the ratio comes from the photo")
     ap.add_argument("--ramp", default=RAMP)
     ap.add_argument("--gamma", type=float, default=1.0)
     ap.add_argument("--lift", type=float, default=0.35,
-                    help="0..1, Farben Richtung Weiss anheben (Lesbarkeit)")
+                    help="0..1, lift colors toward white (readability)")
     ap.add_argument("--no-quantile", action="store_true",
-                    help="lineare Helligkeit statt Quantil (weniger Zeichenvielfalt)")
+                    help="linear brightness instead of quantiles (less glyph variety)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
