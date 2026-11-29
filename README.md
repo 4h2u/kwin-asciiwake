@@ -2,7 +2,7 @@
 
 Colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin patch so a QML effect can composite with alpha. It does not replace `kwin`. It never writes to `/usr`. License: GPL-2.0-or-later.
 
-Tested on Arch and EndeavourOS (pacman). The installer reads the installed KWin version and rebuilds against that tag.
+Tested on Arch and EndeavourOS. Plasma 6 itself is not tied to those two.
 
 ## What it does
 
@@ -47,7 +47,7 @@ The effect also checks the mapped library. It loads only if that path contains `
 
 ## Requirements
 
-A Plasma 6 session on Arch or EndeavourOS. The installer reads the installed KWin version with `pacman -Q kwin` and clones that KDE tag. It will not run as root.
+Plasma 6 is the desktop, not a distribution. The wallpaper plugin needs a Plasma 6 session. The installer prefers `pacman -Q kwin` and, if that is missing, reads `/usr/lib/libkwin.so.6`. It will not run as root.
 
 Already part of that session: `kwin`, plasmashell, and a user systemd instance.
 
