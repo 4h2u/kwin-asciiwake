@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 from glyph_fit import fit_grid, ink_and_fill, source_size
 
 RAMP = " .:-=+*#%@"
-FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
+FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
 
 
 def main() -> int:
@@ -66,18 +66,17 @@ def main() -> int:
     scale = max(1, args.scale)
     cw = png_w / cols
     ch = png_h / rows
-    font = ImageFont.truetype(FONT, max(4, round(ch * scale)))
+    font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.35)))
     img = Image.new("RGB", (png_w * scale, png_h * scale), (0, 0, 0))
     draw = ImageDraw.Draw(img)
     for r in range(rows):
         for c in range(cols):
             i = r * cols + c
-            ink, fill = rgbs[i]
-            x0 = c * cw * scale
-            y0 = r * ch * scale
-            draw.rectangle((x0, y0, x0 + cw * scale, y0 + ch * scale), fill=fill)
             if chars[i] == " ":
                 continue
+            ink, _fill = rgbs[i]
+            x0 = c * cw * scale
+            y0 = r * ch * scale
             draw.text((x0, y0 + ch * 0.55 * scale), chars[i],
                       font=font, fill=ink, anchor="lm")
 

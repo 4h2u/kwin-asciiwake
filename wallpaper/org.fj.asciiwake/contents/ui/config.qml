@@ -14,6 +14,7 @@ Kirigami.FormLayout {
     property alias cfg_PollMs: pollSpin.value
     property alias cfg_Smooth: smoothBox.currentIndex
     property alias cfg_Fit: fitBox.currentIndex
+    property alias cfg_Mouse: mouseBox.currentIndex
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
@@ -79,6 +80,11 @@ Kirigami.FormLayout {
         id: fitBox
         Kirigami.FormData.label: "Fit:"
         model: ["Keep aspect", "Stretched"]
+    }
+    ComboBox {
+        id: mouseBox
+        Kirigami.FormData.label: "Mouse:"
+        model: ["Repel", "Attract", "Ripple", "Swirl"]
     }
     ComboBox {
         id: effectColorBox

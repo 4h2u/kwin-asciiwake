@@ -111,9 +111,12 @@ Item {
     function leave() {
     }
 
-    readonly property int pad: smoothMode === 1
-        ? Math.min(160, Math.max(64, Math.round(48 * fit)))
-        : Math.min(320, Math.max(96, Math.round(280 * fit)))
+    readonly property int pad: {
+        var travel = mouseMode === 1 ? 40 : mouseMode === 3 ? 30 : mouseMode === 2 ? 16 : 8
+        var need = Math.round((radius + travel * fit) * 2 + 24 * fit)
+        var cap = smoothMode === 1 ? 280 : 400
+        return Math.max(64, Math.min(cap, need))
+    }
     onSmoothModeChanged: {
         body = ({})
         live = 0
@@ -144,6 +147,12 @@ Item {
         return { dx: dx, dy: dy, d: Math.sqrt(dx * dx + dy * dy) }
     }
 
+    property int mouseMode: 0
+    onMouseModeChanged: {
+        body = ({})
+        live = 0
+    }
+
     function physics() {
         if (pointerX < 0 || pointerY < 0)
             return
@@ -160,8 +169,6 @@ Item {
         var R = radius
         if (!(R >= 6 && R <= 48))
             R = 16
-        if (smoothMode === 1)
-            R = Math.max(6, Math.min(R, 8 * fit))
         var now = Date.now()
         var damp = Math.pow(0.84, step)
         var pushing = now - lastInput < 160
@@ -175,19 +182,53 @@ Item {
             var py = contentY + row * ch + ch / 2
             var hit = nearest(px, py, x0, y0, x1, y1)
             var d = hit.d
-            if (d < R && d > 0.001 && pushing) {
-                var force = 1.4 * fit * step * (1 - d / R)
-                b.vx += (hit.dx / d) * force
-                b.vy += (hit.dy / d) * force
-            }
-            b.vx += -0.085 * step * b.x
-            b.vy += -0.085 * step * b.y
-            b.vx *= damp
-            b.vy *= damp
-            b.x += b.vx
-            b.y += b.vy
-            var off = Math.sqrt(b.x * b.x + b.y * b.y)
+            var spring = 0.085
             var cap = 8 * fit
+            if (mouseMode === 1) {
+                spring = 0.015
+                cap = 40 * fit
+            } else if (mouseMode === 2) {
+                spring = 0.04
+                cap = 16 * fit
+            } else if (mouseMode === 3) {
+                spring = 0.02
+                cap = 30 * fit
+            }
+            if (d < R && d > 0.001 && pushing) {
+                var nx = hit.dx / d
+                var ny = hit.dy / d
+                var force = 1.4 * fit * step * (1 - d / R)
+                if (mouseMode === 1) {
+                    var pull = 3.6 * fit * step
+                    b.vx -= nx * pull
+                    b.vy -= ny * pull
+                } else if (mouseMode === 2) {
+                    var amp = 14 * fit * (1 - d / R)
+                    var wave = Math.sin(nowMs / 160 - d / Math.max(8, 12 * fit))
+                    b.x = nx * amp * wave
+                    b.y = ny * amp * wave
+                    b.vx = 0
+                    b.vy = 0
+                } else if (mouseMode === 3) {
+                    var spin = 4.2 * fit * step
+                    b.vx += -ny * spin
+                    b.vy += nx * spin
+                    b.vx -= nx * 0.6 * fit * step
+                    b.vy -= ny * 0.6 * fit * step
+                } else {
+                    b.vx += nx * force
+                    b.vy += ny * force
+                }
+            }
+            if (mouseMode !== 2) {
+                b.vx += -spring * step * b.x
+                b.vy += -spring * step * b.y
+                b.vx *= damp
+                b.vy *= damp
+                b.x += b.vx
+                b.y += b.vy
+            }
+            var off = Math.sqrt(b.x * b.x + b.y * b.y)
             if (off > cap) {
                 b.x *= cap / off
                 b.y *= cap / off

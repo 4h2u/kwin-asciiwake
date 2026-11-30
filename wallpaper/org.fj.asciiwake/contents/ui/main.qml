@@ -37,6 +37,12 @@ WallpaperItem {
         radiusSetting: root.clampRadius(root.configuration.Radius)
         smoothMode: root.configuration.Smooth === 1 ? 1 : 0
         fitMode: root.configuration.Fit === 1 ? 1 : 0
+        mouseMode: {
+            var m = root.configuration.Mouse
+            if (m === undefined || m === null)
+                return 0
+            return Math.max(0, Math.min(3, Math.round(m)))
+        }
         effectHue: {
             var h = root.configuration.EffectHue
             if (h === undefined || h === null || h < 0)
