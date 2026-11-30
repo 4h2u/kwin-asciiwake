@@ -84,7 +84,7 @@ Kirigami.FormLayout {
     ComboBox {
         id: mouseBox
         Kirigami.FormData.label: "Mouse:"
-        model: ["Repel", "Attract", "Ripple", "Swirl"]
+        model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble"]
     }
     ComboBox {
         id: effectColorBox

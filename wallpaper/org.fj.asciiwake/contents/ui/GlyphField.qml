@@ -194,14 +194,20 @@ Item {
                 spring = 0.02
                 cap = 30 * fit
             }
+            if (mouseMode === 4 || mouseMode === 6)
+                cap = 14 * fit
+            else if (mouseMode === 5)
+                cap = 36 * fit
             if (d < R && d > 0.001 && pushing) {
                 var nx = hit.dx / d
                 var ny = hit.dy / d
                 var force = 1.4 * fit * step * (1 - d / R)
+                var ramp = " .:-=+*#%@"
                 if (mouseMode === 1) {
                     var pull = 3.6 * fit * step
                     b.vx -= nx * pull
                     b.vy -= ny * pull
+                    b.ch = ""
                 } else if (mouseMode === 2) {
                     var amp = 14 * fit * (1 - d / R)
                     var wave = Math.sin(nowMs / 160 - d / Math.max(8, 12 * fit))
@@ -209,18 +215,40 @@ Item {
                     b.y = ny * amp * wave
                     b.vx = 0
                     b.vy = 0
+                    b.ch = ""
                 } else if (mouseMode === 3) {
                     var spin = 4.2 * fit * step
                     b.vx += -ny * spin
                     b.vy += nx * spin
                     b.vx -= nx * 0.6 * fit * step
                     b.vy -= ny * 0.6 * fit * step
+                    b.ch = ""
+                } else if (mouseMode === 4) {
+                    b.x = (Math.random() * 2 - 1) * 12 * fit
+                    b.y = (Math.random() * 2 - 1) * 4 * fit
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ramp.charAt((Math.random() * ramp.length) | 0)
+                } else if (mouseMode === 5) {
+                    var ring = (nowMs / 7) % (R + 24 * fit)
+                    if (Math.abs(d - ring) < 8 * fit) {
+                        b.vx += nx * 7 * fit
+                        b.vy += ny * 7 * fit
+                    }
+                    b.ch = ""
+                } else if (mouseMode === 6) {
+                    b.x = 0
+                    b.y = 0
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ramp.charAt(((nowMs / 50 + i2) | 0) % ramp.length)
                 } else {
                     b.vx += nx * force
                     b.vy += ny * force
+                    b.ch = ""
                 }
             }
-            if (mouseMode !== 2) {
+            if (mouseMode !== 2 && mouseMode !== 4 && mouseMode !== 6) {
                 b.vx += -spring * step * b.x
                 b.vy += -spring * step * b.y
                 b.vx *= damp
@@ -323,7 +351,8 @@ Item {
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
-                if (root.chars.charAt(i) === " ")
+                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
+                if (glyph === " ")
                     continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
@@ -334,7 +363,7 @@ Item {
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
-                ctx.fillText(root.chars.charAt(i), ex + b.x, ey + b.y + root.ch * 0.55)
+                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
             }
         }
     }
