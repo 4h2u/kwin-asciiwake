@@ -15,6 +15,7 @@ Kirigami.FormLayout {
     property alias cfg_Smooth: smoothBox.currentIndex
     property alias cfg_Fit: fitBox.currentIndex
     property alias cfg_Mouse: mouseBox.currentIndex
+    property alias cfg_Fade: fadeBox.checked
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
@@ -85,6 +86,12 @@ Kirigami.FormLayout {
         id: mouseBox
         Kirigami.FormData.label: "Mouse:"
         model: ["Repel", "Attract", "Ripple", "Swirl"]
+    }
+    CheckBox {
+        id: fadeBox
+        Kirigami.FormData.label: "Fade:"
+        text: "Color falls off from the pointer"
+        checked: true
     }
     ComboBox {
         id: effectColorBox
