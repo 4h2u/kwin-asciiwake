@@ -148,7 +148,6 @@ Item {
     }
 
     property int mouseMode: 0
-    property bool colorFade: true
     onMouseModeChanged: {
         body = ({})
         live = 0
@@ -332,23 +331,10 @@ Item {
                 var ey = root.contentY + row * root.ch - oy
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
-                var fade = 1
-                if (root.colorFade !== false) {
-                    var gx = root.contentX + col * root.cw + root.cw / 2
-                    var gy = root.contentY + row * root.ch + root.ch / 2
-                    var gdx = gx - root.pointerX
-                    var gdy = gy - root.pointerY
-                    var dist = Math.sqrt(gdx * gdx + gdy * gdy)
-                    var edge = Math.max(8, root.radius)
-                    fade = Math.max(0, 1 - dist / edge)
-                    fade = fade * fade
-                }
-                ctx.globalAlpha = Math.max(0.05, fade)
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
                 ctx.fillText(root.chars.charAt(i), ex + b.x, ey + b.y + root.ch * 0.55)
-                ctx.globalAlpha = 1
             }
         }
     }

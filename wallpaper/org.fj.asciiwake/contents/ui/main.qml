@@ -43,7 +43,6 @@ WallpaperItem {
                 return 0
             return Math.max(0, Math.min(3, Math.round(m)))
         }
-        colorFade: root.configuration.Fade !== false
         effectHue: {
             var h = root.configuration.EffectHue
             if (h === undefined || h === null || h < 0)
