@@ -17,16 +17,34 @@ Kirigami.FormLayout {
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
+    property int cfg_EffectHue: -1
+    property string seenImage: ""
+    property bool acceptImageChange: false
 
     TextField {
         id: imageField
         Kirigami.FormData.label: "Image:"
         placeholderText: "/path/to/image.jpg"
+        onTextChanged: {
+            if (!root.acceptImageChange || text === root.seenImage)
+                return
+            root.seenImage = text
+            hueSpin.value = 0
+        }
     }
 
     Button {
         text: "Choose…"
         onClicked: root.openPicker()
+    }
+    Timer {
+        interval: 0
+        running: true
+        repeat: false
+        onTriggered: {
+            root.seenImage = imageField.text
+            root.acceptImageChange = true
+        }
     }
 
     SpinBox {
@@ -62,6 +80,78 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Fit:"
         model: ["Keep aspect", "Stretched"]
     }
+    ComboBox {
+        id: effectColorBox
+        Kirigami.FormData.label: "Effect color:"
+        model: ["None", "Scale"]
+        Component.onCompleted: currentIndex = root.cfg_EffectHue < 0 ? 0 : 1
+        onActivated: {
+            if (currentIndex === 0)
+                root.cfg_EffectHue = -1
+            else
+                root.cfg_EffectHue = Math.round(hueSlider.value)
+        }
+    }
+    function colorAt(h) {
+        var l = 0.55
+        var c = (1 - Math.abs(2 * l - 1))
+        var hh = ((h % 360) + 360) % 360 / 60
+        var x = c * (1 - Math.abs(hh % 2 - 1))
+        var m = l - c / 2
+        var r = 0
+        var g = 0
+        var b = 0
+        if (hh < 1) { r = c; g = x }
+        else if (hh < 2) { r = x; g = c }
+        else if (hh < 3) { g = c; b = x }
+        else if (hh < 4) { g = x; b = c }
+        else if (hh < 5) { r = x; b = c }
+        else { r = c; b = x }
+        return Qt.rgba(r + m, g + m, b + m, 1)
+    }
+    Item {
+        visible: effectColorBox.currentIndex === 1
+        Kirigami.FormData.label: "Hue:"
+        implicitWidth: 280
+        width: 280
+        implicitHeight: 28
+        Slider {
+            id: hueSlider
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            from: 0
+            to: 359
+            stepSize: 1
+            implicitWidth: 1
+            implicitHeight: 28
+            Component.onCompleted: value = root.cfg_EffectHue < 0 ? 200 : root.cfg_EffectHue
+            onMoved: {
+                if (effectColorBox.currentIndex === 1)
+                    root.cfg_EffectHue = Math.round(value)
+            }
+            background: Rectangle {
+                x: hueSlider.leftPadding
+                y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
+                width: hueSlider.availableWidth
+                height: 4
+                radius: 2
+                color: "#ffffff"
+                implicitWidth: 1
+                implicitHeight: 4
+            }
+            handle: Rectangle {
+                x: hueSlider.leftPadding + hueSlider.visualPosition * (hueSlider.availableWidth - width)
+                y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
+                width: 16
+                height: 16
+                radius: 8
+                color: root.colorAt(hueSlider.value)
+                border.width: 2
+                border.color: "#111111"
+            }
+        }
+    }
 
     SpinBox {
         id: contrastSpin
@@ -72,13 +162,42 @@ Kirigami.FormLayout {
         editable: true
     }
 
-    SpinBox {
-        id: hueSpin
+    Item {
         Kirigami.FormData.label: "Hue:"
-        from: -180
-        to: 180
-        stepSize: 5
-        editable: true
+        implicitWidth: 280
+        width: 280
+        implicitHeight: 28
+        Slider {
+            id: hueSpin
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            from: -180
+            to: 180
+            stepSize: 1
+            implicitWidth: 1
+            implicitHeight: 28
+            background: Rectangle {
+                x: hueSpin.leftPadding
+                y: hueSpin.topPadding + hueSpin.availableHeight / 2 - height / 2
+                width: hueSpin.availableWidth
+                height: 4
+                radius: 2
+                color: "#ffffff"
+                implicitWidth: 1
+                implicitHeight: 4
+            }
+            handle: Rectangle {
+                x: hueSpin.leftPadding + hueSpin.visualPosition * (hueSpin.availableWidth - width)
+                y: hueSpin.topPadding + hueSpin.availableHeight / 2 - height / 2
+                width: 16
+                height: 16
+                radius: 8
+                color: root.colorAt(hueSpin.value)
+                border.width: 2
+                border.color: "#111111"
+            }
+        }
     }
 
     SpinBox {
@@ -201,6 +320,7 @@ Kirigami.FormLayout {
                 imageField.text = decodeURIComponent(url.replace(/^file:\/\//, ""))
                 contrastSpin.value = 0
                 hueSpin.value = 0
+                Qt.callLater(function() { hueSpin.value = 0 })
                 saturationSpin.value = 0
                 destroy()
             }

@@ -18,9 +18,9 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Hue | −180–180 degrees | 0, unchanged |
 | Saturation | −100–100 | 0, unchanged |
 | Fit | Keep aspect or Stretched | Keep aspect |
+| Effect color | None, or a hue 0–359 | None, photo color |
 
-Contrast, hue, saturation, and detail rebuild the ASCII image only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
-The limits are in the dialog and again in the code. Below 16 ms the cursor timer spins and can freeze the session. Above 32 the cell loop gets large enough to hang plasmashell. Editing the config file by hand does not bypass the clamp.
+Contrast, hue, saturation, and detail rebuild the ASCII image only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color. Scale paints them all in the chosen hue. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
 
 ## Why the KWin patch
 

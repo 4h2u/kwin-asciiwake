@@ -29,6 +29,10 @@
       <label>How the picture fills the screen</label>
       <default>0</default>
     </entry>
+    <entry name="EffectHue" type="Int">
+      <label>Effect hue, -1 keeps the photo color</label>
+      <default>-1</default>
+    </entry>
     <entry name="Contrast" type="Int">
       <label>Contrast</label>
       <default>0</default>

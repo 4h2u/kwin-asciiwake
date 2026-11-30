@@ -37,6 +37,12 @@ WallpaperItem {
         radiusSetting: root.clampRadius(root.configuration.Radius)
         smoothMode: root.configuration.Smooth === 1 ? 1 : 0
         fitMode: root.configuration.Fit === 1 ? 1 : 0
+        effectHue: {
+            var h = root.configuration.EffectHue
+            if (h === undefined || h === null || h < 0)
+                return -1
+            return Math.max(0, Math.min(359, Math.round(h)))
+        }
     }
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).

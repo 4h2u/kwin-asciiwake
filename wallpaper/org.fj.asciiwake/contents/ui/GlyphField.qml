@@ -19,6 +19,29 @@ Item {
     property int live: 0
     property int smoothMode: 0
     property int fitMode: 0
+    property int effectHue: -1
+    function hueColor(h) {
+        var l = 0.55
+        var c = (1 - Math.abs(2 * l - 1))
+        var hh = ((h % 360) + 360) % 360 / 60
+        var x = c * (1 - Math.abs(hh % 2 - 1))
+        var m = l - c / 2
+        var r = 0
+        var g = 0
+        var b = 0
+        if (hh < 1) { r = c; g = x }
+        else if (hh < 2) { r = x; g = c }
+        else if (hh < 3) { g = c; b = x }
+        else if (hh < 4) { g = x; b = c }
+        else if (hh < 5) { r = x; b = c }
+        else { r = c; b = x }
+        function hex(v) {
+            var n = Math.max(0, Math.min(255, Math.round((v + m) * 255)))
+            var s = n.toString(16)
+            return s.length < 2 ? "0" + s : s
+        }
+        return "#" + hex(r) + hex(g) + hex(b)
+    }
     property real lastTick: 0
     property real lastInput: 0
 
@@ -269,7 +292,7 @@ Item {
                     continue
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
-                ctx.fillStyle = root.colors[i]
+                ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
                 ctx.fillText(root.chars.charAt(i), ex + b.x, ey + b.y + root.ch * 0.55)
             }
         }
