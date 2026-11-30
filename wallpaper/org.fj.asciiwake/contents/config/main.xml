@@ -33,6 +33,10 @@
       <label>Pointer effect</label>
       <default>0</default>
     </entry>
+    <entry name="ClickBurst" type="Bool">
+      <label>Click starts one explosion</label>
+      <default>true</default>
+    </entry>
     <entry name="EffectHue" type="Int">
       <label>Effect hue, -1 keeps the photo color</label>
       <default>-1</default>

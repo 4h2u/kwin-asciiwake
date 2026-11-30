@@ -299,8 +299,65 @@ Item {
                 }
             }
         }
+        stepBurst()
         paintItems()
     }
+    property bool clickBurst: true
+    property real burstX: -1
+    property real burstY: -1
+    property real burstR: 0
+    property int burstLeft: 0
+
+    function burst(x, y) {
+        if (!clickBurst)
+            return
+        burstX = x
+        burstY = y
+        burstR = 8
+        burstLeft = 16
+        ticker.running = true
+    }
+
+    function stepBurst() {
+        if (burstLeft <= 0)
+            return
+        var band = 14 * fit
+        var minX = burstX - burstR - band
+        var maxX = burstX + burstR + band
+        var minY = burstY - burstR - band
+        var maxY = burstY + burstR + band
+        var c0 = Math.max(0, Math.floor((minX - contentX) / cw))
+        var c1 = Math.min(columns - 1, Math.floor((maxX - contentX) / cw))
+        var r0 = Math.max(0, Math.floor((minY - contentY) / ch))
+        var r1 = Math.min(rows - 1, Math.floor((maxY - contentY) / ch))
+        var kicked = 0
+        for (var r = r0; r <= r1; ++r) {
+            for (var c = c0; c <= c1; ++c) {
+                if (kicked > 80 || live >= poolSize + 40)
+                    break
+                var cx = contentX + c * cw + cw / 2
+                var cy = contentY + r * ch + ch / 2
+                var dx = cx - burstX
+                var dy = cy - burstY
+                var dist = Math.sqrt(dx * dx + dy * dy)
+                if (Math.abs(dist - burstR) > band || dist < 1)
+                    continue
+                var i = r * columns + c
+                if (!body[i]) {
+                    body[i] = { x: 0, y: 0, vx: 0, vy: 0, ch: "" }
+                    live++
+                }
+                var nx = dx / dist
+                var ny = dy / dist
+                body[i].vx += nx * 8 * fit
+                body[i].vy += ny * 8 * fit
+                kicked++
+            }
+        }
+        burstR += 11 * fit
+        burstLeft--
+    }
+
 
     Rectangle {
         anchors.fill: parent

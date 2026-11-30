@@ -62,11 +62,18 @@ def main() -> int:
     order = sorted(range(count), key=lums.__getitem__)
     for rank, i in enumerate(order):
         chars[i] = ramp[round(rank / (count - 1) * (len(ramp) - 1))]
+    if count > 8:
+        cutoff = sorted(lums)[int(count * 0.88)]
+        for i, lum in enumerate(lums):
+            if lum < max(cutoff, 175):
+                continue
+            _ink, fill = rgbs[i]
+            rgbs[i] = ((255, 255, 255), fill)
 
     scale = max(1, args.scale)
     cw = png_w / cols
     ch = png_h / rows
-    font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.35)))
+    font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.2)))
     img = Image.new("RGB", (png_w * scale, png_h * scale), (0, 0, 0))
     draw = ImageDraw.Draw(img)
     for r in range(rows):
@@ -75,13 +82,11 @@ def main() -> int:
             if chars[i] == " ":
                 continue
             ink, _fill = rgbs[i]
-            x0 = c * cw * scale
-            y0 = r * ch * scale
-            draw.text((x0, y0 + ch * 0.55 * scale), chars[i],
+            draw.text((c * cw * scale, (r * ch + ch * 0.55) * scale), chars[i],
                       font=font, fill=ink, anchor="lm")
 
     if scale > 1:
-        img = img.resize((png_w, png_h), Image.LANCZOS)
+        img = img.resize((png_w, png_h), Image.Resampling.NEAREST)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)

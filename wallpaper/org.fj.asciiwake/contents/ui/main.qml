@@ -49,6 +49,16 @@ WallpaperItem {
                 return -1
             return Math.max(0, Math.min(359, Math.round(h)))
         }
+        clickBurst: root.configuration.ClickBurst !== false
+    }
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        propagateComposedEvents: true
+        onPressed: (mouse) => {
+            field.burst(mouse.x, mouse.y)
+            mouse.accepted = false
+        }
     }
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).

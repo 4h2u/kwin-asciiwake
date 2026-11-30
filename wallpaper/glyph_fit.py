@@ -41,15 +41,33 @@ def fit_grid(
         png_w = max(1, round(long_px * cols / rows))
     return cols, rows, png_w, png_h
 
+def _snap(c: float) -> float:
+    """Only the real highlights reach white. Midtones keep their color."""
+    x = max(0.0, min(1.0, c / 255.0))
+    x = (x - 0.5) * 1.25 + 0.5
+    if x >= 0.9:
+        u = (min(1.0, x) - 0.9) / 0.1
+        x = 0.9 + (u ** 0.55) * 0.1
+    elif x <= 0.12:
+        u = max(0.0, x) / 0.12
+        x = (u ** 1.4) * 0.12
+    return max(0.0, min(255.0, x * 255.0))
+
+
 def ink_and_fill(r: int, g: int, b: int) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
-    """Saturation stays. A thin glyph on black reads darker and paler than the photo."""
-    rf, gf, bf = float(r), float(g), float(b)
+    """Aggressive curve, then chroma. Near-white stays on the way to white."""
+    rf, gf, bf = _snap(float(r)), _snap(float(g)), _snap(float(b))
     lum = 0.299 * rf + 0.587 * gf + 0.114 * bf
-    sat = 1.45
-    rf = lum + (rf - lum) * sat
-    gf = lum + (gf - lum) * sat
-    bf = lum + (bf - lum) * sat
-    gain = 1.12
-    ink = tuple(max(0, min(255, int(c * gain))) for c in (rf, gf, bf))
-    fill = tuple(int(c * 0.5) for c in ink)
-    return ink, fill
+    if lum < 210:
+        sat = 1.65
+        rf = lum + (rf - lum) * sat
+        gf = lum + (gf - lum) * sat
+        bf = lum + (bf - lum) * sat
+    peak = max(rf, gf, bf, 1.0)
+    if peak > 255.0 and lum < 210:
+        scale = 255.0 / peak
+        rf *= scale
+        gf *= scale
+        bf *= scale
+    ink = tuple(max(0, min(255, int(round(c)))) for c in (rf, gf, bf))
+    return ink, ink
