@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from glyph_fit import fit_grid, source_size
+from glyph_fit import fit_grid, ink_and_fill, source_size
 
 RAMP = " .:-=+*#%@"
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
@@ -52,13 +52,11 @@ def main() -> int:
     count = cols * rows
     lums = []
     rgbs = []
-    lift = max(0.0, min(1.0, args.lift))
     for i in range(0, len(raw), 3):
         r, g, b = raw[i], raw[i + 1], raw[i + 2]
         lums.append(0.299 * r + 0.587 * g + 0.114 * b)
-        rgbs.append((int(r * (1 - lift) + 255 * lift),
-                     int(g * (1 - lift) + 255 * lift),
-                     int(b * (1 - lift) + 255 * lift)))
+        ink, fill = ink_and_fill(r, g, b)
+        rgbs.append((ink, fill))
 
     chars = [" "] * count
     order = sorted(range(count), key=lums.__getitem__)
@@ -74,10 +72,14 @@ def main() -> int:
     for r in range(rows):
         for c in range(cols):
             i = r * cols + c
+            ink, fill = rgbs[i]
+            x0 = c * cw * scale
+            y0 = r * ch * scale
+            draw.rectangle((x0, y0, x0 + cw * scale, y0 + ch * scale), fill=fill)
             if chars[i] == " ":
                 continue
-            draw.text((c * cw * scale, (r * ch + ch * 0.55) * scale), chars[i],
-                      font=font, fill=rgbs[i], anchor="lm")
+            draw.text((x0, y0 + ch * 0.55 * scale), chars[i],
+                      font=font, fill=ink, anchor="lm")
 
     if scale > 1:
         img = img.resize((png_w, png_h), Image.LANCZOS)

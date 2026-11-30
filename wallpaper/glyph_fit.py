@@ -40,3 +40,16 @@ def fit_grid(
         png_h = long_px
         png_w = max(1, round(long_px * cols / rows))
     return cols, rows, png_w, png_h
+
+def ink_and_fill(r: int, g: int, b: int) -> tuple[tuple[int, int, int], tuple[int, int, int]]:
+    """Saturation stays. A thin glyph on black reads darker and paler than the photo."""
+    rf, gf, bf = float(r), float(g), float(b)
+    lum = 0.299 * rf + 0.587 * gf + 0.114 * bf
+    sat = 1.45
+    rf = lum + (rf - lum) * sat
+    gf = lum + (gf - lum) * sat
+    bf = lum + (bf - lum) * sat
+    gain = 1.12
+    ink = tuple(max(0, min(255, int(c * gain))) for c in (rf, gf, bf))
+    fill = tuple(int(c * 0.5) for c in ink)
+    return ink, fill
