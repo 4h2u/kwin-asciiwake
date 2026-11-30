@@ -102,6 +102,8 @@ WallpaperItem {
                 if (p.x !== undefined)
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
+                if (p.chars)
+                    field.applyCells(p)
             } catch (e) {
             }
         }

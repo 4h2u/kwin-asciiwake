@@ -9,6 +9,8 @@ come from grade.py. All three at 0 leave the file unchanged.
 """
 from __future__ import annotations
 
+import ast
+import re
 import asyncio
 import hashlib
 import json
@@ -17,6 +19,14 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+def read_cells(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    cols = int(re.search(r"^var cols = (\d+);", text, re.M).group(1))
+    rows = int(re.search(r"^var rows = (\d+);", text, re.M).group(1))
+    chars = ast.literal_eval(re.search(r"^var chars = (.+);$", text, re.M).group(1))
+    colors = json.loads(re.search(r"^var colors = (\[.*\]);$", text, re.M).group(1))
+    return {"cols": cols, "rows": rows, "chars": chars, "colors": colors, "reload": time.time()}
 
 import websockets
 from dbus_next.aio import MessageBus
@@ -217,12 +227,24 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
 
 
 def restart_plasmashell() -> None:
-    subprocess.Popen(
-        ["systemctl", "--user", "restart", "plasma-plasmashell.service"],
-        env=runtime_env(),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+    env = runtime_env()
+    subprocess.run(["systemctl", "--user", "stop", "plasma-plasmashell.service"], env=env, capture_output=True, text=True)
+    subprocess.run(["pkill", "-x", "plasmashell"], env=env)
+    for _ in range(25):
+        if subprocess.run(["pgrep", "-x", "plasmashell"], capture_output=True).returncode != 0:
+            break
+        time.sleep(0.2)
+    else:
+        subprocess.run(["pkill", "-9", "-x", "plasmashell"], env=env)
+        time.sleep(0.3)
+    subprocess.run(["systemctl", "--user", "reset-failed", "plasma-plasmashell.service"], env=env, capture_output=True)
+    done = subprocess.run(
+        ["systemctl", "--user", "start", "plasma-plasmashell.service"],
+        env=env, capture_output=True, text=True,
     )
+    alive = subprocess.run(["pgrep", "-n", "-x", "plasmashell"], capture_output=True, text=True)
+    err = (done.stderr or done.stdout or "").strip()
+    print(f"asciiwake-bridge: plasmashell start {done.returncode} pid={alive.stdout.strip()} {err[-200:]}", flush=True)
 
 
 async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0, saturation: int = 0, cols: int = 300) -> None:
@@ -237,13 +259,20 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0, sa
         await broadcast({"converting": True, "image": image})
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, cols)
-        await broadcast({"converted": ok, "message": message, "image": image})
+        payload = {"converted": ok, "message": message, "image": image}
+        if ok and message == "konvertiert":
+            try:
+                payload.update(read_cells(PLUGIN / "glyphcells.js"))
+            except Exception as exc:
+                print(f"asciiwake-bridge: reload parse failed: {exc}", flush=True)
+                payload["restart"] = True
+        await broadcast(payload)
         if not ok:
             subprocess.Popen(
                 ["notify-send", "-a", "ASCII Wake", "Wallpaper was not rebuilt", message],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
-        if ok and message == "konvertiert":
+        if payload.get("restart"):
             await asyncio.sleep(0.4)
             restart_plasmashell()
 
@@ -276,7 +305,7 @@ async def main() -> None:
     bus.export(PATH, Cursor())
     await bus.request_name(NAME)
     print(f"asciiwake-bridge: {NAME} + ws://127.0.0.1:{WS_PORT}", flush=True)
-    async with websockets.serve(ws_handler, "127.0.0.1", WS_PORT):
+    async with websockets.serve(ws_handler, "127.0.0.1", WS_PORT, max_size=4_000_000):
         await asyncio.Future()
 
 

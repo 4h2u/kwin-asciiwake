@@ -19,7 +19,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Saturation | −100–100 | 0, unchanged |
 | Fit | Keep aspect or Stretched | Keep aspect |
 
-Contrast, hue, saturation, and detail rebuild the ASCII image only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. plasmashell then restarts, so the screen goes black briefly and the settings window closes. Cancel does not rebuild. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
+Contrast, hue, saturation, and detail rebuild the ASCII image only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
 The limits are in the dialog and again in the code. Below 16 ms the cursor timer spins and can freeze the session. Above 32 the cell loop gets large enough to hang plasmashell. Editing the config file by hand does not bypass the clamp.
 
 ## Why the KWin patch

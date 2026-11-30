@@ -226,6 +226,20 @@ Item {
         cache: true
         asynchronous: false
     }
+    function applyCells(p) {
+        if (!p || !p.chars)
+            return
+        columns = p.cols
+        rows = p.rows
+        chars = p.chars
+        colors = p.colors
+        body = {}
+        live = 0
+        base.cache = false
+        var url = Qt.resolvedUrl("base.png").toString().split("?")[0]
+        base.source = ""
+        base.source = url + "?t=" + p.reload
+    }
 
     Canvas {
         id: overlay

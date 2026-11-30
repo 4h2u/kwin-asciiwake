@@ -26,7 +26,7 @@ Kirigami.FormLayout {
 
     Button {
         text: "Choose…"
-        onClicked: picker.open()
+        onClicked: root.openPicker()
     }
 
     SpinBox {
@@ -106,7 +106,7 @@ Kirigami.FormLayout {
                 if (p.converted === false)
                     root.gradeStatus = p.message || "Rebuild failed."
                 else if (p.converted === true)
-                    root.gradeStatus = "Rebuilt. The desktop goes black briefly."
+                    root.gradeStatus = "Rebuilt."
             } catch (e) {
             }
         }
@@ -168,7 +168,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, and detail rebuild only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, 80–300. That takes a few seconds, then the screen goes black briefly while plasmashell restarts. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. Choosing a new image resets contrast, hue, and saturation to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, and detail rebuild only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, 80–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
@@ -179,10 +179,32 @@ Kirigami.FormLayout {
         Layout.fillWidth: true
     }
 
-    FileDialog {
-        id: picker
-        title: "Image"
-        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
-        onAccepted: imageField.text = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))
+    function openPicker() {
+        var dialog = pickerComponent.createObject(root)
+        if (!dialog) {
+            gradeStatus = "Could not open the file chooser."
+            return
+        }
+        dialog.visible = true
+    }
+
+    Component {
+        id: pickerComponent
+        FileDialog {
+            title: "Image"
+            fileMode: FileDialog.OpenFile
+            options: FileDialog.ReadOnly
+            nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
+            onAccepted: {
+                var files = selectedFiles
+                var url = (files && files.length) ? files[0].toString() : selectedFile.toString()
+                imageField.text = decodeURIComponent(url.replace(/^file:\/\//, ""))
+                contrastSpin.value = 0
+                hueSpin.value = 0
+                saturationSpin.value = 0
+                destroy()
+            }
+            onRejected: destroy()
+        }
     }
 }
