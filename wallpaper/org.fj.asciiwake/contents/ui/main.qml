@@ -121,7 +121,10 @@ WallpaperItem {
         onTextMessageReceived: (message) => {
             try {
                 var p = JSON.parse(message)
-                if (p.x !== undefined)
+                if (p.click) {
+                    field.burst(p.x * field.width / Math.max(1, Screen.width),
+                                p.y * field.height / Math.max(1, Screen.height))
+                } else if (p.x !== undefined)
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
                 if (p.chars)

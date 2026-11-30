@@ -1,14 +1,34 @@
-var lastX = -1, lastY = -1;
+var lastX = -1, lastY = -1, lastDown = false, probed = false;
+function buttonDown() {
+    try {
+        if (typeof workspace.mouseButtons === "function")
+            return Number(workspace.mouseButtons()) !== 0;
+        if (workspace.mouseButtons !== undefined)
+            return Number(workspace.mouseButtons) !== 0;
+    } catch (e) {}
+    return false;
+}
 function asciiwakePoll() {
+    if (!probed) {
+        probed = true;
+        var msg = "mb=" + typeof workspace.mouseButtons;
+        try { msg += " val=" + workspace.mouseButtons; } catch (e) { msg += " err"; }
+        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "Note", msg);
+    }
     var p = workspace.cursorPos;
+    if (!p)
+        return;
     if (p.x !== lastX || p.y !== lastY) {
         lastX = p.x;
         lastY = p.y;
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCursor", p.x, p.y);
     }
+    var down = buttonDown();
+    if (down && !lastDown)
+        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetClick", p.x, p.y);
+    lastDown = down;
 }
 var asciiwakeTimer = new QTimer();
-// 8 ms: two samples per 60 Hz frame. 0 or 1 spins the timer.
 asciiwakeTimer.interval = 8;
 asciiwakeTimer.timeout.connect(asciiwakePoll);
 asciiwakeTimer.start();
