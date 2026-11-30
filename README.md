@@ -4,6 +4,10 @@ Colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin patch so a QML 
 
 Tested on Arch and EndeavourOS. Plasma 6 itself is not tied to those two.
 
+Here is a little video showcasing everything
+
+https://youtu.be/z9flYOuA0cg
+
 ## What it does
 
 Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallpaper types. Point it at an image. The desktop becomes colored ASCII of that image. When the pointer crosses a cell, that cell reacts. Icons and right-click stay with Plasma. The settings preview shows the image only, not the pointer.
