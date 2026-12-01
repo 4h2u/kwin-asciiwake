@@ -584,8 +584,15 @@ Item {
                     break
                 }
             }
-            if (!moving && Date.now() - root.lastInput > 350)
+            if (!moving && Date.now() - root.lastInput > 350) {
                 running = false
+                // clean idle: remove active cells and hide both overlays
+                root.body = ({})
+                root.live = 0
+                overlay.visible = false
+                videoOverlay.visible = false
+                videoOverlay.requestPaint()
+            }
         }
     }
 }
