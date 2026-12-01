@@ -442,7 +442,7 @@ Item {
         y: root.contentY
         width: root.contentW
         height: root.contentH
-        source: "base.png"
+        source: root.videoMode ? "" : "base.png"
         fillMode: Image.Stretch
         cache: true
         asynchronous: false

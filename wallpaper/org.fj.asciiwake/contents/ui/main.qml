@@ -67,7 +67,7 @@ WallpaperItem {
         id: partialImage
         anchors.fill: parent
         asynchronous: true
-        source: "partial.png"
+        source: root.videoMode ? "" : "partial.png"
         fillMode: Image.Stretch
         visible: !root.videoMode && root.conversion === 1 && status === Image.Ready
         cache: true
