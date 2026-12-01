@@ -314,6 +314,11 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
 async def ws_handler(ws) -> None:
     CLIENTS.add(ws)
     try:
+        mask = json.loads((PLUGIN / "partial.json").read_text()).get("rects", [])
+        await ws.send(json.dumps({"partial": "partial.png", "mask": mask}))
+    except Exception:
+        pass
+    try:
         async for raw in ws:
             try:
                 data = json.loads(raw)

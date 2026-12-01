@@ -21,7 +21,8 @@ WallpaperItem {
         var xhr = new XMLHttpRequest()
         xhr.open("GET", "partial.json")
         xhr.onreadystatechange = function() {
-            if (xhr.readyState !== XMLHttpRequest.DONE || xhr.status !== 200)
+            if (xhr.readyState !== XMLHttpRequest.DONE
+                    || (xhr.status !== 200 && xhr.status !== 0))
                 return
             try {
                 var data = JSON.parse(xhr.responseText)
