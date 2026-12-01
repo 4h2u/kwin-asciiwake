@@ -56,6 +56,8 @@ WallpaperItem {
     }
 
     property var maskRects: []
+    property real pointerX: -1
+    property real pointerY: -1
     readonly property int conversion: {
         var c = Number(root.configuration.Conversion)
         return isFinite(c) ? c : 0
@@ -100,6 +102,8 @@ WallpaperItem {
             Number(root.configuration.NoiseIntensity || 0) / 100))
         coverage: Math.max(0, Math.min(1,
             Number(root.configuration.NoiseCoverage || 0) / 100))
+        pointerX: root.pointerX
+        pointerY: root.pointerY
     }
 
     MouseArea {
@@ -200,9 +204,14 @@ WallpaperItem {
                 if (p.click) {
                     field.burst(p.x * field.width / Math.max(1, Screen.width),
                                 p.y * field.height / Math.max(1, Screen.height))
+                    noise.click(p.x * root.width / Math.max(1, Screen.width),
+                                p.y * root.height / Math.max(1, Screen.height))
                 } else if (p.x !== undefined) {
+                    root.pointerX = p.x * root.width / Math.max(1, Screen.width)
+                    root.pointerY = p.y * root.height / Math.max(1, Screen.height)
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
+                    noise.note(root.pointerX, root.pointerY)
                 }
                 if (p.mask)
                     root.maskRects = p.mask
