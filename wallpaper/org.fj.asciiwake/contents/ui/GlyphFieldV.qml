@@ -30,7 +30,10 @@ Item {
     onAsciiRectsChanged: {
         body = ({})
         live = 0
+        seedStaticNoise()
     }
+    onNoiseIntensityChanged: seedStaticNoise()
+    onNoiseCoverageChanged: seedStaticNoise()
     function cellAllowed(px, py) {
         if (!asciiRects || asciiRects.length === 0)
             return !overlayOnly
@@ -134,6 +137,36 @@ Item {
             }
         }
         ticker.running = true
+    }
+
+    function seedStaticNoise() {
+        for (var k in body)
+            if (body[k] && body[k].noise) { delete body[k]; live-- }
+        if (!overlayOnly || noiseIntensity <= 0 || noiseCoverage <= 0
+                || !asciiRects || asciiRects.length === 0) {
+            noiseCanvas.requestPaint()
+            return
+        }
+        var cap = 900, added = 0
+        for (var ri = 0; ri < asciiRects.length && added < cap; ++ri) {
+            var r = asciiRects[ri]
+            var c0 = Math.max(0, Math.floor(r[0] * columns))
+            var c1 = Math.min(columns - 1, Math.ceil(r[2] * columns))
+            var r0 = Math.max(0, Math.floor(r[1] * rows))
+            var r1 = Math.min(rows - 1, Math.ceil(r[3] * rows))
+            for (var rr = r0; rr <= r1 && added < cap; rr += 2) {
+                for (var cc = c0; cc <= c1 && added < cap; cc += 2) {
+                    if (Math.random() > noiseCoverage) continue
+                    var ii = rr * columns + cc
+                    if (body[ii]) continue
+                    body[ii] = { x: 0, y: 0, vx: 0, vy: 0,
+                        ch: hackerChars.charAt((Math.random() * hackerChars.length) | 0),
+                        noise: true }
+                    live++; added++
+                }
+            }
+        }
+        noiseCanvas.requestPaint()
     }
 
     function leave() {
@@ -334,6 +367,8 @@ Item {
             }
         }
         stepBurst()
+        if (noiseIntensity > 0)
+            noiseCanvas.requestPaint()
         paintItems()
     }
     property bool clickBurst: true
@@ -441,6 +476,37 @@ Item {
     }
 
     Canvas {
+        id: noiseCanvas
+        anchors.fill: parent
+        z: 1
+        visible: root.overlayOnly && root.noiseIntensity > 0
+        renderStrategy: Canvas.Immediate
+        antialiasing: false
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.textBaseline = "middle"
+            for (var k in root.body) {
+                var b = root.body[k]
+                if (!b || !b.noise) continue
+                var i = +k
+                var col = i % root.columns
+                var row = (i / root.columns) | 0
+                var ex = root.contentX + col * root.cw
+                var ey = root.contentY + row * root.ch
+                ctx.globalAlpha = 1
+                ctx.fillStyle = "#000000"
+                ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
+                ctx.globalAlpha = Math.max(0.35, root.noiseIntensity)
+                ctx.fillStyle = "#8dffb0"
+                ctx.font = "12px 'DejaVu Sans Mono'"
+                ctx.fillText(b.ch, ex + b.x, ey + b.y + root.ch * 0.55)
+            }
+            ctx.globalAlpha = 1
+        }
+    }
+
+    Canvas {
         id: overlay
         width: root.pad
         height: root.pad
@@ -467,19 +533,6 @@ Item {
                 var ey = root.contentY + row * root.ch - oy
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
-                if (b.noise) {
-                    ctx.globalAlpha = 1
-                    ctx.fillStyle = "#000000"
-                    ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
-                    ctx.globalAlpha = Math.max(0.35, root.noiseIntensity)
-                    ctx.fillStyle = "#8dffb0"
-                    var oldFont = ctx.font
-                    ctx.font = "12px 'DejaVu Sans Mono'"
-                    ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
-                    ctx.font = oldFont
-                    ctx.globalAlpha = 1
-                    continue
-                }
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
