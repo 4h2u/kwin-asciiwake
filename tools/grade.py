@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Grade a photo before the ASCII convert.
+
+Contrast is the GEGL brightness-contrast point op with brightness left at 0,
+applied to the sRGB bytes the glyph scripts already read. GEGL itself runs
+that line in linear light; the basic GIMP tool the slider is copied from
+does not. Factor 1 is unchanged:
+
+    out = (channel - 0.5) * factor + 0.5
+    factor = 1 + contrast / 100
+
+Hue and saturation are GIMP's map_hue and map_saturation on HSL.
+The hue slider is degrees. GIMP stores ±180° as ±1 and map_hue adds half
+of that, which is degrees/360, then wraps into 0..1.
+Saturation −100..100 is GIMP's −1..1 config:
+
+    saturation *= (v + 1)
+    clamp to 0..1
+
+Zero on all three skips the file. An HSL round-trip would move 8-bit pixels.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+
+def clamp_int(value, lo: int, hi: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(lo, min(hi, n))
+
+
+def clamp_contrast(value) -> int:
+    return clamp_int(value, -100, 100)
+
+
+def clamp_hue(value) -> int:
+    return clamp_int(value, -180, 180)
+
+
+def clamp_saturation(value) -> int:
+    return clamp_int(value, -100, 100)
+
+
+def _rgb_to_hsl(r: float, g: float, b: float) -> tuple[float, float, float]:
+    hi = max(r, g, b)
+    lo = min(r, g, b)
+    light = (hi + lo) / 2
+    if hi == lo:
+        return 0.0, 0.0, light
+    span = hi - lo
+    if light > 0.5:
+        sat = span / (2 - hi - lo)
+    else:
+        sat = span / (hi + lo)
+    if hi == r:
+        hue = ((g - b) / span) % 6
+    elif hi == g:
+        hue = (b - r) / span + 2
+    else:
+        hue = (r - g) / span + 4
+    return hue / 6, sat, light
+
+
+def _hue_to_rgb(p: float, q: float, t: float) -> float:
+    if t < 0:
+        t += 1
+    if t > 1:
+        t -= 1
+    if t < 1 / 6:
+        return p + (q - p) * 6 * t
+    if t < 1 / 2:
+        return q
+    if t < 2 / 3:
+        return p + (q - p) * (2 / 3 - t) * 6
+    return p
+
+
+def _hsl_to_rgb(h: float, s: float, light: float) -> tuple[float, float, float]:
+    if s == 0:
+        return light, light, light
+    q = light * (1 + s) if light < 0.5 else light + s - light * s
+    p = 2 * light - q
+    return (
+        _hue_to_rgb(p, q, h + 1 / 3),
+        _hue_to_rgb(p, q, h),
+        _hue_to_rgb(p, q, h - 1 / 3),
+    )
+
+
+def grade_rgb(r: float, g: float, b: float, contrast: int, hue: int, saturation: int) -> tuple[float, float, float]:
+    factor = 1 + contrast / 100
+    r = (r - 0.5) * factor + 0.5
+    g = (g - 0.5) * factor + 0.5
+    b = (b - 0.5) * factor + 0.5
+    h, s, light = _rgb_to_hsl(
+        min(1.0, max(0.0, r)),
+        min(1.0, max(0.0, g)),
+        min(1.0, max(0.0, b)),
+    )
+    h = (h + hue / 360) % 1
+    s = min(1.0, max(0.0, s * (saturation / 100 + 1)))
+    return _hsl_to_rgb(h, s, light)
+
+
+def grade_file(src: Path, dest: Path, contrast: int, hue: int, saturation: int) -> None:
+    from PIL import Image
+
+    img = Image.open(src).convert("RGB")
+    out = Image.new("RGB", img.size)
+    px = img.load()
+    dst = out.load()
+    for y in range(img.size[1]):
+        for x in range(img.size[0]):
+            r, g, b = px[x, y]
+            rr, gg, bb = grade_rgb(r / 255, g / 255, b / 255, contrast, hue, saturation)
+            dst[x, y] = (round(rr * 255), round(gg * 255), round(bb * 255))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    out.save(dest, "PNG")
+
+
+def _check() -> None:
+    red = grade_rgb(1, 0, 0, 0, 180, 0)
+    assert all(abs(c - e) < 1e-6 for c, e in zip(red, (0, 1, 1))), red
+    gray = grade_rgb(1, 0, 0, 0, 0, -100)
+    assert all(abs(c - 0.5) < 1e-6 for c in gray), gray
+    blown = grade_rgb(0.75, 0.5, 0.25, 100, 0, 0)
+    assert all(abs(c - e) < 1e-6 for c, e in zip(blown, (1, 0.5, 0))), blown
+    same = grade_rgb(0.2, 0.4, 0.6, 0, 0, 0)
+    assert all(abs(c - e) < 1e-6 for c, e in zip(same, (0.2, 0.4, 0.6))), same
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("src", nargs="?")
+    ap.add_argument("dest", nargs="?")
+    ap.add_argument("--contrast", type=int, default=0)
+    ap.add_argument("--hue", type=int, default=0)
+    ap.add_argument("--saturation", type=int, default=0)
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args()
+    if args.check:
+        _check()
+        print("grade ok")
+        return 0
+    if not args.src or not args.dest:
+        ap.error("src and dest are required")
+    grade_file(
+        Path(args.src),
+        Path(args.dest),
+        clamp_contrast(args.contrast),
+        clamp_hue(args.hue),
+        clamp_saturation(args.saturation),
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

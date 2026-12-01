@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""KWin-Cursor-Bridge + ASCII-Konverter fuer das asciiwake-Wallpaper.
+
+- KWin-Script ruft org.fj.AsciiWake.SetCursor(x, y) -> WebSocket an Clients.
+- QML schickt {"convert": "<bild>", "contrast", "hue", "saturation"} ->
+  grade.py, dann base.png und glyphcells.js. plasmashell startet einmal neu.
+  Alle drei auf 0 lässt die Datei unverändert. Leerer Pfad = aktuelles
+  org.kde.image-Wallpaper.
+"""
+from __future__ import annotations
+
+import ast
+import re
+import asyncio
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+def read_cells(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    cols = int(re.search(r"^var cols = (\d+);", text, re.M).group(1))
+    rows = int(re.search(r"^var rows = (\d+);", text, re.M).group(1))
+    chars = ast.literal_eval(re.search(r"^var chars = (.+);$", text, re.M).group(1))
+    colors = json.loads(re.search(r"^var colors = (\[.*\]);$", text, re.M).group(1))
+    return {"cols": cols, "rows": rows, "chars": chars, "colors": colors, "reload": time.time()}
+
+import websockets
+from dbus_next.aio import MessageBus
+from dbus_next.service import ServiceInterface, method, signal
+
+NAME = "org.fj.AsciiWake"
+PATH = "/org/fj/AsciiWake"
+WS_PORT = 8765
+ROOT = Path("~/.local/share/camoufox-mcp")
+PLUGIN = Path("~/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui")
+VENV = ROOT / "vendor/ascii-venv/bin/python"
+STATE = Path("/tmp/asciiwake-state.json")
+APPLETS = Path("~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+COLS, ROWS, LIFT = 300, 101, 0.35
+CLIENTS: set = set()
+CONVERT_LOCK = asyncio.Lock()
+POLL_MIN, POLL_MAX, POLL_DEFAULT = 16, 33, 16
+POLL_MS = POLL_DEFAULT
+_LAST_CURSOR = 0.0
+
+
+def clamp_poll(value) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return POLL_DEFAULT
+    return max(POLL_MIN, min(POLL_MAX, n))
+
+
+def note_poll(value) -> int:
+    global POLL_MS
+    POLL_MS = clamp_poll(value)
+    return POLL_MS
+
+
+def cursor_due() -> bool:
+    # 8 ms floor. POLL_MS must not drop samples; the two 16 ms clocks alias.
+    global _LAST_CURSOR
+    now = time.monotonic()
+    if (now - _LAST_CURSOR) * 1000 < 8:
+        return False
+    _LAST_CURSOR = now
+    return True
+
+
+async def broadcast(payload: dict) -> None:
+    text = json.dumps(payload)
+    for ws in list(CLIENTS):
+        try:
+            await ws.send(text)
+        except Exception:
+            CLIENTS.discard(ws)
+
+
+class Cursor(ServiceInterface):
+    def __init__(self) -> None:
+        super().__init__(NAME)
+
+    @signal()
+    def Cursor(self, x: "i", y: "i") -> "ii":
+        return [int(x), int(y)]
+
+    @signal()
+    def Click(self, x: "i", y: "i") -> "ii":
+        return [int(x), int(y)]
+
+    @method()
+    def SetCursor(self, x: "i", y: "i") -> "s":
+        if cursor_due():
+            self.Cursor(int(x), int(y))
+            asyncio.get_running_loop().create_task(broadcast({"x": int(x), "y": int(y)}))
+        return ""
+
+    @method()
+    def Ping(self) -> "s":
+        return "pong"
+
+    @method()
+    def SetClick(self, x: "i", y: "i") -> "s":
+        self.Click(int(x), int(y))
+        asyncio.get_running_loop().create_task(broadcast({
+            "click": True, "x": int(x), "y": int(y)}))
+        return ""
+
+    @method()
+    def Note(self, text: "s") -> "s":
+        print(f"asciiwake-script: {text}", flush=True)
+        return ""
+
+
+def current_wallpaper() -> str:
+    """Letztes org.kde.image-Wallpaper aus der Plasma-Config."""
+    try:
+        text = APPLETS.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    section = ""
+    found = ""
+    for line in text.splitlines():
+        if line.startswith("[") and line.endswith("]"):
+            section = line
+        elif line.startswith("Image=") and "org.kde.image" in section:
+            found = line.split("=", 1)[1].strip()
+    return found
+
+
+def resolve_image(image: str) -> str:
+    """Konfigurierte Datei kann veraltet sein; im wallpaper-Ordner suchen."""
+    if not image:
+        return ""
+    if image.startswith("file://"):
+        image = image[7:]
+    p = Path(image)
+    candidates = [p,
+                  p.parent / "wallpaper" / p.name,
+                  Path.home() / "Schreibtisch/wallpaper" / p.name]
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand)
+    folder = Path.home() / "Schreibtisch/wallpaper"
+    if folder.is_dir():
+        images = sorted((q for q in folder.iterdir()
+                         if q.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")),
+                        key=lambda q: q.stat().st_mtime, reverse=True)
+        if images:
+            return str(images[0])
+    return image
+
+
+def clamp_grade(value, lo: int, hi: int) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(lo, min(hi, n))
+
+def clamp_cols(value) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 300
+    return max(80, min(300, n))
+
+
+def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
+               cols: int = 300, rects: int = 18, real: int = 50,
+               nonce: int = 0) -> str:
+    try:
+        mtime = int(Path(image).stat().st_mtime)
+    except OSError:
+        mtime = 0
+    cols = clamp_cols(cols)
+    base = f"{image}:{mtime}:{cols}:fit:{rects}:{real}:{nonce}"
+    if contrast or hue or saturation:
+        base += f":{contrast}:{hue}:{saturation}"
+    return hashlib.sha256(base.encode()).hexdigest()
+
+
+def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
+                     cols: int = 300, rects: int = 18, real: int = 50,
+                     nonce: int = 0) -> tuple[bool, str]:
+    image = resolve_image(image)
+    contrast = clamp_grade(contrast, -100, 100)
+    hue = clamp_grade(hue, -180, 180)
+    saturation = clamp_grade(saturation, -100, 100)
+    if not image:
+        return False, "kein Bild"
+    src = Path(image)
+    if not src.is_file():
+        return False, f"Bild fehlt: {image}"
+    digest = state_hash(image, contrast, hue, saturation, cols, rects, real, nonce)
+    try:
+        if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
+            return True, "unveraendert"
+    except Exception:
+        pass
+    work = src
+    if contrast or hue or saturation:
+        graded = PLUGIN / ".graded.png"
+        done = subprocess.run(
+            [str(VENV), str(ROOT / "tools/grade.py"), str(src), str(graded),
+             "--contrast", str(contrast), "--hue", str(hue),
+             "--saturation", str(saturation)],
+            capture_output=True, text=True, timeout=180,
+        )
+        if done.returncode != 0:
+            return False, f"grade.py: {(done.stderr or done.stdout or 'fehlgeschlagen')[-300:]}"
+        work = graded
+    png = PLUGIN / "base.png"
+    partial = PLUGIN / "partial.png"
+    cells = PLUGIN / "glyphcells.js"
+    common = ["--cols", str(clamp_cols(cols)), "--rows", str(ROWS), "--lift", str(LIFT)]
+    for script, out in ((ROOT / "tools/glyph_png.py", png),
+                        (ROOT / "tools/glyph_cells.py", cells)):
+        args = [str(VENV), str(script), str(work), *common]
+        if script.name == "glyph_png.py":
+            args += ["--width", "1920", "--height", "1080",
+                     "--partial-out", str(partial),
+                     "--partial-rects", str(rects),
+                     "--partial-real-prob", str(real / 100.0)]
+        args += ["--out", str(out)]
+        done = subprocess.run(args, capture_output=True, text=True, timeout=180)
+        if done.returncode != 0:
+            return False, f"{script.name}: {done.stderr[-300:]}"
+    # Eindeutiger Name pro Layout: umgeht den QML-Image-Cache ohne Neustart.
+    unique = PLUGIN / f"partial-{digest[:12]}.png"
+    try:
+        unique.write_bytes(partial.read_bytes())
+        mask_src = partial.with_suffix(".json")
+        if mask_src.is_file():
+            (PLUGIN / f"partial-{digest[:12]}.json").write_bytes(mask_src.read_bytes())
+        for pattern in ("partial-*.png", "partial-*.jpg"):
+            old = sorted(PLUGIN.glob(pattern),
+                         key=lambda q: q.stat().st_mtime, reverse=True)
+            for stale in old[6:]:
+                stale.unlink(missing_ok=True)
+    except Exception as exc:
+        print(f"asciiwake-bridge: partial copy failed: {exc}", flush=True)
+    STATE.write_text(json.dumps({
+        "hash": digest, "image": image,
+        "contrast": contrast, "hue": hue, "saturation": saturation, "cols": clamp_cols(cols),
+    }), encoding="utf-8")
+    return True, "konvertiert"
+
+
+def restart_plasmashell() -> None:
+    env = dict(os.environ)
+    env["XDG_RUNTIME_DIR"] = "/run/user/1000"
+    env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=/run/user/1000/bus"
+    env["WAYLAND_DISPLAY"] = "wayland-1"
+    subprocess.run(["systemctl", "--user", "stop", "plasma-plasmashell.service"], env=env, capture_output=True, text=True)
+    subprocess.run(["pkill", "-x", "plasmashell"], env=env)
+    for _ in range(25):
+        if subprocess.run(["pgrep", "-x", "plasmashell"], capture_output=True).returncode != 0:
+            break
+        time.sleep(0.2)
+    else:
+        subprocess.run(["pkill", "-9", "-x", "plasmashell"], env=env)
+        time.sleep(0.3)
+    subprocess.run(["systemctl", "--user", "reset-failed", "plasma-plasmashell.service"], env=env, capture_output=True)
+    done = subprocess.run(
+        ["systemctl", "--user", "start", "plasma-plasmashell.service"],
+        env=env, capture_output=True, text=True,
+    )
+    alive = subprocess.run(["pgrep", "-n", "-x", "plasmashell"], capture_output=True, text=True)
+    err = (done.stderr or done.stdout or "").strip()
+    print(f"asciiwake-bridge: plasmashell start {done.returncode} pid={alive.stdout.strip()} {err[-200:]}", flush=True)
+
+
+async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
+                         saturation: int = 0, cols: int = 300,
+                         rects: int = 18, real: int = 50, nonce: int = 0) -> None:
+    async with CONVERT_LOCK:
+        image = requested.strip()
+        if image.startswith("file://"):
+            image = image[7:]
+        if not image:
+            image = current_wallpaper()
+        if image.startswith("file://"):
+            image = image[7:]
+        await broadcast({"converting": True, "image": image})
+        ok, message = await asyncio.get_running_loop().run_in_executor(
+            None, convert_blocking, image, contrast, hue, saturation, cols,
+            rects, real, nonce)
+        payload = {"converted": ok, "message": message, "image": image}
+        if ok and message == "konvertiert":
+            try:
+                h = json.loads(STATE.read_text()).get("hash", "")[:12]
+                if h and (PLUGIN / f"partial-{h}.png").is_file():
+                    payload["partial"] = f"partial-{h}.png"
+                    mask = PLUGIN / f"partial-{h}.json"
+                    if mask.is_file():
+                        payload["mask"] = json.loads(mask.read_text()).get("rects", [])
+            except Exception:
+                pass
+        if ok and message == "konvertiert":
+            try:
+                payload.update(read_cells(PLUGIN / "glyphcells.js"))
+            except Exception as exc:
+                print(f"asciiwake-bridge: reload parse failed: {exc}", flush=True)
+        await broadcast(payload)
+        print(f"asciiwake-bridge: convert ok={ok} msg={message!r} cols={cols} reload={bool(payload.get('chars'))}", flush=True)
+
+
+async def ws_handler(ws) -> None:
+    CLIENTS.add(ws)
+    try:
+        async for raw in ws:
+            try:
+                data = json.loads(raw)
+            except Exception:
+                continue
+            if "pollMs" in data:
+                note_poll(data.get("pollMs"))
+            if "convert" in data:
+                asyncio.get_running_loop().create_task(handle_convert(
+                    ws, str(data.get("convert") or ""),
+                    clamp_grade(data.get("contrast"), -100, 100),
+                    clamp_grade(data.get("hue"), -180, 180),
+                    clamp_grade(data.get("saturation"), -100, 100),
+                    clamp_cols(data.get("cols", 300)),
+                    max(2, min(60, int(data.get("rects", 18)))),
+                    max(0, min(100, int(data.get("real", 50)))),
+                    int(data.get("nonce", 0))))
+    except Exception:
+        pass
+    finally:
+        CLIENTS.discard(ws)
+
+
+
+async def main() -> None:
+    bus = await MessageBus().connect()
+    bus.export(PATH, Cursor())
+    await bus.request_name(NAME)
+    print(f"asciiwake-bridge: {NAME} + ws://127.0.0.1:{WS_PORT}", flush=True)
+    async with websockets.serve(ws_handler, "127.0.0.1", WS_PORT, max_size=4_000_000):
+        await asyncio.Future()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        sys.exit(0)
