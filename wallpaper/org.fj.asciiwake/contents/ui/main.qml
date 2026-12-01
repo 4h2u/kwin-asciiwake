@@ -56,6 +56,7 @@ WallpaperItem {
     }
 
     property var maskRects: []
+    readonly property bool videoMode: String(root.configuration.VideoLoop || "").length > 0
     readonly property int conversion: {
         var c = Number(root.configuration.Conversion)
         return isFinite(c) ? c : 0
@@ -67,15 +68,15 @@ WallpaperItem {
         asynchronous: true
         source: "partial.png"
         fillMode: Image.Stretch
-        visible: root.conversion === 1 && status === Image.Ready
+        visible: !root.videoMode && root.conversion === 1 && status === Image.Ready
         cache: true
     }
 
     GlyphField {
         id: field
         anchors.fill: parent
-        overlayOnly: root.conversion === 1
-        asciiRects: root.conversion === 1 ? root.maskRects : []
+        overlayOnly: root.videoMode ? false : root.conversion === 1
+        asciiRects: root.videoMode ? [] : (root.conversion === 1 ? root.maskRects : [])
         radiusSetting: root.clampRadius(root.configuration.Radius)
         smoothMode: root.configuration.Smooth === 1 ? 1 : 0
         fitMode: root.configuration.Fit === 1 ? 1 : 0
@@ -91,7 +92,7 @@ WallpaperItem {
                 return -1
             return Math.max(0, Math.min(359, Math.round(h)))
         }
-        videoMode: String(root.configuration.VideoLoop || "").length > 0
+        videoMode: root.videoMode
         videoLoop: String(root.configuration.VideoLoop || "")
     }
 
