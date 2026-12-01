@@ -443,6 +443,14 @@ Item {
         maskSource: root.videoMaskSource
         columns: root.columns
         rows: root.rows
+        fitMode: root.fitMode
+        effectHue: root.effectHue
+        gradeContrast: root.gradeContrast
+        gradeHue: root.gradeHue
+        gradeSaturation: root.gradeSaturation
+        paused: root.videoPaused
+        mosaicEnabled: root.videoMosaic
+        mosaicRects: root.videoMosaicRects
     }
 
     Image {
@@ -551,6 +559,10 @@ Item {
         visible: root.videoMode && videoOverlay.visible
         property variant overlayTexture: videoOverlayTexture
         property variant videoTexture: videoBase.videoTexture
+        property real contrast: root.gradeContrast
+        property real gradeHue: root.gradeHue
+        property real saturation: root.gradeSaturation
+        property real effectHue: root.effectHue
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/video-overlay.frag.qsb"
     }

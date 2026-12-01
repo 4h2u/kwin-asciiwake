@@ -9,6 +9,7 @@ layout(std140, binding = 0) uniform buf {
     float gradeHue;
     float saturation;
     float mosaicEnabled;
+    float effectHue;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -33,6 +34,10 @@ void main() {
     vec4 video = texture(videoTexture, cell);
     float coverage = max(mask.r, max(mask.g, mask.b));
     vec3 ascii = graded(video.rgb) * coverage;
+    if (effectHue >= 0.0) {
+        float luma = dot(graded(video.rgb), vec3(0.299, 0.587, 0.114));
+        ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;
+    }
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
     // full mode = pure ASCII; mosaic mode = white mask regions stay ASCII
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;

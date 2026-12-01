@@ -94,7 +94,13 @@ Item {
         anchors.fill: parent
         property variant maskTexture: maskTexture
         property variant videoTexture: colourTexture
+        property variant mosaicTexture: mosaicTexture
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
+        property real contrast: root.gradeContrast
+        property real gradeHue: root.gradeHue
+        property real saturation: root.gradeSaturation
+        property real mosaicEnabled: root.mosaicEnabled ? 1.0 : 0.0
+        property real effectHue: root.effectHue
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }

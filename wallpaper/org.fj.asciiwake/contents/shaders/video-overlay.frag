@@ -29,6 +29,6 @@ void main() {
     vec4 v = texture(videoTexture, qt_TexCoord0);
     float glyph = max(o.r, max(o.g, o.b));
     vec3 tint = mix(graded(v.rgb), vec3(1.0), 0.35);
-    if (effectHue >= 0.0) tint = hueRotate(tint, effectHue);
+    if (effectHue >= 0.0) tint = hueRotate(vec3(1.0, 0.3, 0.15), effectHue);
     fragColor = vec4(tint * glyph, o.a) * qt_Opacity;
 }
