@@ -346,21 +346,12 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         ok = done.returncode == 0 and out.is_file()
         mask_out = PLUGIN / f"video-mask-{stamp}.png"
         if ok:
+            neutral = PLUGIN / "video-mask-neutral.png"
+            if neutral.is_file():
+                mask_out.write_bytes(neutral.read_bytes())
             frame = PLUGIN / ".video-frame.png"
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-                            "-ss", "0", "-i", source, "-frames:v", "1", str(frame)],
-                           capture_output=True)
-            glyph = TOOLS / "glyph_png.py"
-            if frame.is_file() and glyph.is_file():
-                made = subprocess.run([str(VENV), str(glyph), str(frame),
-                                       "--cols", str(cols), "--width", "1920",
-                                       "--out", str(mask_out)],
-                                      capture_output=True, text=True)
-                if made.returncode != 0:
-                    print(f"asciiwake-bridge: video mask failed: {made.stderr[-200:]}", flush=True)
             frame.unlink(missing_ok=True)
-            if mask_out.is_file():
-                (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
+            (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
         await broadcast({"videoConverted": ok,
                          "videoReady": str(out) if ok else "",
                          "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
