@@ -93,6 +93,15 @@ WallpaperItem {
         }
         clickBurst: root.configuration.ClickBurst !== false
     }
+    NoiseField {
+        id: noise
+        anchors.fill: parent
+        intensity: Math.max(0, Math.min(1,
+            Number(root.configuration.NoiseIntensity || 0) / 100))
+        coverage: Math.max(0, Math.min(1,
+            Number(root.configuration.NoiseCoverage || 0) / 100))
+    }
+
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton

@@ -18,6 +18,8 @@ Kirigami.FormLayout {
     property alias cfg_Conversion: conversionBox.currentIndex
     property alias cfg_PartialRects: partialRectsSpin.value
     property alias cfg_PartialReal: partialRealSpin.value
+    property alias cfg_NoiseIntensity: noiseIntensitySpin.value
+    property alias cfg_NoiseCoverage: noiseCoverageSpin.value
     property int cfg_PartialNonce: 0
     property alias cfg_ClickBurst: clickBurstBox.checked
     property alias cfg_Contrast: contrastSpin.value
@@ -104,6 +106,22 @@ Kirigami.FormLayout {
         id: partialRealSpin
         enabled: conversionBox.currentIndex === 1
         Kirigami.FormData.label: "Real photo share:"
+        from: 0
+        to: 100
+        stepSize: 5
+        textFromValue: function(value) { return value + "%" }
+    }
+    SpinBox {
+        id: noiseIntensitySpin
+        Kirigami.FormData.label: "ASCII noise intensity:"
+        from: 0
+        to: 100
+        stepSize: 5
+        textFromValue: function(value) { return value + "%" }
+    }
+    SpinBox {
+        id: noiseCoverageSpin
+        Kirigami.FormData.label: "ASCII noise coverage:"
         from: 0
         to: 100
         stepSize: 5
