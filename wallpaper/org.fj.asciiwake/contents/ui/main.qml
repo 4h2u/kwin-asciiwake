@@ -178,8 +178,18 @@ WallpaperItem {
             }
         }
     }
+    function noisePrune(px, py) {
+        var R = Math.max(16, clampRadius(configuration.Radius))
+        for (var i = noiseGrains.count - 1; i >= 0; --i) {
+            var g = noiseGrains.get(i)
+            var dx = g.bx - px, dy = g.by - py
+            if (dx*dx + dy*dy > R*R*4)
+                noiseGrains.remove(i)
+        }
+    }
     function noteNoise(px, py) {
         pointerX = px; pointerY = py; noiseLast = Date.now(); noiseActive = true
+        noisePrune(px, py)
         noiseSeed(px, py); noiseTicker.running = true
     }
     function clickNoise(px, py) { noteNoise(px, py); noiseClick = noiseTime }
