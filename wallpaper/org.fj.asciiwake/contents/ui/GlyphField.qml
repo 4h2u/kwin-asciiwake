@@ -521,5 +521,4 @@ Item {
                 running = false
         }
     }
-    }
 }
