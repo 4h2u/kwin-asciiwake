@@ -122,20 +122,6 @@ Item {
         aimX = px
         aimY = py
         lastInput = Date.now()
-        if (noiseIntensity > 0) {
-            var RR = Math.max(8, radius)
-            for (var qy = py - RR; qy <= py + RR; qy += 8) {
-                for (var qx = px - RR; qx <= px + RR; qx += 8) {
-                    if ((qx-px)*(qx-px) + (qy-py)*(qy-py) > RR*RR)
-                        continue
-                    var qc = Math.max(0, Math.min(columns - 1, Math.floor((qx - contentX) / cw)))
-                    var qr = Math.max(0, Math.min(rows - 1, Math.floor((qy - contentY) / ch)))
-                    body[qr * columns + qc] = { x: 0, y: 0, vx: 0, vy: 0,
-                        ch: hackerChars.charAt((Math.random() * hackerChars.length) | 0), noise: true }
-                    live++
-                }
-            }
-        }
         ticker.running = true
     }
 
@@ -473,6 +459,18 @@ Item {
         var url = Qt.resolvedUrl("base.png").toString().split("?")[0]
         base.source = ""
         base.source = url + "?t=" + p.reload
+    }
+
+    Timer {
+        id: noiseSeedRetry
+        interval: 700
+        repeat: true
+        running: overlayOnly && noiseIntensity > 0
+        onTriggered: {
+            var hasNoise = false
+            for (var k in body) if (body[k] && body[k].noise) { hasNoise = true; break }
+            if (!hasNoise) seedStaticNoise()
+        }
     }
 
     Canvas {
