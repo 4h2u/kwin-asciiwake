@@ -1,4 +1,5 @@
 import QtQuick
+import QtQml.Models
 
 // ASCII-Korn: statische Fullscreen-Schicht + einzelne Text-Partikel,
 // die auf Maus und Klick mit echter Bewegung reagieren.
