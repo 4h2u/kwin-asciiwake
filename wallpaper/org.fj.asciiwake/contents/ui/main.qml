@@ -99,6 +99,39 @@ WallpaperItem {
                                (rectData[2] - rectData[0]) * asciiSource.sourceSize.width,
                                (rectData[3] - rectData[1]) * asciiSource.sourceSize.height)
             }
+            Canvas {
+                anchors.fill: parent
+                visible: Number(root.configuration.NoiseIntensity || 0) > 0
+                renderStrategy: Canvas.Immediate
+                antialiasing: false
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    var ni = Math.max(0, Math.min(1,
+                        Number(root.configuration.NoiseIntensity || 0) / 100))
+                    var nc = Math.max(0, Math.min(1,
+                        Number(root.configuration.NoiseCoverage || 0) / 100))
+                    if (ni <= 0 || nc <= 0)
+                        return
+                    var step = 9
+                    ctx.font = "10px 'DejaVu Sans Mono'"
+                    ctx.textBaseline = "middle"
+                    for (var y = 0; y < height; y += step) {
+                        for (var x = 0; x < width; x += step) {
+                            if (Math.random() > nc)
+                                continue
+                            ctx.globalAlpha = ni * (0.15 + 0.85 * Math.random())
+                            ctx.fillStyle = Math.random() < 0.25 ? "#ffffff" : "#8dffb0"
+                            ctx.fillText("01<>[]{}/\\|#$%&*+=-?".charAt((Math.random() * 21) | 0),
+                                         x, y + step / 2)
+                        }
+                    }
+                    ctx.globalAlpha = 1
+                }
+                Component.onCompleted: requestPaint()
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+            }
         }
     }
 
@@ -123,10 +156,18 @@ WallpaperItem {
             return Math.max(0, Math.min(359, Math.round(h)))
         }
         clickBurst: root.configuration.ClickBurst !== false
-        noiseIntensity: Math.max(0, Math.min(1,
+    }
+    AsciiNoise {
+        id: noise
+        anchors.fill: parent
+        intensity: Math.max(0, Math.min(1,
             Number(root.configuration.NoiseIntensity || 0) / 100))
-        noiseCoverage: Math.max(0, Math.min(1,
+        coverage: Math.max(0, Math.min(1,
             Number(root.configuration.NoiseCoverage || 0) / 100))
+        pointerX: root.pointerX
+        pointerY: root.pointerY
+        radius: root.clampRadius(root.configuration.Radius)
+        maskRects: root.conversion === 1 ? root.maskRects : []
     }
 
     MouseArea {
@@ -227,14 +268,14 @@ WallpaperItem {
                 if (p.click) {
                     field.burst(p.x * field.width / Math.max(1, Screen.width),
                                 p.y * field.height / Math.max(1, Screen.height))
-                    root.clickNoise(p.x * root.width / Math.max(1, Screen.width),
+                    noise.click(p.x * root.width / Math.max(1, Screen.width),
                                 p.y * root.height / Math.max(1, Screen.height))
                 } else if (p.x !== undefined) {
                     root.pointerX = p.x * root.width / Math.max(1, Screen.width)
                     root.pointerY = p.y * root.height / Math.max(1, Screen.height)
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
-                    root.noteNoise(root.pointerX, root.pointerY)
+                    noise.note(root.pointerX, root.pointerY)
                 }
                 if (p.mask)
                     root.maskRects = p.mask
