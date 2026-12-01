@@ -341,15 +341,12 @@ Item {
         stepBurst()
         paintItems()
     }
-    property bool clickBurst: true
     property real burstX: -1
     property real burstY: -1
     property real burstR: 0
     property int burstLeft: 0
 
     function burst(x, y) {
-        if (!clickBurst)
-            return
         burstX = x
         burstY = y
         burstR = 8

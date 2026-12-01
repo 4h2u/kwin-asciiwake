@@ -122,7 +122,6 @@ WallpaperItem {
                 return -1
             return Math.max(0, Math.min(359, Math.round(h)))
         }
-        clickBurst: root.configuration.ClickBurst !== false
         noiseIntensity: Math.max(0, Math.min(1, Number(root.configuration.NoiseIntensity || 0) / 100))
         noiseCoverage: Math.max(0, Math.min(1, Number(root.configuration.NoiseCoverage || 0) / 100))
     }

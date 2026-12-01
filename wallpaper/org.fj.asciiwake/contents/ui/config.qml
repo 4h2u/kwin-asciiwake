@@ -21,7 +21,6 @@ Kirigami.FormLayout {
     property alias cfg_NoiseIntensity: noiseIntensitySpin.value
     property alias cfg_NoiseCoverage: noiseCoverageSpin.value
     property int cfg_PartialNonce: 0
-    property alias cfg_ClickBurst: clickBurstBox.checked
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
@@ -135,12 +134,6 @@ Kirigami.FormLayout {
         id: mouseBox
         Kirigami.FormData.label: "Mouse:"
         model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble"]
-    }
-    CheckBox {
-        id: clickBurstBox
-        Kirigami.FormData.label: "Click:"
-        text: "Explosion"
-        checked: true
     }
     ComboBox {
         id: effectColorBox
