@@ -24,6 +24,11 @@ Item {
     property bool overlayOnly: false
     property string sourceImage: ""
     property var asciiRects: []
+    property int dbgFrames: 0
+    property int dbgNoise: 0
+    property real noiseIntensity: 0.0
+    property real noiseCoverage: 0.0
+    readonly property string hackerChars: "01<>[]{}/\\|#$%&*+=-?"
     onAsciiRectsChanged: {
         body = ({})
         live = 0
@@ -111,27 +116,25 @@ Item {
     readonly property int activePool: overlayOnly ? 20 : poolSize
 
     function note(px, py) {
-        if (partial) {
-            pointerX = px
-            pointerY = py
-            overlay.visible = false
-            return
-        }
-        if (contentW <= 0 || px < contentX || py < contentY
-                || px > contentX + contentW || py > contentY + contentH) {
-            pointerX = -1
-            pointerY = -1
-            aimX = -1
-            aimY = -1
-            return
-        }
+        pointerX = px
+        pointerY = py
         aimX = px
         aimY = py
-        if (pointerX < 0) {
-            pointerX = px
-            pointerY = py
-        }
         lastInput = Date.now()
+        if (noiseIntensity > 0) {
+            var RR = Math.max(8, radius)
+            for (var qy = py - RR; qy <= py + RR; qy += 8) {
+                for (var qx = px - RR; qx <= px + RR; qx += 8) {
+                    if ((qx-px)*(qx-px) + (qy-py)*(qy-py) > RR*RR)
+                        continue
+                    var qc = Math.max(0, Math.min(columns - 1, Math.floor((qx - contentX) / cw)))
+                    var qr = Math.max(0, Math.min(rows - 1, Math.floor((qy - contentY) / ch)))
+                    body[qr * columns + qc] = { x: 0, y: 0, vx: 0, vy: 0,
+                        ch: hackerChars.charAt((Math.random() * hackerChars.length) | 0), noise: true }
+                    live++
+                }
+            }
+        }
         ticker.running = true
     }
 
@@ -332,6 +335,9 @@ Item {
                 }
             }
         }
+        var dbgN = 0
+        for (var dk in body) if (body[dk] && body[dk].noise) dbgN++
+        dbgNoise = dbgN
         stepBurst()
         paintItems()
     }
@@ -393,6 +399,13 @@ Item {
         burstLeft--
     }
 
+
+    Text {
+        text: "GDBG ptr=" + Math.round(root.pointerX) + "," + Math.round(root.pointerY)
+              + " live=" + root.live + " run=" + ticker.running
+              + " frames=" + root.dbgFrames + " ni=" + root.noiseIntensity + " nc=" + root.noiseCoverage + " nz=" + root.dbgNoise
+        color: "#00ffff"; font.pixelSize: 16; z: 999; x: 16; y: 16
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -466,6 +479,13 @@ Item {
                 var ey = root.contentY + row * root.ch - oy
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
+                if (b.noise) {
+                    ctx.globalAlpha = Math.max(0.35, root.noiseIntensity)
+                    ctx.fillStyle = "#ff00ff"
+                    ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+                    ctx.globalAlpha = 1
+                    continue
+                }
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
@@ -507,6 +527,7 @@ Item {
         id: ticker
         running: false
         onTriggered: {
+            root.dbgFrames++
             physics()
             var moving = false
             for (var k in root.body) {

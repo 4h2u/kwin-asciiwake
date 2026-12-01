@@ -1,0 +1,545 @@
+import QtQuick
+import QtQuick.Window
+import "glyphcells.js" as Cells
+
+// ASCII-Physik: Cursor ist ein Repulsor. Basis ist ein einmal gerendertes PNG;
+// nur die bewegten Zeichen sind dynamische Text-Items (keine Fullscreen-Canvas).
+Item {
+    id: root
+
+    property int columns: Cells.cols
+    property int rows: Cells.rows
+    property string chars: Cells.chars
+    property var colors: Cells.colors
+    property var body: ({})
+    property real pointerX: -1
+    property real pointerY: -1
+    property real aimX: -1
+    property real aimY: -1
+    property int live: 0
+    property int smoothMode: 0
+    property int fitMode: 0
+    property int effectHue: -1
+    property bool partial: false
+    property bool overlayOnly: false
+    property string sourceImage: ""
+    property var asciiRects: []
+    property int dbgFrames: 0
+    property int dbgNoise: 0
+    property real noiseIntensity: 0.0
+    property real noiseCoverage: 0.0
+    readonly property string hackerChars: "01<>[]{}/\\|#$%&*+=-?"
+    onAsciiRectsChanged: {
+        body = ({})
+        live = 0
+    }
+    function cellAllowed(px, py) {
+        if (!asciiRects || asciiRects.length === 0)
+            return !overlayOnly
+        var nx = px / Math.max(1, width)
+        var ny = py / Math.max(1, height)
+        for (var i = 0; i < asciiRects.length; ++i) {
+            var r = asciiRects[i]
+            if (nx >= r[0] && nx <= r[2] && ny >= r[1] && ny <= r[3])
+                return true
+        }
+        return false
+    }
+    function hueColor(h) {
+        var l = 0.55
+        var c = (1 - Math.abs(2 * l - 1))
+        var hh = ((h % 360) + 360) % 360 / 60
+        var x = c * (1 - Math.abs(hh % 2 - 1))
+        var m = l - c / 2
+        var r = 0
+        var g = 0
+        var b = 0
+        if (hh < 1) { r = c; g = x }
+        else if (hh < 2) { r = x; g = c }
+        else if (hh < 3) { g = c; b = x }
+        else if (hh < 4) { g = x; b = c }
+        else if (hh < 5) { r = x; b = c }
+        else { r = c; b = x }
+        function hex(v) {
+            var n = Math.max(0, Math.min(255, Math.round((v + m) * 255)))
+            var s = n.toString(16)
+            return s.length < 2 ? "0" + s : s
+        }
+        return "#" + hex(r) + hex(g) + hex(b)
+    }
+    property real lastTick: 0
+    property real lastInput: 0
+
+    readonly property real contentW: {
+        if (width <= 0 || height <= 0 || columns < 1 || rows < 1)
+            return 0
+        if (fitMode === 1)
+            return width
+        var grid = columns / rows
+        var view = width / height
+        return view > grid ? height * grid : width
+    }
+    readonly property real contentH: {
+        if (width <= 0 || height <= 0 || columns < 1 || rows < 1)
+            return 0
+        if (fitMode === 1)
+            return height
+        var grid = columns / rows
+        var view = width / height
+        return view > grid ? height : width / grid
+    }
+    readonly property real contentX: (width - contentW) / 2
+    readonly property real contentY: (height - contentH) / 2
+    readonly property real cw: contentW / Math.max(1, columns)
+    readonly property real ch: contentH / Math.max(1, rows)
+    readonly property real fontPx: ch
+    readonly property string family: "DejaVu Sans Mono"
+    // Pixel values are built for a 1920 px width. fit is capped so a wrong
+    // Screen.width cannot blow the canvas up to the full screen.
+    readonly property real fit: {
+        var w = width > 200 ? width : Screen.width
+        if (!(w > 0))
+            return 1
+        return Math.max(0.5, Math.min(1.25, w / 1920))
+    }
+    property int radiusSetting: 24
+    function clampRadius(v) {
+        var n = Math.round(Number(v))
+        if (!isFinite(n))
+            return 24
+        return Math.max(8, Math.min(32, n))
+    }
+    // 48 px is the hard cap for the loop. Above that it is thousands of
+    // cells per frame and plasmashell hangs.
+    readonly property real radius: Math.max(6, Math.min(48, clampRadius(radiusSetting) * fit))
+    readonly property int poolSize: smoothMode === 1 ? 36 : 28
+    readonly property int activePool: overlayOnly ? 20 : poolSize
+
+    function note(px, py) {
+        pointerX = px
+        pointerY = py
+        aimX = px
+        aimY = py
+        lastInput = Date.now()
+        if (noiseIntensity > 0) {
+            var RR = Math.max(8, radius)
+            for (var qy = py - RR; qy <= py + RR; qy += 8) {
+                for (var qx = px - RR; qx <= px + RR; qx += 8) {
+                    if ((qx-px)*(qx-px) + (qy-py)*(qy-py) > RR*RR)
+                        continue
+                    var qc = Math.max(0, Math.min(columns - 1, Math.floor((qx - contentX) / cw)))
+                    var qr = Math.max(0, Math.min(rows - 1, Math.floor((qy - contentY) / ch)))
+                    body[qr * columns + qc] = { x: 0, y: 0, vx: 0, vy: 0,
+                        ch: hackerChars.charAt((Math.random() * hackerChars.length) | 0), noise: true }
+                    live++
+                }
+            }
+        }
+        ticker.running = true
+    }
+
+    function leave() {
+    }
+
+    readonly property int pad: {
+        var travel = mouseMode === 1 ? 40 : mouseMode === 3 ? 30 : mouseMode === 2 ? 16 : 8
+        var need = Math.round((radius + travel * fit) * 2 + 24 * fit)
+        var cap = smoothMode === 1 ? 280 : 400
+        return Math.max(64, Math.min(cap, need))
+    }
+    onSmoothModeChanged: {
+        body = ({})
+        live = 0
+    }
+
+    function paintItems() {
+        if (partial) {
+            overlay.visible = false
+            return
+        }
+        if (pointerX < 0 || pointerY < 0) {
+            overlay.visible = false
+            return
+        }
+        overlay.visible = true
+        overlay.x = Math.max(0, Math.min(width - pad, pointerX - pad / 2))
+        overlay.y = Math.max(0, Math.min(height - pad, pointerY - pad / 2))
+        overlay.requestPaint()
+    }
+
+    function nearest(px, py, x0, y0, x1, y1) {
+        var vx = x1 - x0
+        var vy = y1 - y0
+        var len2 = vx * vx + vy * vy
+        var t = 0
+        if (len2 > 0.01)
+            t = Math.max(0, Math.min(1, ((px - x0) * vx + (py - y0) * vy) / len2))
+        var qx = x0 + t * vx
+        var qy = y0 + t * vy
+        var dx = px - qx
+        var dy = py - qy
+        return { dx: dx, dy: dy, d: Math.sqrt(dx * dx + dy * dy) }
+    }
+
+    property int mouseMode: 0
+    onMouseModeChanged: {
+        body = ({})
+        live = 0
+    }
+
+    function physics() {
+        if (pointerX < 0 || pointerY < 0)
+            return
+        var x0 = pointerX
+        var y0 = pointerY
+        var x1 = aimX >= 0 ? aimX : pointerX
+        var y1 = aimY >= 0 ? aimY : pointerY
+        pointerX = x1
+        pointerY = y1
+        var nowMs = Date.now()
+        var dt = lastTick > 0 ? Math.max(8, Math.min(34, nowMs - lastTick)) : 8
+        lastTick = nowMs
+        var step = dt / 16
+        var R = radius
+        if (!(R >= 6 && R <= 48))
+            R = 16
+        var now = Date.now()
+        var damp = Math.pow(0.84, step)
+        var pushing = now - lastInput < 160
+
+        for (var key in body) {
+            var b = body[key]
+            var i2 = +key
+            var col = i2 % columns
+            var row = (i2 / columns) | 0
+            var px = contentX + col * cw + cw / 2
+            var py = contentY + row * ch + ch / 2
+            var hit = nearest(px, py, x0, y0, x1, y1)
+            var d = hit.d
+            var spring = 0.085
+            var cap = 8 * fit
+            if (mouseMode === 1) {
+                spring = 0.015
+                cap = 40 * fit
+            } else if (mouseMode === 2) {
+                spring = 0.04
+                cap = 16 * fit
+            } else if (mouseMode === 3) {
+                spring = 0.02
+                cap = 30 * fit
+            }
+            if (mouseMode === 4 || mouseMode === 6)
+                cap = 14 * fit
+            else if (mouseMode === 5)
+                cap = 36 * fit
+            if (d < R && d > 0.001 && pushing) {
+                var nx = hit.dx / d
+                var ny = hit.dy / d
+                var force = 1.4 * fit * step * (1 - d / R)
+                var ramp = " .:-=+*#%@"
+                if (mouseMode === 1) {
+                    var pull = 3.6 * fit * step
+                    b.vx -= nx * pull
+                    b.vy -= ny * pull
+                    b.ch = ""
+                } else if (mouseMode === 2) {
+                    var amp = 14 * fit * (1 - d / R)
+                    var wave = Math.sin(nowMs / 160 - d / Math.max(8, 12 * fit))
+                    b.x = nx * amp * wave
+                    b.y = ny * amp * wave
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ""
+                } else if (mouseMode === 3) {
+                    var spin = 4.2 * fit * step
+                    b.vx += -ny * spin
+                    b.vy += nx * spin
+                    b.vx -= nx * 0.6 * fit * step
+                    b.vy -= ny * 0.6 * fit * step
+                    b.ch = ""
+                } else if (mouseMode === 4) {
+                    b.x = (Math.random() * 2 - 1) * 12 * fit
+                    b.y = (Math.random() * 2 - 1) * 4 * fit
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ramp.charAt((Math.random() * ramp.length) | 0)
+                } else if (mouseMode === 5) {
+                    var ring = (nowMs / 7) % (R + 24 * fit)
+                    if (Math.abs(d - ring) < 8 * fit) {
+                        b.vx += nx * 7 * fit
+                        b.vy += ny * 7 * fit
+                    }
+                    b.ch = ""
+                } else if (mouseMode === 6) {
+                    b.x = 0
+                    b.y = 0
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ramp.charAt(((nowMs / 50 + i2) | 0) % ramp.length)
+                } else {
+                    b.vx += nx * force
+                    b.vy += ny * force
+                    b.ch = ""
+                }
+            }
+            if (mouseMode !== 2 && mouseMode !== 4 && mouseMode !== 6) {
+                b.vx += -spring * step * b.x
+                b.vy += -spring * step * b.y
+                b.vx *= damp
+                b.vy *= damp
+                b.x += b.vx
+                b.y += b.vy
+            }
+            var off = Math.sqrt(b.x * b.x + b.y * b.y)
+            if (off > cap) {
+                b.x *= cap / off
+                b.y *= cap / off
+                b.vx *= 0.5
+                b.vy *= 0.5
+            }
+            var far = d > R + 40 * fit
+            var crowded = live >= activePool && d > R
+            if ((far && off < 0.35 && Math.abs(b.vx) + Math.abs(b.vy) < 0.35)
+                    || (crowded && d > R + 8)) {
+                delete body[key]
+                live--
+            }
+        }
+        if (live < 0)
+            live = 0
+
+        var minX = Math.min(x0, x1) - R
+        var maxX = Math.max(x0, x1) + R
+        var minY = Math.min(y0, y1) - R
+        var maxY = Math.max(y0, y1) + R
+        var c0 = Math.max(0, Math.floor((minX - contentX) / cw))
+        var c1 = Math.min(columns - 1, Math.floor((maxX - contentX) / cw))
+        var r0 = Math.max(0, Math.floor((minY - contentY) / ch))
+        var r1 = Math.min(rows - 1, Math.floor((maxY - contentY) / ch))
+        for (var r = r0; r <= r1; ++r) {
+            for (var c = c0; c <= c1; ++c) {
+                if (smoothMode === 0 && ((c + r) & 1))
+                    continue
+                if (live >= activePool)
+                    break
+                var i = r * columns + c
+                if (body[i])
+                    continue
+                var cx = contentX + c * cw + cw / 2
+                var cy = contentY + r * ch + ch / 2
+                if (!cellAllowed(cx, cy))
+                    continue
+                if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
+                    body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
+                    live++
+                }
+            }
+        }
+        var dbgN = 0
+        for (var dk in body) if (body[dk] && body[dk].noise) dbgN++
+        dbgNoise = dbgN
+        stepBurst()
+        paintItems()
+    }
+    property bool clickBurst: true
+    property real burstX: -1
+    property real burstY: -1
+    property real burstR: 0
+    property int burstLeft: 0
+
+    function burst(x, y) {
+        if (!clickBurst)
+            return
+        burstX = x
+        burstY = y
+        burstR = 8
+        burstLeft = 16
+        ticker.running = true
+    }
+
+    function stepBurst() {
+        if (burstLeft <= 0)
+            return
+        var band = 14 * fit
+        var minX = burstX - burstR - band
+        var maxX = burstX + burstR + band
+        var minY = burstY - burstR - band
+        var maxY = burstY + burstR + band
+        var c0 = Math.max(0, Math.floor((minX - contentX) / cw))
+        var c1 = Math.min(columns - 1, Math.floor((maxX - contentX) / cw))
+        var r0 = Math.max(0, Math.floor((minY - contentY) / ch))
+        var r1 = Math.min(rows - 1, Math.floor((maxY - contentY) / ch))
+        var kicked = 0
+        for (var r = r0; r <= r1; ++r) {
+            for (var c = c0; c <= c1; ++c) {
+                if (kicked > 80 || live >= activePool + 40)
+                    break
+                var cx = contentX + c * cw + cw / 2
+                var cy = contentY + r * ch + ch / 2
+                var dx = cx - burstX
+                var dy = cy - burstY
+                var dist = Math.sqrt(dx * dx + dy * dy)
+                if (Math.abs(dist - burstR) > band || dist < 1)
+                    continue
+                if (!cellAllowed(cx, cy))
+                    continue
+                var i = r * columns + c
+                if (!body[i]) {
+                    body[i] = { x: 0, y: 0, vx: 0, vy: 0, ch: "" }
+                    live++
+                }
+                var nx = dx / dist
+                var ny = dy / dist
+                body[i].vx += nx * 8 * fit
+                body[i].vy += ny * 8 * fit
+                kicked++
+            }
+        }
+        burstR += 11 * fit
+        burstLeft--
+    }
+
+
+    Text {
+        text: "GDBG ptr=" + Math.round(root.pointerX) + "," + Math.round(root.pointerY)
+              + " live=" + root.live + " run=" + ticker.running
+              + " frames=" + root.dbgFrames + " ni=" + root.noiseIntensity + " nc=" + root.noiseCoverage + " nz=" + root.dbgNoise
+        color: "#00ffff"; font.pixelSize: 16; z: 999; x: 16; y: 16
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        visible: !root.overlayOnly
+    }
+
+    Image {
+        id: original
+        x: root.contentX
+        y: root.contentY
+        width: root.contentW
+        height: root.contentH
+        source: root.sourceImage
+        fillMode: Image.Stretch
+        visible: root.partial && !root.overlayOnly
+        cache: true
+    }
+
+    Image {
+        id: base
+        visible: !root.partial && !root.overlayOnly
+        x: root.contentX
+        y: root.contentY
+        width: root.contentW
+        height: root.contentH
+        source: "base.png"
+        fillMode: Image.Stretch
+        cache: true
+        asynchronous: false
+    }
+    function applyCells(p) {
+        if (!p || !p.chars)
+            return
+        columns = p.cols
+        rows = p.rows
+        chars = p.chars
+        colors = p.colors
+        body = {}
+        live = 0
+        base.cache = false
+        var url = Qt.resolvedUrl("base.png").toString().split("?")[0]
+        base.source = ""
+        base.source = url + "?t=" + p.reload
+    }
+
+    Canvas {
+        id: overlay
+        width: root.pad
+        height: root.pad
+        visible: false
+        renderStrategy: Canvas.Immediate
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            var size = Math.max(7, Math.round(root.fontPx))
+            ctx.font = size + "px '" + root.family + "'"
+            ctx.textAlign = "left"
+            ctx.textBaseline = "middle"
+            var ox = x
+            var oy = y
+            for (var key in root.body) {
+                var b = root.body[key]
+                var i = +key
+                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
+                if (glyph === " ")
+                    continue
+                var col = i % root.columns
+                var row = (i / root.columns) | 0
+                var ex = root.contentX + col * root.cw - ox
+                var ey = root.contentY + row * root.ch - oy
+                if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
+                    continue
+                if (b.noise) {
+                    ctx.globalAlpha = Math.max(0.35, root.noiseIntensity)
+                    ctx.fillStyle = "#ff00ff"
+                    ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+                    ctx.globalAlpha = 1
+                    continue
+                }
+                ctx.fillStyle = "#000000"
+                ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
+                ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
+                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+            }
+        }
+    }
+
+    Item {
+        id: lens
+        width: Math.min(root.width, 360 * root.fit)
+        height: width
+        visible: root.partial && root.pointerX >= 0
+        clip: true
+        x: Math.max(0, Math.min(root.width - width, root.pointerX - width / 2))
+        y: Math.max(0, Math.min(root.height - height, root.pointerY - height / 2))
+        Image {
+            anchors.fill: parent
+            source: "base.png"
+            fillMode: Image.Stretch
+            sourceClipRect: {
+                if (!base.sourceSize || base.sourceSize.width <= 0)
+                    return Qt.rect(0, 0, 0, 0)
+                var sx = base.sourceSize.width / Math.max(1, root.width)
+                var sy = base.sourceSize.height / Math.max(1, root.height)
+                return Qt.rect(lens.x * sx, lens.y * sy, lens.width * sx, lens.height * sy)
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            border.color: "#39ff14"
+            border.width: 1
+            radius: 8
+        }
+    }
+
+    FrameAnimation {
+        id: ticker
+        running: false
+        onTriggered: {
+            root.dbgFrames++
+            physics()
+            var moving = false
+            for (var k in root.body) {
+                var b = root.body[k]
+                if (Math.abs(b.vx) + Math.abs(b.vy) > 0.08 ||
+                        Math.abs(b.x) + Math.abs(b.y) > 0.4) {
+                    moving = true
+                    break
+                }
+            }
+            if (!moving && Date.now() - root.lastInput > 350)
+                running = false
+        }
+    }
+}
