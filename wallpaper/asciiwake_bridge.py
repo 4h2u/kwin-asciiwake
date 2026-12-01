@@ -343,8 +343,24 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         done = await asyncio.get_running_loop().run_in_executor(
             None, lambda: subprocess.run(cmd, capture_output=True, text=True))
         ok = done.returncode == 0 and out.is_file()
+        mask_out = PLUGIN / "video-mask.png"
+        if ok:
+            frame = PLUGIN / ".video-frame.png"
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                            "-ss", "0", "-i", source, "-frames:v", "1", str(frame)],
+                           capture_output=True)
+            glyph = TOOLS / "glyph_png.py"
+            if frame.is_file() and glyph.is_file():
+                made = subprocess.run([str(VENV), str(glyph), str(frame),
+                                       "--cols", str(cols), "--width", "1920",
+                                       "--out", str(mask_out)],
+                                      capture_output=True, text=True)
+                if made.returncode != 0:
+                    print(f"asciiwake-bridge: video mask failed: {made.stderr[-200:]}", flush=True)
+            frame.unlink(missing_ok=True)
         await broadcast({"videoConverted": ok,
                          "videoReady": str(out) if ok else "",
+                         "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
                          "source": source,
                          "message": (done.stderr or done.stdout or "")[-300:]})
         print(f"asciiwake-bridge: video convert ok={ok} out={out}", flush=True)
