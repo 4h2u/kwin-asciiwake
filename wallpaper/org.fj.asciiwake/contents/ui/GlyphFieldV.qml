@@ -24,8 +24,6 @@ Item {
     property bool overlayOnly: false
     property string sourceImage: ""
     property var asciiRects: []
-    property int dbgFrames: 0
-    property int dbgNoise: 0
     property real noiseIntensity: 0.0
     property real noiseCoverage: 0.0
     readonly property string hackerChars: "01<>[]{}/\\|#$%&*+=-?"
@@ -335,9 +333,6 @@ Item {
                 }
             }
         }
-        var dbgN = 0
-        for (var dk in body) if (body[dk] && body[dk].noise) dbgN++
-        dbgNoise = dbgN
         stepBurst()
         paintItems()
     }
@@ -399,13 +394,6 @@ Item {
         burstLeft--
     }
 
-
-    Text {
-        text: "GDBG ptr=" + Math.round(root.pointerX) + "," + Math.round(root.pointerY)
-              + " live=" + root.live + " run=" + ticker.running
-              + " frames=" + root.dbgFrames + " ni=" + root.noiseIntensity + " nc=" + root.noiseCoverage + " nz=" + root.dbgNoise
-        color: "#00ffff"; font.pixelSize: 16; z: 999; x: 16; y: 16
-    }
 
     Rectangle {
         anchors.fill: parent
@@ -480,9 +468,15 @@ Item {
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
                 if (b.noise) {
+                    ctx.globalAlpha = 1
+                    ctx.fillStyle = "#000000"
+                    ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
                     ctx.globalAlpha = Math.max(0.35, root.noiseIntensity)
-                    ctx.fillStyle = "#ff00ff"
+                    ctx.fillStyle = "#8dffb0"
+                    var oldFont = ctx.font
+                    ctx.font = "12px 'DejaVu Sans Mono'"
                     ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+                    ctx.font = oldFont
                     ctx.globalAlpha = 1
                     continue
                 }
@@ -527,7 +521,6 @@ Item {
         id: ticker
         running: false
         onTriggered: {
-            root.dbgFrames++
             physics()
             var moving = false
             for (var k in root.body) {
