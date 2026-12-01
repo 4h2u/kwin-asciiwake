@@ -340,7 +340,7 @@ Item {
         }
         stepBurst()
         if (videoMode)
-            videoOverlay.requestPaint()
+            videoField.requestPaint()
         paintItems()
     }
     property real burstX: -1
@@ -425,6 +425,7 @@ Item {
         maskSource: Qt.resolvedUrl("base.png")
         columns: root.columns
         rows: root.rows
+        fieldTexture: videoFieldTexture
     }
 
     Image {
@@ -491,53 +492,37 @@ Item {
     }
 
     Canvas {
-        id: videoOverlay
-        anchors.fill: parent
+        id: videoField
+        width: root.columns
+        height: root.rows
         visible: true
-        opacity: 1.0
+        opacity: 0.0
         renderStrategy: Canvas.Immediate
         onPaint: {
             var ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            var size = Math.max(7, Math.round(root.fontPx))
-            ctx.font = size + "px '" + root.family + "'"
-            ctx.textAlign = "left"
-            ctx.textBaseline = "middle"
+            // neutral offset: field 0.5 -> no displacement
+            ctx.fillStyle = "#808080"
+            ctx.fillRect(0, 0, width, height)
+            var invW = 0.5 / Math.max(1, root.contentW)
+            var invH = 0.5 / Math.max(1, root.contentH)
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
-                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
-                if (glyph === " ")
-                    continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
-                var ex = root.contentX + col * root.cw
-                var ey = root.contentY + row * root.ch
-                ctx.globalAlpha = 1
-                ctx.fillStyle = "#000000"
-                ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
-                ctx.fillStyle = "#ffffff"
-                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+                var fx = Math.max(0, Math.min(1, 0.5 + b.x * invW))
+                var fy = Math.max(0, Math.min(1, 0.5 + b.y * invH))
+                ctx.fillStyle = "rgb(" + Math.round(fx * 255) + "," + Math.round(fy * 255) + ",0)"
+                ctx.fillRect(col, row, 1, 1)
             }
         }
     }
 
     ShaderEffectSource {
-        id: videoOverlayTexture
-        sourceItem: videoOverlay
-        anchors.fill: parent
+        id: videoFieldTexture
+        sourceItem: videoField
         live: true
         hideSource: true
-    }
-
-    ShaderEffect {
-        anchors.fill: parent
-        visible: root.videoMode
-        property variant overlayTexture: videoOverlayTexture
-        property variant videoTexture: videoBase.videoTexture
-        property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
-        vertexShader: "shaders/recolor.vert.qsb"
-        fragmentShader: "shaders/video-overlay.frag.qsb"
     }
 
     Item {
