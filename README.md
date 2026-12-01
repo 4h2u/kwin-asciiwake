@@ -6,7 +6,7 @@ Tested on Arch and EndeavourOS. Plasma 6 itself is not tied to those two.
 
 Here is a little video showcasing everything
 
-https://youtu.be/z9flYOuA0cg
+https://youtu.be/N4oqodOVu_Y
 
 ## What it does
 
