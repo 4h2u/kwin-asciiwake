@@ -340,8 +340,11 @@ Item {
             }
         }
         stepBurst()
-        if (videoMode)
-            videoField.requestPaint()
+        if (videoMode) {
+            videoOverlay.visible = pointerX >= 0 && pointerY >= 0
+            if (videoOverlay.visible)
+                videoOverlay.requestPaint()
+        }
         paintItems()
     }
     property real burstX: -1
@@ -426,7 +429,6 @@ Item {
         maskSource: root.videoMaskSource
         columns: root.columns
         rows: root.rows
-        fieldTexture: videoFieldTexture
     }
 
     Image {
@@ -470,8 +472,6 @@ Item {
             ctx.font = size + "px '" + root.family + "'"
             ctx.textAlign = "left"
             ctx.textBaseline = "middle"
-            var ox = x
-            var oy = y
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
@@ -480,8 +480,8 @@ Item {
                     continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
-                var ex = root.contentX + col * root.cw - ox
-                var ey = root.contentY + row * root.ch - oy
+                var ex = root.contentX + col * root.cw
+                var ey = root.contentY + row * root.ch
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
                 ctx.fillStyle = "#000000"
@@ -493,39 +493,52 @@ Item {
     }
 
     Canvas {
-        id: videoField
-        width: root.columns
-        height: root.rows
-        visible: true
-        opacity: 0.01
+        id: videoOverlay
+        anchors.fill: parent
+        visible: false
         renderStrategy: Canvas.Immediate
         onPaint: {
             var ctx = getContext("2d")
-            // neutral offset: field 0.5 -> no displacement
-            ctx.fillStyle = "#808080"
-            ctx.fillRect(0, 0, width, height)
-            var invW = 0.5 / Math.max(1, root.contentW)
-            var invH = 0.5 / Math.max(1, root.contentH)
+            ctx.clearRect(0, 0, width, height)
+            var size = Math.max(7, Math.round(root.fontPx))
+            ctx.font = size + "px '" + root.family + "'"
+            ctx.textAlign = "left"
+            ctx.textBaseline = "middle"
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
+                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
+                if (glyph === " ")
+                    continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
-                var fx = Math.max(0, Math.min(1, 0.5 + b.x * invW))
-                var fy = Math.max(0, Math.min(1, 0.5 + b.y * invH))
-                ctx.fillStyle = "rgb(" + Math.round(fx * 255) + "," + Math.round(fy * 255) + ",0)"
-                ctx.fillRect(col, row, 1, 1)
+                var ex = root.contentX + col * root.cw
+                var ey = root.contentY + row * root.ch
+                if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
+                    continue
+                ctx.fillStyle = "#000000"
+                ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
+                ctx.fillStyle = "#ffffff"
+                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
             }
         }
     }
 
     ShaderEffectSource {
-        id: videoFieldTexture
-        sourceItem: videoField
-        width: root.columns
-        height: root.rows
+        id: videoOverlayTexture
+        sourceItem: videoOverlay
+        anchors.fill: parent
         live: true
         hideSource: true
+    }
+
+    ShaderEffect {
+        anchors.fill: parent
+        visible: root.videoMode && videoOverlay.visible
+        property variant overlayTexture: videoOverlayTexture
+        property variant videoTexture: videoBase.videoTexture
+        vertexShader: "shaders/recolor.vert.qsb"
+        fragmentShader: "shaders/video-overlay.frag.qsb"
     }
 
     Item {
