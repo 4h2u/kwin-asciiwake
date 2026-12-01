@@ -208,13 +208,8 @@ Item {
         if (!(R >= 6 && R <= 48))
             R = 16
         var now = Date.now()
-        var damp = Math.pow(0.86, step)
+        var damp = Math.pow(0.84, step)
         var pushing = now - lastInput < 160
-        // pointer velocity in px/ms, used as a wake force
-        var pvx = (x1 - x0) / Math.max(1, dt)
-        var pvy = (y1 - y0) / Math.max(1, dt)
-        var pspeed = Math.sqrt(pvx * pvx + pvy * pvy)
-        var wake = Math.min(1.6, pspeed / 0.8)
 
         for (var key in body) {
             var b = body[key]
@@ -225,7 +220,7 @@ Item {
             var py = contentY + row * ch + ch / 2
             var hit = nearest(px, py, x0, y0, x1, y1)
             var d = hit.d
-            var spring = 0.11
+            var spring = 0.085
             var cap = 8 * fit
             if (mouseMode === 1) {
                 spring = 0.015
@@ -244,8 +239,7 @@ Item {
             if (d < R && d > 0.001 && pushing) {
                 var nx = hit.dx / d
                 var ny = hit.dy / d
-                var falloff = 1 - d / R
-                var force = (0.9 + 2.8 * wake) * falloff * falloff * step * fit
+                var force = 1.4 * fit * step * (1 - d / R)
                 var ramp = " .:-=+*#%@"
                 if (mouseMode === 1) {
                     var pull = 3.6 * fit * step
@@ -287,8 +281,8 @@ Item {
                     b.vy = 0
                     b.ch = ramp.charAt(((nowMs / 50 + i2) | 0) % ramp.length)
                 } else {
-                    b.vx += nx * force + pvx * 0.16 * falloff * step * fit
-                    b.vy += ny * force + pvy * 0.16 * falloff * step * fit
+                    b.vx += nx * force
+                    b.vy += ny * force
                     b.ch = ""
                 }
             }
@@ -342,42 +336,6 @@ Item {
                 if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
                     body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
                     live++
-                }
-            }
-        }
-        // keep active cells from collapsing into each other
-        var active = []
-        for (var bk in body) active.push(+bk)
-        var minDist = Math.max(cw, ch) * 1.15
-        for (var ai = 0; ai < active.length; ++ai) {
-            var ba = body[active[ai]]
-            if (!ba) continue
-            var ac = active[ai] % columns
-            var ar = (active[ai] / columns) | 0
-            var ax = contentX + ac * cw + cw / 2 + ba.x
-            var ay = contentY + ar * ch + ch / 2 + ba.y
-            for (var bi = ai + 1; bi < active.length; ++bi) {
-                var bb = body[active[bi]]
-                if (!bb) continue
-                var bc = active[bi] % columns
-                var br = (active[bi] / columns) | 0
-                var bx = contentX + bc * cw + cw / 2 + bb.x
-                var by = contentY + br * ch + ch / 2 + bb.y
-                var ddx = bx - ax
-                var ddy = by - ay
-                var dd = Math.sqrt(ddx * ddx + ddy * ddy)
-                if (dd > 0.001 && dd < minDist) {
-                    var push = (minDist - dd) * 0.08
-                    var ux = ddx / dd
-                    var uy = ddy / dd
-                    ba.x -= ux * push
-                    ba.y -= uy * push
-                    bb.x += ux * push
-                    bb.y += uy * push
-                    ba.vx -= ux * push * 0.3
-                    ba.vy -= uy * push * 0.3
-                    bb.vx += ux * push * 0.3
-                    bb.vy += uy * push * 0.3
                 }
             }
         }
