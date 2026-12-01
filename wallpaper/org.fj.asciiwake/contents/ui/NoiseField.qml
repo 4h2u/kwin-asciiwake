@@ -1,7 +1,7 @@
 import QtQuick
 
-// ASCII-Korn: statische Fullscreen-Schicht + echte Partikel mit
-// Position, Geschwindigkeit, Feder und Klick-Impuls.
+// ASCII-Korn: statische Fullscreen-Schicht + einzelne Text-Partikel,
+// die auf Maus und Klick mit echter Bewegung reagieren.
 Item {
     id: root
     property real intensity: 0.0
@@ -14,9 +14,7 @@ Item {
     property real lastInput: 0
     property bool active: false
     readonly property string chars: "01<>[]{}/\\|#$%&*+=-?"
-    readonly property int pool: 96
-    property var particles: []
-    readonly property real pad: Math.max(140, radius * 4 + 40)
+    readonly property int pool: 80
 
     function note(px, py) {
         pointerX = px
@@ -40,22 +38,20 @@ Item {
                 if (dx * dx + dy * dy > R * R)
                     continue
                 var occupied = false
-                for (var j = 0; j < particles.length; ++j) {
-                    if (Math.abs(particles[j].bx - x) < 4 &&
-                            Math.abs(particles[j].by - y) < 4) {
+                for (var j = 0; j < grains.count; ++j) {
+                    var g = grains.get(j)
+                    if (Math.abs(g.bx - x) < 5 && Math.abs(g.by - y) < 5) {
                         occupied = true
                         break
                     }
                 }
-                if (occupied)
+                if (occupied || grains.count >= pool)
                     continue
-                if (particles.length >= pool)
-                    return
-                particles.push({
-                    x: x, y: y, bx: x, by: y,
+                grains.append({
+                    gx: x, gy: y, bx: x, by: y,
                     vx: 0, vy: 0, life: 1.0,
                     ch: chars.charAt((Math.random() * chars.length) | 0),
-                    color: Math.random() < 0.25 ? "#ffffff" : "#8dffb0"
+                    gcolor: Math.random() < 0.25 ? "#ffffff" : "#8dffb0"
                 })
             }
         }
@@ -64,6 +60,7 @@ Item {
     Canvas {
         id: staticLayer
         anchors.fill: parent
+        z: 0
         visible: root.intensity > 0.001
         renderStrategy: Canvas.Immediate
         antialiasing: false
@@ -89,37 +86,31 @@ Item {
         }
     }
 
-    Canvas {
-        id: dynamicLayer
-        width: root.pad
-        height: root.pad
-        visible: root.active && root.pointerX >= 0 && root.intensity > 0.001
-        renderStrategy: Canvas.Immediate
-        antialiasing: false
-        x: Math.max(0, Math.min(root.width - width, root.pointerX - width / 2))
-        y: Math.max(0, Math.min(root.height - height, root.pointerY - height / 2))
-        onPaint: {
-            var ctx = getContext("2d")
-            ctx.clearRect(0, 0, width, height)
-            if (root.intensity <= 0.001)
-                return
-            ctx.font = "10px 'DejaVu Sans Mono'"
-            ctx.textBaseline = "middle"
-            for (var i = 0; i < root.particles.length; ++i) {
-                var p = root.particles[i]
-                var lx = p.x - dynamicLayer.x
-                var ly = p.y - dynamicLayer.y
-                if (lx < -10 || ly < -10 || lx > width + 10 || ly > height + 10)
-                    continue
-                ctx.globalAlpha = root.intensity * p.life *
-                                  Math.max(0.12, 1 - Math.sqrt(
-                                      (p.x - root.pointerX) * (p.x - root.pointerX) +
-                                      (p.y - root.pointerY) * (p.y - root.pointerY)) /
-                                      Math.max(1, root.radius * 1.5))
-                ctx.fillStyle = p.color
-                ctx.fillText(p.ch, lx, ly)
+    ListModel { id: grains }
+
+    Repeater {
+        model: grains
+        delegate: Item {
+            x: gx - 8
+            y: gy - 8
+            width: 18
+            height: 18
+            visible: life > 0.01
+            Rectangle {
+                anchors.fill: parent
+                color: "#000000"
+                opacity: 0.55
+                radius: 2
             }
-            ctx.globalAlpha = 1
+            Text {
+                anchors.centerIn: parent
+                text: ch
+                color: gcolor
+                opacity: Math.min(1, root.intensity * 1.5) * life
+                font.family: "DejaVu Sans Mono"
+                font.pixelSize: 14
+                font.bold: true
+            }
         }
     }
 
@@ -131,30 +122,37 @@ Item {
             var R = Math.max(12, root.radius)
             var pulse = Math.max(0, 1 - (root.time - root.clickTime) / 0.7)
             var idle = Date.now() - root.lastInput > 550
-            for (var i = root.particles.length - 1; i >= 0; --i) {
-                var p = root.particles[i]
-                var dx = p.x - root.pointerX
-                var dy = p.y - root.pointerY
+            for (var i = grains.count - 1; i >= 0; --i) {
+                var p = grains.get(i)
+                var dx = p.gx - root.pointerX
+                var dy = p.gy - root.pointerY
                 var d = Math.sqrt(dx * dx + dy * dy)
+                var vx = p.vx
+                var vy = p.vy
+                var life = p.life
                 if (d < R && d > 0.1) {
-                    var force = (1 - d / R) * (0.9 + 2.4 * pulse)
-                    p.vx += dx / d * force
-                    p.vy += dy / d * force
-                    p.life = Math.min(1.0, p.life + 0.02)
+                    var force = (1 - d / R) * (1.1 + 2.6 * pulse)
+                    vx += dx / d * force
+                    vy += dy / d * force
+                    life = Math.min(1.0, life + 0.03)
                 }
-                p.vx += (p.bx - p.x) * 0.06
-                p.vy += (p.by - p.y) * 0.06
-                p.vx *= 0.82
-                p.vy *= 0.82
-                p.x += p.vx
-                p.y += p.vy
+                vx += (p.bx - p.gx) * 0.06
+                vy += (p.by - p.gy) * 0.06
+                vx *= 0.82
+                vy *= 0.82
                 if (idle && d > R * 1.4)
-                    p.life -= 0.02
-                if (p.life <= 0)
-                    root.particles.splice(i, 1)
+                    life -= 0.02
+                if (life <= 0) {
+                    grains.remove(i)
+                    continue
+                }
+                grains.setProperty(i, "vx", vx)
+                grains.setProperty(i, "vy", vy)
+                grains.setProperty(i, "gx", p.gx + vx)
+                grains.setProperty(i, "gy", p.gy + vy)
+                grains.setProperty(i, "life", life)
             }
-            dynamicLayer.requestPaint()
-            if (root.particles.length === 0) {
+            if (grains.count === 0) {
                 running = false
                 root.active = false
             }
