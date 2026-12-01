@@ -5,6 +5,10 @@
       http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
+    <entry name="VideoLoop" type="String">
+      <label>Optional animated colour loop</label>
+      <default></default>
+    </entry>
     <entry name="Image" type="String">
       <label>Image path</label>
       <default></default>

@@ -91,6 +91,8 @@ WallpaperItem {
                 return -1
             return Math.max(0, Math.min(359, Math.round(h)))
         }
+        videoMode: String(root.configuration.VideoLoop || "").length > 0
+        videoLoop: String(root.configuration.VideoLoop || "")
     }
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).

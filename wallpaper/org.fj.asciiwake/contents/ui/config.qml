@@ -9,6 +9,7 @@ Kirigami.FormLayout {
     id: root
 
     property alias cfg_Image: imageField.text
+    property alias cfg_VideoLoop: videoLoopField.text
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
@@ -26,6 +27,11 @@ Kirigami.FormLayout {
     property string seenImage: ""
     property bool acceptImageChange: false
 
+    TextField {
+        id: videoLoopField
+        Kirigami.FormData.label: "Video colour loop:"
+        placeholderText: "optional .webp loop"
+    }
     TextField {
         id: imageField
         Kirigami.FormData.label: "Image:"

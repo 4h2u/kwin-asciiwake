@@ -39,7 +39,6 @@ Item {
         source: root.colorSource
         fillMode: Image.Stretch
         playing: root.playing
-        loops: AnimatedImage.Infinite
         cache: false
         visible: false
     }
