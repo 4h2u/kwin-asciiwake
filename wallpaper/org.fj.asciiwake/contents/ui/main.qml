@@ -135,6 +135,83 @@ WallpaperItem {
         }
     }
 
+    ListModel { id: noiseGrains }
+    Repeater {
+        id: noiseRep
+        model: noiseGrains
+        delegate: Text {
+            x: gx - 10; y: gy - 10
+            width: 22; height: 22
+            text: ch
+            color: "#8dffb0"
+            style: Text.Outline; styleColor: "#000000"
+            font.pixelSize: 24; font.bold: true
+            opacity: 0.9 * life
+            visible: life > 0.01
+        }
+    }
+    property real noiseTime: 0
+    property real noiseClick: -100
+    property real noiseLast: 0
+    property bool noiseActive: false
+    function noiseAllowed(px, py) {
+        if (!maskRects || maskRects.length === 0)
+            return false
+        var nx = px / Math.max(1, width), ny = py / Math.max(1, height)
+        for (var i = 0; i < maskRects.length; ++i) {
+            var r = maskRects[i]
+            if (nx >= r[0] && nx <= r[2] && ny >= r[1] && ny <= r[3])
+                return true
+        }
+        return false
+    }
+    function noiseSeed(px, py) {
+        if (!noiseAllowed(px, py)) return
+        var R = Math.max(16, clampRadius(configuration.Radius))
+        for (var y = py - R; y <= py + R; y += 9) {
+            for (var x = px - R; x <= px + R; x += 9) {
+                if ((x-px)*(x-px) + (y-py)*(y-py) > R*R) continue
+                if (noiseGrains.count >= 64) return
+                noiseGrains.append({ gx: x, gy: y, bx: x, by: y,
+                    vx: 0, vy: 0, life: 1,
+                    ch: "01<>[]{}/\\|#$%&*+=-?".charAt((Math.random()*21)|0) })
+            }
+        }
+    }
+    function noteNoise(px, py) {
+        pointerX = px; pointerY = py; noiseLast = Date.now(); noiseActive = true
+        noiseSeed(px, py); noiseTicker.running = true
+    }
+    function clickNoise(px, py) { noteNoise(px, py); noiseClick = noiseTime }
+    FrameAnimation {
+        id: noiseTicker
+        running: false
+        onTriggered: {
+            root.noiseTime += frameTime
+            var pulse = Math.max(0, 1 - (root.noiseTime - root.noiseClick) / 0.7)
+            var idle = Date.now() - root.noiseLast > 550
+            var R = Math.max(16, root.clampRadius(root.configuration.Radius))
+            for (var i = noiseGrains.count - 1; i >= 0; --i) {
+                var p = noiseGrains.get(i)
+                var dx = p.gx - root.pointerX, dy = p.gy - root.pointerY
+                var d = Math.sqrt(dx*dx + dy*dy)
+                var vx = p.vx, vy = p.vy, life = p.life
+                if (d < R && d > 0.1) {
+                    var f = (1 - d/R) * (1.2 + 2.8*pulse)
+                    vx += dx/d*f; vy += dy/d*f; life = Math.min(1, life + 0.03)
+                }
+                vx += (p.bx-p.gx)*0.06; vy += (p.by-p.gy)*0.06
+                vx *= 0.8; vy *= 0.8
+                if (idle && d > R*1.4) life -= 0.02
+                if (life <= 0) { noiseGrains.remove(i); continue }
+                noiseGrains.setProperty(i,"vx",vx); noiseGrains.setProperty(i,"vy",vy)
+                noiseGrains.setProperty(i,"gx",p.gx+vx); noiseGrains.setProperty(i,"gy",p.gy+vy)
+                noiseGrains.setProperty(i,"life",life)
+            }
+            if (noiseGrains.count === 0) { running = false; root.noiseActive = false }
+        }
+    }
+
     GlyphField {
         id: field
         anchors.fill: parent
@@ -156,18 +233,6 @@ WallpaperItem {
             return Math.max(0, Math.min(359, Math.round(h)))
         }
         clickBurst: root.configuration.ClickBurst !== false
-    }
-    AsciiNoise {
-        id: noise
-        anchors.fill: parent
-        intensity: Math.max(0, Math.min(1,
-            Number(root.configuration.NoiseIntensity || 0) / 100))
-        coverage: Math.max(0, Math.min(1,
-            Number(root.configuration.NoiseCoverage || 0) / 100))
-        pointerX: root.pointerX
-        pointerY: root.pointerY
-        radius: root.clampRadius(root.configuration.Radius)
-        maskRects: root.conversion === 1 ? root.maskRects : []
     }
 
     MouseArea {
@@ -268,14 +333,14 @@ WallpaperItem {
                 if (p.click) {
                     field.burst(p.x * field.width / Math.max(1, Screen.width),
                                 p.y * field.height / Math.max(1, Screen.height))
-                    noise.click(p.x * root.width / Math.max(1, Screen.width),
+                    root.clickNoise(p.x * root.width / Math.max(1, Screen.width),
                                 p.y * root.height / Math.max(1, Screen.height))
                 } else if (p.x !== undefined) {
                     root.pointerX = p.x * root.width / Math.max(1, Screen.width)
                     root.pointerY = p.y * root.height / Math.max(1, Screen.height)
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
-                    noise.note(root.pointerX, root.pointerY)
+                    root.noteNoise(root.pointerX, root.pointerY)
                 }
                 if (p.mask)
                     root.maskRects = p.mask
