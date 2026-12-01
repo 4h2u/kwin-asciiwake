@@ -64,13 +64,42 @@ WallpaperItem {
     }
 
     Image {
-        id: partialImage
+        id: originalLayer
         anchors.fill: parent
-        asynchronous: true
-        source: "partial.png"
+        source: root.configuration.Image || ""
         fillMode: Image.Stretch
-        visible: root.conversion === 1 && status === Image.Ready
+        visible: root.conversion === 1
         cache: true
+        asynchronous: true
+    }
+
+    Image {
+        id: asciiSource
+        source: "base.png"
+        visible: false
+        cache: true
+    }
+
+    Repeater {
+        model: root.conversion === 1 ? root.maskRects : []
+        delegate: Image {
+            property var rectData: modelData
+            x: rectData[0] * root.width
+            y: rectData[1] * root.height
+            width: (rectData[2] - rectData[0]) * root.width
+            height: (rectData[3] - rectData[1]) * root.height
+            source: "base.png"
+            fillMode: Image.Stretch
+            cache: true
+            sourceClipRect: {
+                if (!asciiSource.sourceSize || asciiSource.sourceSize.width <= 0)
+                    return Qt.rect(0, 0, 0, 0)
+                return Qt.rect(rectData[0] * asciiSource.sourceSize.width,
+                               rectData[1] * asciiSource.sourceSize.height,
+                               (rectData[2] - rectData[0]) * asciiSource.sourceSize.width,
+                               (rectData[3] - rectData[1]) * asciiSource.sourceSize.height)
+            }
+        }
     }
 
     GlyphField {
@@ -105,6 +134,7 @@ WallpaperItem {
         pointerX: root.pointerX
         pointerY: root.pointerY
         radius: root.clampRadius(root.configuration.Radius)
+        maskRects: root.conversion === 1 ? root.maskRects : []
     }
 
     MouseArea {

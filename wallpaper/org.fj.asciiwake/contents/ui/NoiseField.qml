@@ -9,6 +9,7 @@ Item {
     property real pointerX: -1
     property real pointerY: -1
     property real radius: 24
+    property var maskRects: []
     property real time: 0
     property real clickTime: -100
     property real lastInput: 0
@@ -16,10 +17,26 @@ Item {
     readonly property string chars: "01<>[]{}/\\|#$%&*+=-?"
     readonly property int pool: 80
 
+    function allowed(px, py) {
+        if (!maskRects || maskRects.length === 0)
+            return true
+        var nx = px / Math.max(1, width)
+        var ny = py / Math.max(1, height)
+        for (var i = 0; i < maskRects.length; ++i) {
+            var r = maskRects[i]
+            if (nx >= r[0] && nx <= r[2] && ny >= r[1] && ny <= r[3])
+                return true
+        }
+        return false
+    }
     function note(px, py) {
         pointerX = px
         pointerY = py
         lastInput = Date.now()
+        if (!allowed(px, py)) {
+            active = false
+            return
+        }
         active = true
         seed(px, py)
         ticker.running = true
@@ -36,6 +53,8 @@ Item {
                 var dx = x - px
                 var dy = y - py
                 if (dx * dx + dy * dy > R * R)
+                    continue
+                if (!allowed(x, y))
                     continue
                 var occupied = false
                 for (var j = 0; j < grains.count; ++j) {
@@ -75,6 +94,8 @@ Item {
             for (var y = 0; y < height; y += step) {
                 for (var x = 0; x < width; x += step) {
                     if (Math.random() > root.coverage)
+                        continue
+                    if (!root.allowed(x, y))
                         continue
                     ctx.globalAlpha = root.intensity * (0.15 + 0.85 * Math.random())
                     ctx.fillStyle = Math.random() < 0.25 ? "#ffffff" : "#8dffb0"
