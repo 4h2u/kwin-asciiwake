@@ -56,7 +56,8 @@ WallpaperItem {
     }
 
     property var maskRects: []
-    readonly property bool videoMode: String(root.configuration.VideoLoop || "").length > 0
+    readonly property bool videoMode: root.configuration.VideoEnabled === true
+                                       && String(root.configuration.VideoLoop || "").length > 0
     readonly property int conversion: {
         var c = Number(root.configuration.Conversion)
         return isFinite(c) ? c : 0

@@ -10,6 +10,7 @@ Kirigami.FormLayout {
 
     property alias cfg_Image: imageField.text
     property alias cfg_VideoLoop: videoLoopField.text
+    property alias cfg_VideoEnabled: videoEnabledBox.checked
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
@@ -27,10 +28,35 @@ Kirigami.FormLayout {
     property string seenImage: ""
     property bool acceptImageChange: false
 
+    CheckBox {
+        id: videoEnabledBox
+        Kirigami.FormData.label: "Source:"
+        text: "Use video colour loop"
+    }
+
     TextField {
         id: videoLoopField
-        Kirigami.FormData.label: "Video colour loop:"
-        placeholderText: "optional .webp loop"
+        Kirigami.FormData.label: "Video loop:"
+        placeholderText: "/path/to/loop.webp"
+        enabled: videoEnabledBox.checked
+    }
+
+    Button {
+        text: "Choose video loop…"
+        enabled: videoEnabledBox.checked
+        onClicked: videoLoopPicker.open()
+    }
+
+    FileDialog {
+        id: videoLoopPicker
+        title: "Video colour loop"
+        fileMode: FileDialog.OpenFile
+        options: FileDialog.ReadOnly
+        nameFilters: ["WebP loops (*.webp)", "All files (*)"]
+        onAccepted: {
+            var f = selectedFiles.length > 0 ? selectedFiles[0].toString() : selectedFile.toString()
+            videoLoopField.text = decodeURIComponent(f.replace(/^file:\/\//, ""))
+        }
     }
     TextField {
         id: imageField
