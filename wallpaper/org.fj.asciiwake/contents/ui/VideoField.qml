@@ -13,6 +13,7 @@ Item {
     property int columns: 300
     property int rows: 169
     property bool playing: true
+    property var videoTexture: colourTexture
 
     Image {
         id: mask

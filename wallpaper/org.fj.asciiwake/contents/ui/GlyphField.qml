@@ -22,6 +22,8 @@ Item {
     property int effectHue: -1
     property bool partial: false
     property bool overlayOnly: false
+    property bool videoMode: false
+    property url videoLoop: ""
     property string sourceImage: ""
     property var asciiRects: []
     onAsciiRectsChanged: {
@@ -155,6 +157,10 @@ Item {
             return
         }
         if (pointerX < 0 || pointerY < 0) {
+            overlay.visible = false
+            return
+        }
+        if (videoMode) {
             overlay.visible = false
             return
         }
@@ -333,6 +339,8 @@ Item {
             }
         }
         stepBurst()
+        if (videoMode)
+            videoOverlay.requestPaint()
         paintItems()
     }
     property real burstX: -1
@@ -409,9 +417,19 @@ Item {
         cache: true
     }
 
+    VideoField {
+        id: videoBase
+        anchors.fill: parent
+        visible: root.videoMode && !root.partial && !root.overlayOnly
+        colorSource: root.videoLoop
+        maskSource: Qt.resolvedUrl("base.png")
+        columns: root.columns
+        rows: root.rows
+    }
+
     Image {
         id: base
-        visible: !root.partial && !root.overlayOnly
+        visible: !root.videoMode && !root.partial && !root.overlayOnly
         x: root.contentX
         y: root.contentY
         width: root.contentW
@@ -441,6 +459,7 @@ Item {
         width: root.pad
         height: root.pad
         visible: false
+        
         renderStrategy: Canvas.Immediate
         onPaint: {
             var ctx = getContext("2d")
@@ -469,6 +488,56 @@ Item {
                 ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
             }
         }
+    }
+
+    Canvas {
+        id: videoOverlay
+        anchors.fill: parent
+        visible: true
+        opacity: 1.0
+        renderStrategy: Canvas.Immediate
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            var size = Math.max(7, Math.round(root.fontPx))
+            ctx.font = size + "px '" + root.family + "'"
+            ctx.textAlign = "left"
+            ctx.textBaseline = "middle"
+            for (var key in root.body) {
+                var b = root.body[key]
+                var i = +key
+                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
+                if (glyph === " ")
+                    continue
+                var col = i % root.columns
+                var row = (i / root.columns) | 0
+                var ex = root.contentX + col * root.cw
+                var ey = root.contentY + row * root.ch
+                ctx.globalAlpha = 1
+                ctx.fillStyle = "#000000"
+                ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
+                ctx.fillStyle = "#ffffff"
+                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+            }
+        }
+    }
+
+    ShaderEffectSource {
+        id: videoOverlayTexture
+        sourceItem: videoOverlay
+        anchors.fill: parent
+        live: true
+        hideSource: true
+    }
+
+    ShaderEffect {
+        anchors.fill: parent
+        visible: root.videoMode
+        property variant overlayTexture: videoOverlayTexture
+        property variant videoTexture: videoBase.videoTexture
+        property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
+        vertexShader: "shaders/recolor.vert.qsb"
+        fragmentShader: "shaders/video-overlay.frag.qsb"
     }
 
     Item {
