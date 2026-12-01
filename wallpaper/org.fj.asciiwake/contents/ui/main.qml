@@ -99,126 +99,6 @@ WallpaperItem {
                                (rectData[2] - rectData[0]) * asciiSource.sourceSize.width,
                                (rectData[3] - rectData[1]) * asciiSource.sourceSize.height)
             }
-            Canvas {
-                anchors.fill: parent
-                visible: Number(root.configuration.NoiseIntensity || 0) > 0
-                renderStrategy: Canvas.Immediate
-                antialiasing: false
-                onPaint: {
-                    var ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    var ni = Math.max(0, Math.min(1,
-                        Number(root.configuration.NoiseIntensity || 0) / 100))
-                    var nc = Math.max(0, Math.min(1,
-                        Number(root.configuration.NoiseCoverage || 0) / 100))
-                    if (ni <= 0 || nc <= 0)
-                        return
-                    var step = 9
-                    ctx.font = "10px 'DejaVu Sans Mono'"
-                    ctx.textBaseline = "middle"
-                    for (var y = 0; y < height; y += step) {
-                        for (var x = 0; x < width; x += step) {
-                            if (Math.random() > nc)
-                                continue
-                            ctx.globalAlpha = ni * (0.15 + 0.85 * Math.random())
-                            ctx.fillStyle = Math.random() < 0.25 ? "#ffffff" : "#8dffb0"
-                            ctx.fillText("01<>[]{}/\\|#$%&*+=-?".charAt((Math.random() * 21) | 0),
-                                         x, y + step / 2)
-                        }
-                    }
-                    ctx.globalAlpha = 1
-                }
-                Component.onCompleted: requestPaint()
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
-            }
-        }
-    }
-
-    ListModel { id: noiseGrains }
-    Repeater {
-        id: noiseRep
-        model: noiseGrains
-        delegate: Text {
-            x: gx - 10; y: gy - 10
-            width: 22; height: 22
-            text: ch
-            color: "#8dffb0"
-            style: Text.Outline; styleColor: "#000000"
-            font.pixelSize: 24; font.bold: true
-            opacity: 0.9 * life
-            visible: life > 0.01
-        }
-    }
-    property real noiseTime: 0
-    property real noiseClick: -100
-    property real noiseLast: 0
-    property bool noiseActive: false
-    function noiseAllowed(px, py) {
-        if (!maskRects || maskRects.length === 0)
-            return false
-        var nx = px / Math.max(1, width), ny = py / Math.max(1, height)
-        for (var i = 0; i < maskRects.length; ++i) {
-            var r = maskRects[i]
-            if (nx >= r[0] && nx <= r[2] && ny >= r[1] && ny <= r[3])
-                return true
-        }
-        return false
-    }
-    function noiseSeed(px, py) {
-        if (!noiseAllowed(px, py)) return
-        var R = Math.max(16, clampRadius(configuration.Radius))
-        for (var y = py - R; y <= py + R; y += 9) {
-            for (var x = px - R; x <= px + R; x += 9) {
-                if ((x-px)*(x-px) + (y-py)*(y-py) > R*R) continue
-                if (noiseGrains.count >= 64) return
-                noiseGrains.append({ gx: x, gy: y, bx: x, by: y,
-                    vx: 0, vy: 0, life: 1,
-                    ch: "01<>[]{}/\\|#$%&*+=-?".charAt((Math.random()*21)|0) })
-            }
-        }
-    }
-    function noisePrune(px, py) {
-        var R = Math.max(16, clampRadius(configuration.Radius))
-        for (var i = noiseGrains.count - 1; i >= 0; --i) {
-            var g = noiseGrains.get(i)
-            var dx = g.bx - px, dy = g.by - py
-            if (dx*dx + dy*dy > R*R*4)
-                noiseGrains.remove(i)
-        }
-    }
-    function noteNoise(px, py) {
-        pointerX = px; pointerY = py; noiseLast = Date.now(); noiseActive = true
-        noisePrune(px, py)
-        noiseSeed(px, py); noiseTicker.running = true
-    }
-    function clickNoise(px, py) { noteNoise(px, py); noiseClick = noiseTime }
-    FrameAnimation {
-        id: noiseTicker
-        running: false
-        onTriggered: {
-            root.noiseTime += frameTime
-            var pulse = Math.max(0, 1 - (root.noiseTime - root.noiseClick) / 0.7)
-            var idle = Date.now() - root.noiseLast > 550
-            var R = Math.max(16, root.clampRadius(root.configuration.Radius))
-            for (var i = noiseGrains.count - 1; i >= 0; --i) {
-                var p = noiseGrains.get(i)
-                var dx = p.gx - root.pointerX, dy = p.gy - root.pointerY
-                var d = Math.sqrt(dx*dx + dy*dy)
-                var vx = p.vx, vy = p.vy, life = p.life
-                if (d < R && d > 0.1) {
-                    var f = (1 - d/R) * (1.2 + 2.8*pulse)
-                    vx += dx/d*f; vy += dy/d*f; life = Math.min(1, life + 0.03)
-                }
-                vx += (p.bx-p.gx)*0.06; vy += (p.by-p.gy)*0.06
-                vx *= 0.8; vy *= 0.8
-                if (idle && d > R*1.4) life -= 0.02
-                if (life <= 0) { noiseGrains.remove(i); continue }
-                noiseGrains.setProperty(i,"vx",vx); noiseGrains.setProperty(i,"vy",vy)
-                noiseGrains.setProperty(i,"gx",p.gx+vx); noiseGrains.setProperty(i,"gy",p.gy+vy)
-                noiseGrains.setProperty(i,"life",life)
-            }
-            if (noiseGrains.count === 0) { running = false; root.noiseActive = false }
         }
     }
 
@@ -243,6 +123,10 @@ WallpaperItem {
             return Math.max(0, Math.min(359, Math.round(h)))
         }
         clickBurst: root.configuration.ClickBurst !== false
+        noiseIntensity: Math.max(0, Math.min(1,
+            Number(root.configuration.NoiseIntensity || 0) / 100))
+        noiseCoverage: Math.max(0, Math.min(1,
+            Number(root.configuration.NoiseCoverage || 0) / 100))
     }
 
     MouseArea {

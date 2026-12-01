@@ -24,6 +24,8 @@ Item {
     property bool overlayOnly: false
     property string sourceImage: ""
     property var asciiRects: []
+    property real noiseIntensity: 0.0
+    property real noiseCoverage: 0.0
     onAsciiRectsChanged: {
         body = ({})
         live = 0
@@ -327,7 +329,12 @@ Item {
                 if (!cellAllowed(cx, cy))
                     continue
                 if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
-                    body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
+                    var nb = { x: 0, y: 0, vx: 0, vy: 0 }
+                    if (noiseIntensity > 0 && Math.random() < noiseCoverage) {
+                        nb.ch = hackerChars.charAt((Math.random() * hackerChars.length) | 0)
+                        nb.noise = true
+                    }
+                    body[i] = nb
                     live++
                 }
             }
@@ -460,6 +467,13 @@ Item {
                 var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
                 if (glyph === " ")
                     continue
+                if (b.noise) {
+                    ctx.globalAlpha = Math.max(0.05, root.noiseIntensity)
+                    ctx.fillStyle = "#8dffb0"
+                    ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+                    ctx.globalAlpha = 1
+                    continue
+                }
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
                 var ex = root.contentX + col * root.cw - ox
