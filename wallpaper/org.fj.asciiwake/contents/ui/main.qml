@@ -182,7 +182,10 @@ WallpaperItem {
         onTextMessageReceived: (message) => {
             try {
                 var p = JSON.parse(message)
-                if (p.x !== undefined) {
+                if (p.click && p.x !== undefined) {
+                    field.click(p.x * field.width / Math.max(1, Screen.width),
+                               p.y * field.height / Math.max(1, Screen.height))
+                } else if (p.x !== undefined) {
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
                 }
@@ -235,4 +238,14 @@ WallpaperItem {
             root.pushPoll()
         }
     }
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        propagateComposedEvents: true
+        onPressed: (mouse) => {
+            field.click(mouse.x, mouse.y)
+            mouse.accepted = false
+        }
+    }
+
 }
