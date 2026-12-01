@@ -21,6 +21,7 @@ Item {
     property real gradeSaturation: 0
     property bool mosaicEnabled: false
     property var mosaicRects: []
+    onMosaicRectsChanged: mosaicMask.requestPaint()
     property var videoTexture: colourTexture
 
     Image {
@@ -78,7 +79,6 @@ Item {
                              Math.max(1, (r[3] - r[1]) * height))
             }
         }
-        onMosaicRectsChanged: requestPaint()
     }
 
     ShaderEffectSource {
