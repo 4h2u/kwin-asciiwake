@@ -69,14 +69,6 @@ WallpaperItem {
         visible: root.conversion === 1 && status === Image.Ready
         cache: true
     }
-    Image {
-        id: partialFallback
-        anchors.fill: parent
-        source: root.configuration.Image || ""
-        fillMode: Image.Stretch
-        visible: root.conversion === 1 && partialImage.status !== Image.Ready
-        cache: true
-    }
 
     GlyphField {
         id: field

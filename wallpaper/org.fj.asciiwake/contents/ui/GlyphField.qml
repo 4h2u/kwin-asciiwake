@@ -108,6 +108,7 @@ Item {
     // cells per frame and plasmashell hangs.
     readonly property real radius: Math.max(6, Math.min(48, clampRadius(radiusSetting) * fit))
     readonly property int poolSize: smoothMode === 1 ? 36 : 28
+    readonly property int activePool: overlayOnly ? 20 : poolSize
 
     function note(px, py) {
         if (partial) {
@@ -294,7 +295,7 @@ Item {
                 b.vy *= 0.5
             }
             var far = d > R + 40 * fit
-            var crowded = live >= poolSize && d > R
+            var crowded = live >= activePool && d > R
             if ((far && off < 0.35 && Math.abs(b.vx) + Math.abs(b.vy) < 0.35)
                     || (crowded && d > R + 8)) {
                 delete body[key]
@@ -316,7 +317,7 @@ Item {
             for (var c = c0; c <= c1; ++c) {
                 if (smoothMode === 0 && ((c + r) & 1))
                     continue
-                if (live >= poolSize)
+                if (live >= activePool)
                     break
                 var i = r * columns + c
                 if (body[i])
@@ -365,7 +366,7 @@ Item {
         var kicked = 0
         for (var r = r0; r <= r1; ++r) {
             for (var c = c0; c <= c1; ++c) {
-                if (kicked > 80 || live >= poolSize + 40)
+                if (kicked > 80 || live >= activePool + 40)
                     break
                 var cx = contentX + c * cw + cw / 2
                 var cy = contentY + r * ch + ch / 2
@@ -502,10 +503,8 @@ Item {
         }
     }
 
-    Timer {
+    FrameAnimation {
         id: ticker
-        interval: 16
-        repeat: true
         running: false
         onTriggered: {
             physics()
