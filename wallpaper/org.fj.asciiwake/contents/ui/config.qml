@@ -56,11 +56,7 @@ Kirigami.FormLayout {
         onAccepted: {
             var f = selectedFiles.length > 0 ? selectedFiles[0].toString() : selectedFile.toString()
             var path = decodeURIComponent(f.replace(/^file:\/\//, ""))
-            if (path.toLowerCase().endsWith(".webp")) {
-                videoLoopField.text = path
-                videoEnabledBox.checked = true
-                videoStatus.text = "Loop selected."
-            } else if (videoSocket.status === WebSocket.Open) {
+            if (videoSocket.status === WebSocket.Open) {
                 videoStatus.text = "Converting video…"
                 videoSocket.sendTextMessage(JSON.stringify({
                     videoConvert: path, cols: 300, rows: 169, fps: 15, duration: 10
