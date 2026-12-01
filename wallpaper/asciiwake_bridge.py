@@ -328,7 +328,8 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         script = TOOLS / "video_convert.py"
         if not script.is_file():
             script = Path(__file__).resolve().parent / "video_convert.py"
-        out = PLUGIN / "video-loop.webp"
+        stamp = f"{int(time.time())}-{hashlib.sha1(source.encode()).hexdigest()[:6]}"
+        out = PLUGIN / f"video-loop-{stamp}.webp"
         await broadcast({"videoConverting": True, "source": source})
         if not source_path.is_file() or not script.is_file():
             await broadcast({"videoConverted": False,
@@ -343,7 +344,7 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         done = await asyncio.get_running_loop().run_in_executor(
             None, lambda: subprocess.run(cmd, capture_output=True, text=True))
         ok = done.returncode == 0 and out.is_file()
-        mask_out = PLUGIN / "video-mask.png"
+        mask_out = PLUGIN / f"video-mask-{stamp}.png"
         if ok:
             frame = PLUGIN / ".video-frame.png"
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
@@ -358,6 +359,8 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                 if made.returncode != 0:
                     print(f"asciiwake-bridge: video mask failed: {made.stderr[-200:]}", flush=True)
             frame.unlink(missing_ok=True)
+            if mask_out.is_file():
+                (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
         await broadcast({"videoConverted": ok,
                          "videoReady": str(out) if ok else "",
                          "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
