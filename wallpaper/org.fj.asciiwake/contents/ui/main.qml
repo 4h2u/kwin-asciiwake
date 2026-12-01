@@ -182,6 +182,8 @@ WallpaperItem {
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
                 }
+                if (p.converted === false)
+                    root.lastConvertRequest = "\u0000"
                 if (p.mask)
                     root.maskRects = p.mask
                 if (p.partial)
