@@ -82,7 +82,6 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: fitBox
-        enabled: conversionBox.currentIndex === 0
         Kirigami.FormData.label: "Fit:"
         model: ["Keep aspect", "Stretched"]
     }
@@ -93,7 +92,6 @@ Kirigami.FormLayout {
     }
     SpinBox {
         id: partialRectsSpin
-        enabled: conversionBox.currentIndex === 1
         Kirigami.FormData.label: "Partial rectangles:"
         from: 4
         to: 60
@@ -101,7 +99,6 @@ Kirigami.FormLayout {
     }
     SpinBox {
         id: partialRealSpin
-        enabled: conversionBox.currentIndex === 1
         Kirigami.FormData.label: "Real photo share:"
         from: 0
         to: 100
@@ -246,28 +243,6 @@ Kirigami.FormLayout {
         editable: true
     }
 
-    WebSocket {
-        id: gradeSocket
-        url: "ws://127.0.0.1:8765"
-        active: true
-        onStatusChanged: (st) => {
-            if (st === WebSocket.Open)
-                root.sendGrade()
-            else if (st === WebSocket.Error && root.gradePending)
-                root.gradeStatus = "Bridge is not running."
-        }
-        onTextMessageReceived: (message) => {
-            try {
-                var p = JSON.parse(message)
-                if (p.converted === false)
-                    root.gradeStatus = p.message || "Rebuild failed."
-                else if (p.converted === true)
-                    root.gradeStatus = "Rebuilt."
-            } catch (e) {
-            }
-        }
-    }
-
     property bool gradePending: false
     property string gradeKey: ""
     property bool gradeReady: false
@@ -288,31 +263,10 @@ Kirigami.FormLayout {
     property string gradeStatus: ""
 
     function saveConfig() {
-        if (!gradeReady)
-            gradeKey = currentGradeKey()
-        if (currentGradeKey() === gradeKey)
-            return
-        if (!imageField.text) {
-            gradeStatus = "Choose an image first. Contrast, hue, and saturation need the original photo, not the ASCII picture already on the desktop."
-            return
-        }
-        gradePending = true
-        gradeStatus = "Rebuilding…"
-        sendGrade()
+        // Conversion is handled by the wallpaper's main.qml conversion path.
     }
 
     function sendGrade() {
-        if (!gradePending || gradeSocket.status !== WebSocket.Open)
-            return
-        gradePending = false
-        gradeSocket.sendTextMessage(JSON.stringify({
-            convert: imageField.text,
-            contrast: contrastSpin.value,
-            hue: hueSpin.value,
-            saturation: saturationSpin.value,
-            cols: colsSpin.value
-        }))
-        gradeKey = currentGradeKey()
     }
 
     Label {
