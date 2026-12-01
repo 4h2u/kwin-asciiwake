@@ -14,7 +14,6 @@ Item {
     property int rows: 169
     property bool playing: true
     property var videoTexture: colourTexture
-    property var fieldTexture: null
 
     Image {
         id: mask
@@ -56,7 +55,6 @@ Item {
         anchors.fill: parent
         property variant maskTexture: maskTexture
         property variant videoTexture: colourTexture
-        property variant fieldTexture: root.fieldTexture
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
