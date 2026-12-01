@@ -422,7 +422,7 @@ Item {
         anchors.fill: parent
         visible: root.videoMode && !root.partial && !root.overlayOnly
         colorSource: root.videoLoop
-        maskSource: Qt.resolvedUrl("base.png")
+        maskSource: Qt.resolvedUrl("video-mask.png")
         columns: root.columns
         rows: root.rows
         fieldTexture: videoFieldTexture
@@ -496,7 +496,7 @@ Item {
         width: root.columns
         height: root.rows
         visible: true
-        opacity: 0.0
+        opacity: 0.01
         renderStrategy: Canvas.Immediate
         onPaint: {
             var ctx = getContext("2d")
@@ -521,6 +521,8 @@ Item {
     ShaderEffectSource {
         id: videoFieldTexture
         sourceItem: videoField
+        width: root.columns
+        height: root.rows
         live: true
         hideSource: true
     }
