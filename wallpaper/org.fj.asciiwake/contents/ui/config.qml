@@ -49,13 +49,51 @@ Kirigami.FormLayout {
 
     FileDialog {
         id: videoLoopPicker
-        title: "Video colour loop"
+        title: "Video or colour loop"
         fileMode: FileDialog.OpenFile
         options: FileDialog.ReadOnly
-        nameFilters: ["WebP loops (*.webp)", "All files (*)"]
+        nameFilters: ["Video/WebP (*.webp *.mp4 *.mkv *.webm *.mov)", "All files (*)"]
         onAccepted: {
             var f = selectedFiles.length > 0 ? selectedFiles[0].toString() : selectedFile.toString()
-            videoLoopField.text = decodeURIComponent(f.replace(/^file:\/\//, ""))
+            var path = decodeURIComponent(f.replace(/^file:\/\//, ""))
+            if (path.toLowerCase().endsWith(".webp")) {
+                videoLoopField.text = path
+                videoEnabledBox.checked = true
+                videoStatus.text = "Loop selected."
+            } else if (videoSocket.status === WebSocket.Open) {
+                videoStatus.text = "Converting video…"
+                videoSocket.sendTextMessage(JSON.stringify({
+                    videoConvert: path, cols: 300, rows: 169, fps: 15, duration: 10
+                }))
+            } else {
+                videoStatus.text = "Bridge is not running."
+            }
+        }
+    }
+
+    Label {
+        id: videoStatus
+        visible: text !== ""
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+
+    WebSocket {
+        id: videoSocket
+        url: "ws://127.0.0.1:8765"
+        active: true
+        onTextMessageReceived: (message) => {
+            try {
+                var p = JSON.parse(message)
+                if (p.videoReady) {
+                    videoLoopField.text = p.videoReady
+                    videoEnabledBox.checked = true
+                    videoStatus.text = "Video converted."
+                } else if (p.videoConverted === false) {
+                    videoStatus.text = "Conversion failed: " + (p.message || "")
+                }
+            } catch (e) {
+            }
         }
     }
     TextField {
