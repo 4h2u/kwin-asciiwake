@@ -5,6 +5,10 @@
       http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
+    <entry name="ClickBurst" type="Bool">
+      <label>Click starts a shockwave</label>
+      <default>true</default>
+    </entry>
     <entry name="VideoEnabled" type="Bool">
       <label>Use video colour loop instead of the static image</label>
       <default>false</default>

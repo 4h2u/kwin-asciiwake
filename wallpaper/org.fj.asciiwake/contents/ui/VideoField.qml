@@ -16,6 +16,11 @@ Item {
     property bool paused: false
     property int fitMode: 0
     property int effectHue: -1
+    property real gradeContrast: 0
+    property real gradeHue: 0
+    property real gradeSaturation: 0
+    property bool mosaicEnabled: false
+    property var mosaicRects: []
     property var videoTexture: colourTexture
 
     Image {
@@ -51,6 +56,37 @@ Item {
         sourceItem: colourLoop
         anchors.fill: parent
         live: true
+        hideSource: true
+    }
+
+    Canvas {
+        id: mosaicMask
+        width: root.columns
+        height: root.rows
+        visible: true
+        opacity: 0.01
+        renderStrategy: Canvas.Immediate
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.fillStyle = "#000000"
+            ctx.fillRect(0, 0, width, height)
+            ctx.fillStyle = "#ffffff"
+            for (var i = 0; i < root.mosaicRects.length; ++i) {
+                var r = root.mosaicRects[i]
+                ctx.fillRect(r[0] * width, r[1] * height,
+                             Math.max(1, (r[2] - r[0]) * width),
+                             Math.max(1, (r[3] - r[1]) * height))
+            }
+        }
+        onMosaicRectsChanged: requestPaint()
+    }
+
+    ShaderEffectSource {
+        id: mosaicTexture
+        sourceItem: mosaicMask
+        width: root.columns
+        height: root.rows
+        live: false
         hideSource: true
     }
 

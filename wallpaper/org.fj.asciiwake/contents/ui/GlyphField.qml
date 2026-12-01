@@ -28,6 +28,12 @@ Item {
     property url videoLoop: ""
     property url videoMaskSource: Qt.resolvedUrl("video-mask.png")
     property bool videoPaused: false
+    property real gradeContrast: 0
+    property real gradeHue: 0
+    property real gradeSaturation: 0
+    property bool clickBurst: true
+    property bool videoMosaic: false
+    property var videoMosaicRects: []
     property string sourceImage: ""
     property var asciiRects: []
     onAsciiRectsChanged: {
@@ -356,7 +362,8 @@ Item {
     property int burstLeft: 0
 
     function click(x, y) {
-        burst(x, y)
+        if (clickBurst)
+            burst(x, y)
     }
 
     function burst(x, y) {

@@ -105,6 +105,12 @@ WallpaperItem {
         videoMode: root.videoMode
         videoLoop: String(root.configuration.VideoLoop || "")
         videoPaused: root.videoPaused
+        gradeContrast: Number(root.configuration.Contrast || 0)
+        gradeHue: Number(root.configuration.Hue || 0)
+        gradeSaturation: Number(root.configuration.Saturation || 0)
+        clickBurst: root.configuration.ClickBurst !== false
+        videoMosaic: root.videoMode && root.conversion === 1
+        videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
     }
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).

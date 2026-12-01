@@ -11,6 +11,7 @@ Kirigami.FormLayout {
     property alias cfg_Image: imageField.text
     property alias cfg_VideoLoop: videoLoopField.text
     property alias cfg_VideoEnabled: videoEnabledBox.checked
+    property alias cfg_ClickBurst: clickBurstBox.checked
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
@@ -27,6 +28,12 @@ Kirigami.FormLayout {
     property int cfg_EffectHue: -1
     property string seenImage: ""
     property bool acceptImageChange: false
+
+    CheckBox {
+        id: clickBurstBox
+        text: "Click shockwave"
+        Kirigami.FormData.label: "Click:"
+    }
 
     CheckBox {
         id: videoEnabledBox
