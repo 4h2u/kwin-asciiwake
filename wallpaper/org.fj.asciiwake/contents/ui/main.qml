@@ -104,6 +104,7 @@ WallpaperItem {
             Number(root.configuration.NoiseCoverage || 0) / 100))
         pointerX: root.pointerX
         pointerY: root.pointerY
+        radius: root.clampRadius(root.configuration.Radius)
     }
 
     MouseArea {

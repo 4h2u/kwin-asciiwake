@@ -7,17 +7,19 @@ Item {
     property real coverage: 0.3
     property real pointerX: -1
     property real pointerY: -1
-    property real radius: 190
+    property real radius: 24
     property real time: 0
     property real clickTime: -100
     property real lastInput: 0
+    property bool active: false
     readonly property string chars: "01<>[]{}/\\|#$%&*+=-?"
-    readonly property real pad: 420
+    readonly property real pad: Math.max(72, radius * 2 + 24)
 
     function note(px, py) {
         pointerX = px
         pointerY = py
         lastInput = Date.now()
+        active = true
         ticker.running = true
     }
     function click(px, py) {
@@ -57,7 +59,7 @@ Item {
         id: dynamicLayer
         width: root.pad
         height: root.pad
-        visible: root.pointerX >= 0 && root.intensity > 0.001
+        visible: root.active && root.pointerX >= 0 && root.intensity > 0.001
         renderStrategy: Canvas.Immediate
         antialiasing: false
         x: Math.max(0, Math.min(root.width - width, root.pointerX - width / 2))
@@ -81,11 +83,14 @@ Item {
                     var dx = x - cx
                     var dy = y - cy
                     var d = Math.sqrt(dx * dx + dy * dy)
-                    var push = Math.max(0, 1 - d / R)
-                    var force = (18 + 34 * pulse) * push
+                    if (d > R)
+                        continue
+                    var fade = Math.pow(Math.max(0, 1 - d / R), 1.4)
+                    var push = fade
+                    var force = (12 + 26 * pulse) * push
                     var ox = d > 0.1 ? dx / d * force : 0
                     var oy = d > 0.1 ? dy / d * force : 0
-                    ctx.globalAlpha = root.intensity * (0.2 + 0.8 * Math.random())
+                    ctx.globalAlpha = root.intensity * fade * (0.2 + 0.8 * Math.random())
                     ctx.fillStyle = Math.random() < 0.35 ? "#ffffff" : "#8dffb0"
                     ctx.fillText(root.chars.charAt((Math.random() * root.chars.length) | 0),
                                  x + ox, y + oy + step / 2)
@@ -101,8 +106,10 @@ Item {
         onTriggered: {
             root.time += frameTime
             dynamicLayer.requestPaint()
-            if (Date.now() - root.lastInput > 450)
+            if (Date.now() - root.lastInput > 450) {
                 running = false
+                root.active = false
+            }
         }
     }
 
