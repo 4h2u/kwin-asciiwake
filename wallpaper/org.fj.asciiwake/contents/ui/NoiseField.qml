@@ -96,16 +96,12 @@ Item {
             width: 18
             height: 18
             visible: life > 0.01
-            Rectangle {
-                anchors.fill: parent
-                color: "#000000"
-                opacity: 0.55
-                radius: 2
-            }
             Text {
                 anchors.centerIn: parent
                 text: ch
                 color: gcolor
+                style: Text.Outline
+                styleColor: "#000000"
                 opacity: Math.min(1, root.intensity * 1.5) * life
                 font.family: "DejaVu Sans Mono"
                 font.pixelSize: 14
