@@ -12,5 +12,7 @@ void main() {
     vec4 o = texture(overlayTexture, qt_TexCoord0);
     vec4 v = texture(videoTexture, qt_TexCoord0);
     float glyph = max(o.r, max(o.g, o.b));
-    fragColor = vec4(v.rgb * glyph, o.a) * qt_Opacity;
+    // active cells must stay visible even when the video frame is dark
+    vec3 tint = mix(v.rgb, vec3(1.0), 0.35);
+    fragColor = vec4(tint * glyph, o.a) * qt_Opacity;
 }
