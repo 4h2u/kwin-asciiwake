@@ -177,6 +177,7 @@ Item {
         }
     }
 
+    onMaskRectsChanged: staticLayer.requestPaint()
     onIntensityChanged: staticLayer.requestPaint()
     onCoverageChanged: staticLayer.requestPaint()
     onWidthChanged: staticLayer.requestPaint()

@@ -35,11 +35,17 @@ from dbus_next.service import ServiceInterface, method, signal
 NAME = "org.fj.AsciiWake"
 PATH = "/org/fj/AsciiWake"
 WS_PORT = 8765
-ROOT = Path("~/.local/share/camoufox-mcp")
-PLUGIN = Path("~/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui")
-VENV = ROOT / "vendor/ascii-venv/bin/python"
+HOME = Path.home()
+TOOLS = Path(__file__).resolve().parent
+ROOT = Path(os.environ.get("AW_ROOT", HOME / ".local/share/camoufox-mcp"))
+PLUGIN = Path(os.environ.get("AW_PLUGIN",
+    HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui"))
+VENV = Path(os.environ.get("AW_VENV", ROOT / "vendor/ascii-venv/bin/python"))
+if not VENV.is_file():
+    VENV = Path(sys.executable)
 STATE = Path("/tmp/asciiwake-state.json")
-APPLETS = Path("~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+APPLETS = Path(os.environ.get("AW_APPLETS",
+    HOME / ".config/plasma-org.kde.plasma.desktop-appletsrc"))
 COLS, ROWS, LIFT = 300, 101, 0.35
 CLIENTS: set = set()
 CONVERT_LOCK = asyncio.Lock()
@@ -207,7 +213,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     if contrast or hue or saturation:
         graded = PLUGIN / ".graded.png"
         done = subprocess.run(
-            [str(VENV), str(ROOT / "tools/grade.py"), str(src), str(graded),
+            [str(VENV), str(TOOLS / "grade.py"), str(src), str(graded),
              "--contrast", str(contrast), "--hue", str(hue),
              "--saturation", str(saturation)],
             capture_output=True, text=True, timeout=180,
@@ -219,8 +225,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     partial = PLUGIN / "partial.png"
     cells = PLUGIN / "glyphcells.js"
     common = ["--cols", str(clamp_cols(cols)), "--rows", str(ROWS), "--lift", str(LIFT)]
-    for script, out in ((ROOT / "tools/glyph_png.py", png),
-                        (ROOT / "tools/glyph_cells.py", cells)):
+    for script, out in ((TOOLS / "glyph_png.py", png),
+                        (TOOLS / "glyph_cells.py", cells)):
         args = [str(VENV), str(script), str(work), *common]
         if script.name == "glyph_png.py":
             args += ["--width", "1920", "--height", "1080",
