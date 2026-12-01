@@ -188,6 +188,8 @@ WallpaperItem {
                 }
                 if (p.converted === false)
                     root.lastConvertRequest = "\u0000"
+                if (p.videoMask)
+                    field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 if (p.mask)
                     root.maskRects = p.mask
                 if (p.partial)

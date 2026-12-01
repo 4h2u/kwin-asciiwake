@@ -24,6 +24,7 @@ Item {
     property bool overlayOnly: false
     property bool videoMode: false
     property url videoLoop: ""
+    property url videoMaskSource: Qt.resolvedUrl("video-mask.png")
     property string sourceImage: ""
     property var asciiRects: []
     onAsciiRectsChanged: {
@@ -422,7 +423,7 @@ Item {
         anchors.fill: parent
         visible: root.videoMode && !root.partial && !root.overlayOnly
         colorSource: root.videoLoop
-        maskSource: Qt.resolvedUrl("video-mask.png")
+        maskSource: root.videoMaskSource
         columns: root.columns
         rows: root.rows
         fieldTexture: videoFieldTexture
