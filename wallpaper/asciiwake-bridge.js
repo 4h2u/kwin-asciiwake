@@ -1,4 +1,15 @@
-var lastX = -1, lastY = -1, lastDown = false, probed = false;
+var lastX = -1, lastY = -1, lastDown = false, probed = false, lastFullscreen = false;
+function anyFullscreen() {
+    try {
+        var ws = workspace.windowList();
+        for (var i = 0; i < ws.length; ++i) {
+            var w = ws[i];
+            if (!w || w.minimized || w.deleted) continue;
+            if (w.fullScreen === true) return true;
+        }
+    } catch (e) {}
+    return false;
+}
 function buttonDown() {
     try {
         if (typeof workspace.mouseButtons === "function")
@@ -33,6 +44,11 @@ function asciiwakePoll() {
     if (down && !lastDown)
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetClick", p.x, p.y);
     lastDown = down;
+    var full = anyFullscreen();
+    if (full !== lastFullscreen) {
+        lastFullscreen = full;
+        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", full);
+    }
 }
 var asciiwakeTimer = new QTimer();
 asciiwakeTimer.interval = 8;

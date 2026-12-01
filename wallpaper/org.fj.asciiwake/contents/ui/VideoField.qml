@@ -13,13 +13,16 @@ Item {
     property int columns: 300
     property int rows: 169
     property bool playing: true
+    property bool paused: false
+    property int fitMode: 0
+    property int effectHue: -1
     property var videoTexture: colourTexture
 
     Image {
         id: mask
         anchors.fill: parent
         source: root.maskSource
-        fillMode: Image.PreserveAspectCrop
+        fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
         asynchronous: false
         cache: false
         visible: false
@@ -37,8 +40,8 @@ Item {
         id: colourLoop
         anchors.fill: parent
         source: root.colorSource
-        fillMode: Image.Stretch
-        playing: root.playing
+        fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
+        playing: root.playing && !root.paused
         cache: false
         visible: false
     }

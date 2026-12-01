@@ -110,6 +110,17 @@ class Cursor(ServiceInterface):
     def Ping(self) -> "s":
         return "pong"
 
+    @signal()
+    def Paused(self, paused: "b") -> "b":
+        return [bool(paused)]
+
+    @method()
+    def SetPaused(self, paused: "b") -> "s":
+        self.Paused(bool(paused))
+        asyncio.get_running_loop().create_task(broadcast({"paused": bool(paused)}))
+        print(f"asciiwake-bridge: paused={bool(paused)}", flush=True)
+        return ""
+
     @method()
     def SetClick(self, x: "i", y: "i") -> "s":
         self.Click(int(x), int(y))

@@ -7,8 +7,10 @@ import "glyphcells.js" as Cells
 Item {
     id: root
 
-    property int columns: Cells.cols
-    property int rows: Cells.rows
+    property int videoColumns: 0
+    property int videoRows: 0
+    property int columns: videoColumns > 0 ? videoColumns : Cells.cols
+    property int rows: videoRows > 0 ? videoRows : Cells.rows
     property string chars: Cells.chars
     property var colors: Cells.colors
     property var body: ({})
@@ -25,6 +27,7 @@ Item {
     property bool videoMode: false
     property url videoLoop: ""
     property url videoMaskSource: Qt.resolvedUrl("video-mask.png")
+    property bool videoPaused: false
     property string sourceImage: ""
     property var asciiRects: []
     onAsciiRectsChanged: {
@@ -448,7 +451,7 @@ Item {
         asynchronous: false
     }
     function applyCells(p) {
-        if (!p || !p.chars)
+        if (!p || !p.chars || videoMode)
             return
         columns = p.cols
         rows = p.rows

@@ -58,8 +58,10 @@ Kirigami.FormLayout {
             var path = decodeURIComponent(f.replace(/^file:\/\//, ""))
             if (videoSocket.status === WebSocket.Open) {
                 videoStatus.text = "Converting video…"
+                var detail = colsSpin.value
+                var videoRows = Math.max(18, Math.round(detail * 9 / 16))
                 videoSocket.sendTextMessage(JSON.stringify({
-                    videoConvert: path, cols: 300, rows: 169, fps: 15, duration: 10
+                    videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10
                 }))
             } else {
                 videoStatus.text = "Bridge is not running."

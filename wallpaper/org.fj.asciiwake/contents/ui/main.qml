@@ -48,6 +48,11 @@ WallpaperItem {
         return Math.max(16, Math.min(33, n))
     }
 
+    function clampDetail(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) ? Math.max(80, Math.min(300, n)) : 300
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -57,6 +62,8 @@ WallpaperItem {
 
     property var maskRects: []
     // A set VideoLoop always wins: never leave the old base image underneath.
+    property bool videoPaused: false
+
     readonly property bool videoMode: String(root.configuration.VideoLoop || "").length > 0
     readonly property int conversion: {
         var c = Number(root.configuration.Conversion)
@@ -76,6 +83,8 @@ WallpaperItem {
     GlyphField {
         id: field
         anchors.fill: parent
+        videoColumns: root.videoMode ? root.clampDetail(root.configuration.Columns) : 0
+        videoRows: root.videoMode ? Math.max(18, Math.round(root.clampDetail(root.configuration.Columns) * 9 / 16)) : 0
         overlayOnly: root.videoMode ? false : root.conversion === 1
         asciiRects: root.videoMode ? [] : (root.conversion === 1 ? root.maskRects : [])
         radiusSetting: root.clampRadius(root.configuration.Radius)
@@ -95,6 +104,7 @@ WallpaperItem {
         }
         videoMode: root.videoMode
         videoLoop: String(root.configuration.VideoLoop || "")
+        videoPaused: root.videoPaused
     }
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).
@@ -191,6 +201,8 @@ WallpaperItem {
                 }
                 if (p.converted === false)
                     root.lastConvertRequest = "\u0000"
+                if (p.paused !== undefined)
+                    root.videoPaused = p.paused
                 if (p.videoMask)
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 if (p.mask)
