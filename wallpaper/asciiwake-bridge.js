@@ -1,4 +1,14 @@
-var lastX = -1, lastY = -1, probed = false;
+var lastX = -1, lastY = -1, lastDown = false, probed = false;
+function buttonDown() {
+    try {
+        if (typeof workspace.mouseButtons === "function")
+            return Number(workspace.mouseButtons()) !== 0;
+        if (workspace.mouseButtons !== undefined)
+            return Number(workspace.mouseButtons) !== 0;
+    } catch (e) {}
+    return false;
+}
+
 function asciiwakePoll() {
     if (!probed) {
         probed = true;
@@ -19,6 +29,10 @@ function asciiwakePoll() {
         lastY = p.y;
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCursor", p.x, p.y);
     }
+    var down = buttonDown();
+    if (down && !lastDown)
+        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetClick", p.x, p.y);
+    lastDown = down;
 }
 var asciiwakeTimer = new QTimer();
 asciiwakeTimer.interval = 8;
