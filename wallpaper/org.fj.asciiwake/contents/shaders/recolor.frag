@@ -34,6 +34,7 @@ void main() {
     float coverage = max(mask.r, max(mask.g, mask.b));
     vec3 ascii = graded(video.rgb) * coverage;
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
-    float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 0.0;
+    // full mode = pure ASCII; mosaic mode = white mask regions stay ASCII
+    float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;
 }
