@@ -11,7 +11,7 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from glyph_fit import fit_grid, source_size
+from glyph_fit import fit_grid, ink_and_fill, source_size
 
 RAMP = " .:-=+*#%@"
 
@@ -47,13 +47,11 @@ def main() -> int:
     ramp = args.ramp
     lums: list[float] = []
     rgbs: list[tuple[int, int, int]] = []
-    lift = max(0.0, min(1.0, args.lift))
     for i in range(0, len(raw), 3):
         r, g, b = raw[i], raw[i + 1], raw[i + 2]
         lums.append(0.299 * r + 0.587 * g + 0.114 * b)
-        rgbs.append((int(r * (1 - lift) + 255 * lift),
-                     int(g * (1 - lift) + 255 * lift),
-                     int(b * (1 - lift) + 255 * lift)))
+        ink, _fill = ink_and_fill(r, g, b)
+        rgbs.append(ink)
 
     chars = [" "] * len(lums)
     if args.no_quantile or len(lums) < 2:

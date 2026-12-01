@@ -124,6 +124,17 @@ class Cursor(ServiceInterface):
     def Ping(self) -> "s":
         return "pong"
 
+    @method()
+    def SetClick(self, x: "i", y: "i") -> "s":
+        asyncio.get_running_loop().create_task(broadcast({
+            "click": True, "x": int(x), "y": int(y)}))
+        return ""
+
+    @method()
+    def Note(self, text: "s") -> "s":
+        print(f"asciiwake-script: {text}", flush=True)
+        return ""
+
 
 def current_wallpaper() -> str:
     try:

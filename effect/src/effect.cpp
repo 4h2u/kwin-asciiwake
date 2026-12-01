@@ -9,6 +9,9 @@
 #include <QTimer>
 #include <QFile>
 #include <QCryptographicHash>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <input_event.h>
 
 namespace KWin
 {
@@ -107,6 +110,22 @@ public:
                 return false;
         }
         return true;
+    }
+
+    void pointerButton(PointerButtonEvent *event) override
+    {
+        if (event && event->state == PointerButtonState::Pressed
+            && event->button == Qt::LeftButton
+            && desktopAt(event->position.x(), event->position.y())) {
+            QDBusInterface bus(QStringLiteral("org.fj.AsciiWake"),
+                               QStringLiteral("/org/fj/AsciiWake"),
+                               QStringLiteral("org.fj.AsciiWake"),
+                               QDBusConnection::sessionBus());
+            bus.call(QStringLiteral("SetClick"),
+                     int(event->position.x()), int(event->position.y()));
+        }
+        QuickSceneEffect::pointerButton(event);
+        effects->stopMouseInterception(this);
     }
 
     int requestedEffectChainPosition() const override { return 90; }

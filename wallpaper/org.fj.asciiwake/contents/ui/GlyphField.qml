@@ -20,6 +20,26 @@ Item {
     property int smoothMode: 0
     property int fitMode: 0
     property int effectHue: -1
+    property bool partial: false
+    property bool overlayOnly: false
+    property string sourceImage: ""
+    property var asciiRects: []
+    onAsciiRectsChanged: {
+        body = ({})
+        live = 0
+    }
+    function cellAllowed(px, py) {
+        if (!asciiRects || asciiRects.length === 0)
+            return !overlayOnly
+        var nx = px / Math.max(1, width)
+        var ny = py / Math.max(1, height)
+        for (var i = 0; i < asciiRects.length; ++i) {
+            var r = asciiRects[i]
+            if (nx >= r[0] && nx <= r[2] && ny >= r[1] && ny <= r[3])
+                return true
+        }
+        return false
+    }
     function hueColor(h) {
         var l = 0.55
         var c = (1 - Math.abs(2 * l - 1))
@@ -88,8 +108,15 @@ Item {
     // cells per frame and plasmashell hangs.
     readonly property real radius: Math.max(6, Math.min(48, clampRadius(radiusSetting) * fit))
     readonly property int poolSize: smoothMode === 1 ? 36 : 28
+    readonly property int activePool: overlayOnly ? 20 : poolSize
 
     function note(px, py) {
+        if (partial) {
+            pointerX = px
+            pointerY = py
+            overlay.visible = false
+            return
+        }
         if (contentW <= 0 || px < contentX || py < contentY
                 || px > contentX + contentW || py > contentY + contentH) {
             pointerX = -1
@@ -111,15 +138,22 @@ Item {
     function leave() {
     }
 
-    readonly property int pad: smoothMode === 1
-        ? Math.min(160, Math.max(64, Math.round(48 * fit)))
-        : Math.min(320, Math.max(96, Math.round(280 * fit)))
+    readonly property int pad: {
+        var travel = mouseMode === 1 ? 40 : mouseMode === 3 ? 30 : mouseMode === 2 ? 16 : 8
+        var need = Math.round((radius + travel * fit) * 2 + 24 * fit)
+        var cap = smoothMode === 1 ? 280 : 400
+        return Math.max(64, Math.min(cap, need))
+    }
     onSmoothModeChanged: {
         body = ({})
         live = 0
     }
 
     function paintItems() {
+        if (partial) {
+            overlay.visible = false
+            return
+        }
         if (pointerX < 0 || pointerY < 0) {
             overlay.visible = false
             return
@@ -144,6 +178,12 @@ Item {
         return { dx: dx, dy: dy, d: Math.sqrt(dx * dx + dy * dy) }
     }
 
+    property int mouseMode: 0
+    onMouseModeChanged: {
+        body = ({})
+        live = 0
+    }
+
     function physics() {
         if (pointerX < 0 || pointerY < 0)
             return
@@ -160,8 +200,6 @@ Item {
         var R = radius
         if (!(R >= 6 && R <= 48))
             R = 16
-        if (smoothMode === 1)
-            R = Math.max(6, Math.min(R, 8 * fit))
         var now = Date.now()
         var damp = Math.pow(0.84, step)
         var pushing = now - lastInput < 160
@@ -175,19 +213,81 @@ Item {
             var py = contentY + row * ch + ch / 2
             var hit = nearest(px, py, x0, y0, x1, y1)
             var d = hit.d
-            if (d < R && d > 0.001 && pushing) {
-                var force = 1.4 * fit * step * (1 - d / R)
-                b.vx += (hit.dx / d) * force
-                b.vy += (hit.dy / d) * force
-            }
-            b.vx += -0.085 * step * b.x
-            b.vy += -0.085 * step * b.y
-            b.vx *= damp
-            b.vy *= damp
-            b.x += b.vx
-            b.y += b.vy
-            var off = Math.sqrt(b.x * b.x + b.y * b.y)
+            var spring = 0.085
             var cap = 8 * fit
+            if (mouseMode === 1) {
+                spring = 0.015
+                cap = 40 * fit
+            } else if (mouseMode === 2) {
+                spring = 0.04
+                cap = 16 * fit
+            } else if (mouseMode === 3) {
+                spring = 0.02
+                cap = 30 * fit
+            }
+            if (mouseMode === 4 || mouseMode === 6)
+                cap = 14 * fit
+            else if (mouseMode === 5)
+                cap = 36 * fit
+            if (d < R && d > 0.001 && pushing) {
+                var nx = hit.dx / d
+                var ny = hit.dy / d
+                var force = 1.4 * fit * step * (1 - d / R)
+                var ramp = " .:-=+*#%@"
+                if (mouseMode === 1) {
+                    var pull = 3.6 * fit * step
+                    b.vx -= nx * pull
+                    b.vy -= ny * pull
+                    b.ch = ""
+                } else if (mouseMode === 2) {
+                    var amp = 14 * fit * (1 - d / R)
+                    var wave = Math.sin(nowMs / 160 - d / Math.max(8, 12 * fit))
+                    b.x = nx * amp * wave
+                    b.y = ny * amp * wave
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ""
+                } else if (mouseMode === 3) {
+                    var spin = 4.2 * fit * step
+                    b.vx += -ny * spin
+                    b.vy += nx * spin
+                    b.vx -= nx * 0.6 * fit * step
+                    b.vy -= ny * 0.6 * fit * step
+                    b.ch = ""
+                } else if (mouseMode === 4) {
+                    b.x = (Math.random() * 2 - 1) * 12 * fit
+                    b.y = (Math.random() * 2 - 1) * 4 * fit
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ramp.charAt((Math.random() * ramp.length) | 0)
+                } else if (mouseMode === 5) {
+                    var ring = (nowMs / 7) % (R + 24 * fit)
+                    if (Math.abs(d - ring) < 8 * fit) {
+                        b.vx += nx * 7 * fit
+                        b.vy += ny * 7 * fit
+                    }
+                    b.ch = ""
+                } else if (mouseMode === 6) {
+                    b.x = 0
+                    b.y = 0
+                    b.vx = 0
+                    b.vy = 0
+                    b.ch = ramp.charAt(((nowMs / 50 + i2) | 0) % ramp.length)
+                } else {
+                    b.vx += nx * force
+                    b.vy += ny * force
+                    b.ch = ""
+                }
+            }
+            if (mouseMode !== 2 && mouseMode !== 4 && mouseMode !== 6) {
+                b.vx += -spring * step * b.x
+                b.vy += -spring * step * b.y
+                b.vx *= damp
+                b.vy *= damp
+                b.x += b.vx
+                b.y += b.vy
+            }
+            var off = Math.sqrt(b.x * b.x + b.y * b.y)
             if (off > cap) {
                 b.x *= cap / off
                 b.y *= cap / off
@@ -195,7 +295,7 @@ Item {
                 b.vy *= 0.5
             }
             var far = d > R + 40 * fit
-            var crowded = live >= poolSize && d > R
+            var crowded = live >= activePool && d > R
             if ((far && off < 0.35 && Math.abs(b.vx) + Math.abs(b.vy) < 0.35)
                     || (crowded && d > R + 8)) {
                 delete body[key]
@@ -217,29 +317,101 @@ Item {
             for (var c = c0; c <= c1; ++c) {
                 if (smoothMode === 0 && ((c + r) & 1))
                     continue
-                if (live >= poolSize)
+                if (live >= activePool)
                     break
                 var i = r * columns + c
                 if (body[i])
                     continue
                 var cx = contentX + c * cw + cw / 2
                 var cy = contentY + r * ch + ch / 2
+                if (!cellAllowed(cx, cy))
+                    continue
                 if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
                     body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
                     live++
                 }
             }
         }
+        stepBurst()
         paintItems()
     }
+    property real burstX: -1
+    property real burstY: -1
+    property real burstR: 0
+    property int burstLeft: 0
+
+    function burst(x, y) {
+        burstX = x
+        burstY = y
+        burstR = 8
+        burstLeft = 16
+        ticker.running = true
+    }
+
+    function stepBurst() {
+        if (burstLeft <= 0)
+            return
+        var band = 14 * fit
+        var minX = burstX - burstR - band
+        var maxX = burstX + burstR + band
+        var minY = burstY - burstR - band
+        var maxY = burstY + burstR + band
+        var c0 = Math.max(0, Math.floor((minX - contentX) / cw))
+        var c1 = Math.min(columns - 1, Math.floor((maxX - contentX) / cw))
+        var r0 = Math.max(0, Math.floor((minY - contentY) / ch))
+        var r1 = Math.min(rows - 1, Math.floor((maxY - contentY) / ch))
+        var kicked = 0
+        for (var r = r0; r <= r1; ++r) {
+            for (var c = c0; c <= c1; ++c) {
+                if (kicked > 80 || live >= activePool + 40)
+                    break
+                var cx = contentX + c * cw + cw / 2
+                var cy = contentY + r * ch + ch / 2
+                var dx = cx - burstX
+                var dy = cy - burstY
+                var dist = Math.sqrt(dx * dx + dy * dy)
+                if (Math.abs(dist - burstR) > band || dist < 1)
+                    continue
+                if (!cellAllowed(cx, cy))
+                    continue
+                var i = r * columns + c
+                if (!body[i]) {
+                    body[i] = { x: 0, y: 0, vx: 0, vy: 0, ch: "" }
+                    live++
+                }
+                var nx = dx / dist
+                var ny = dy / dist
+                body[i].vx += nx * 8 * fit
+                body[i].vy += ny * 8 * fit
+                kicked++
+            }
+        }
+        burstR += 11 * fit
+        burstLeft--
+    }
+
 
     Rectangle {
         anchors.fill: parent
         color: "black"
+        visible: !root.overlayOnly
+    }
+
+    Image {
+        id: original
+        x: root.contentX
+        y: root.contentY
+        width: root.contentW
+        height: root.contentH
+        source: root.sourceImage
+        fillMode: Image.Stretch
+        visible: root.partial && !root.overlayOnly
+        cache: true
     }
 
     Image {
         id: base
+        visible: !root.partial && !root.overlayOnly
         x: root.contentX
         y: root.contentY
         width: root.contentW
@@ -282,7 +454,8 @@ Item {
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
-                if (root.chars.charAt(i) === " ")
+                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
+                if (glyph === " ")
                     continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
@@ -293,15 +466,42 @@ Item {
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
-                ctx.fillText(root.chars.charAt(i), ex + b.x, ey + b.y + root.ch * 0.55)
+                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
             }
         }
     }
 
-    Timer {
+    Item {
+        id: lens
+        width: Math.min(root.width, 360 * root.fit)
+        height: width
+        visible: root.partial && root.pointerX >= 0
+        clip: true
+        x: Math.max(0, Math.min(root.width - width, root.pointerX - width / 2))
+        y: Math.max(0, Math.min(root.height - height, root.pointerY - height / 2))
+        Image {
+            anchors.fill: parent
+            source: "base.png"
+            fillMode: Image.Stretch
+            sourceClipRect: {
+                if (!base.sourceSize || base.sourceSize.width <= 0)
+                    return Qt.rect(0, 0, 0, 0)
+                var sx = base.sourceSize.width / Math.max(1, root.width)
+                var sy = base.sourceSize.height / Math.max(1, root.height)
+                return Qt.rect(lens.x * sx, lens.y * sy, lens.width * sx, lens.height * sy)
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            border.color: "#39ff14"
+            border.width: 1
+            radius: 8
+        }
+    }
+
+    FrameAnimation {
         id: ticker
-        interval: 8
-        repeat: true
         running: false
         onTriggered: {
             physics()
