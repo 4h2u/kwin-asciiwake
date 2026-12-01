@@ -20,6 +20,26 @@ Item {
     property int smoothMode: 0
     property int fitMode: 0
     property int effectHue: -1
+    property bool partial: false
+    property bool overlayOnly: false
+    property string sourceImage: ""
+    property var asciiRects: []
+    onAsciiRectsChanged: {
+        body = ({})
+        live = 0
+    }
+    function cellAllowed(px, py) {
+        if (!asciiRects || asciiRects.length === 0)
+            return !overlayOnly
+        var nx = px / Math.max(1, width)
+        var ny = py / Math.max(1, height)
+        for (var i = 0; i < asciiRects.length; ++i) {
+            var r = asciiRects[i]
+            if (nx >= r[0] && nx <= r[2] && ny >= r[1] && ny <= r[3])
+                return true
+        }
+        return false
+    }
     function hueColor(h) {
         var l = 0.55
         var c = (1 - Math.abs(2 * l - 1))
@@ -90,6 +110,12 @@ Item {
     readonly property int poolSize: smoothMode === 1 ? 36 : 28
 
     function note(px, py) {
+        if (partial) {
+            pointerX = px
+            pointerY = py
+            overlay.visible = false
+            return
+        }
         if (contentW <= 0 || px < contentX || py < contentY
                 || px > contentX + contentW || py > contentY + contentH) {
             pointerX = -1
@@ -123,6 +149,10 @@ Item {
     }
 
     function paintItems() {
+        if (partial) {
+            overlay.visible = false
+            return
+        }
         if (pointerX < 0 || pointerY < 0) {
             overlay.visible = false
             return
@@ -293,6 +323,8 @@ Item {
                     continue
                 var cx = contentX + c * cw + cw / 2
                 var cy = contentY + r * ch + ch / 2
+                if (!cellAllowed(cx, cy))
+                    continue
                 if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
                     body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
                     live++
@@ -342,6 +374,8 @@ Item {
                 var dist = Math.sqrt(dx * dx + dy * dy)
                 if (Math.abs(dist - burstR) > band || dist < 1)
                     continue
+                if (!cellAllowed(cx, cy))
+                    continue
                 var i = r * columns + c
                 if (!body[i]) {
                     body[i] = { x: 0, y: 0, vx: 0, vy: 0, ch: "" }
@@ -362,10 +396,24 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "black"
+        visible: !root.overlayOnly
+    }
+
+    Image {
+        id: original
+        x: root.contentX
+        y: root.contentY
+        width: root.contentW
+        height: root.contentH
+        source: root.sourceImage
+        fillMode: Image.Stretch
+        visible: root.partial && !root.overlayOnly
+        cache: true
     }
 
     Image {
         id: base
+        visible: !root.partial && !root.overlayOnly
         x: root.contentX
         y: root.contentY
         width: root.contentW
@@ -425,9 +473,38 @@ Item {
         }
     }
 
+    Item {
+        id: lens
+        width: Math.min(root.width, 360 * root.fit)
+        height: width
+        visible: root.partial && root.pointerX >= 0
+        clip: true
+        x: Math.max(0, Math.min(root.width - width, root.pointerX - width / 2))
+        y: Math.max(0, Math.min(root.height - height, root.pointerY - height / 2))
+        Image {
+            anchors.fill: parent
+            source: "base.png"
+            fillMode: Image.Stretch
+            sourceClipRect: {
+                if (!base.sourceSize || base.sourceSize.width <= 0)
+                    return Qt.rect(0, 0, 0, 0)
+                var sx = base.sourceSize.width / Math.max(1, root.width)
+                var sy = base.sourceSize.height / Math.max(1, root.height)
+                return Qt.rect(lens.x * sx, lens.y * sy, lens.width * sx, lens.height * sy)
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            border.color: "#39ff14"
+            border.width: 1
+            radius: 8
+        }
+    }
+
     Timer {
         id: ticker
-        interval: 8
+        interval: 16
         repeat: true
         running: false
         onTriggered: {

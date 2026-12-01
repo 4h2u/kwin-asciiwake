@@ -15,6 +15,10 @@ Kirigami.FormLayout {
     property alias cfg_Smooth: smoothBox.currentIndex
     property alias cfg_Fit: fitBox.currentIndex
     property alias cfg_Mouse: mouseBox.currentIndex
+    property alias cfg_Conversion: conversionBox.currentIndex
+    property alias cfg_PartialRects: partialRectsSpin.value
+    property alias cfg_PartialReal: partialRealSpin.value
+    property int cfg_PartialNonce: 0
     property alias cfg_ClickBurst: clickBurstBox.checked
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
@@ -79,8 +83,35 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: fitBox
+        enabled: conversionBox.currentIndex === 0
         Kirigami.FormData.label: "Fit:"
         model: ["Keep aspect", "Stretched"]
+    }
+    ComboBox {
+        id: conversionBox
+        Kirigami.FormData.label: "Conversion:"
+        model: ["Full image", "Partial (random mosaic)"]
+    }
+    SpinBox {
+        id: partialRectsSpin
+        enabled: conversionBox.currentIndex === 1
+        Kirigami.FormData.label: "Partial rectangles:"
+        from: 4
+        to: 60
+        stepSize: 1
+    }
+    SpinBox {
+        id: partialRealSpin
+        enabled: conversionBox.currentIndex === 1
+        Kirigami.FormData.label: "Real photo share:"
+        from: 0
+        to: 100
+        stepSize: 5
+        textFromValue: function(value) { return value + "%" }
+    }
+    Button {
+        text: "New random layout"
+        onClicked: root.cfg_PartialNonce = root.cfg_PartialNonce + 1
     }
     ComboBox {
         id: mouseBox

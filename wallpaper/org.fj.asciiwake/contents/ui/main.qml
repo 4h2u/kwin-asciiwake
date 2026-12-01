@@ -17,6 +17,29 @@ WallpaperItem {
     // inside the relay is always null. Use the wallpaper item's window.
     readonly property Item overlayParent: liveDesktop ? desk.contentItem : null
 
+    function loadMask() {
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "partial.json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE || xhr.status !== 200)
+                return
+            try {
+                var data = JSON.parse(xhr.responseText)
+                if (data && data.rects)
+                    root.maskRects = data.rects
+            } catch (e) {}
+        }
+        xhr.send()
+    }
+
+    Component.onCompleted: loadMask()
+
+    function reloadPartial() {
+        partialImage.source = ""
+        partialImage.source = "partial.png"
+        partialRevision++
+    }
+
     function clampPoll(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -31,9 +54,35 @@ WallpaperItem {
         return Math.max(8, Math.min(32, n))
     }
 
+    property var maskRects: []
+    readonly property int conversion: {
+        var c = Number(root.configuration.Conversion)
+        return isFinite(c) ? c : 0
+    }
+
+    Image {
+        id: partialImage
+        anchors.fill: parent
+        asynchronous: true
+        source: "partial.png"
+        fillMode: Image.Stretch
+        visible: root.conversion === 1 && status === Image.Ready
+        cache: true
+    }
+    Image {
+        id: partialFallback
+        anchors.fill: parent
+        source: root.configuration.Image || ""
+        fillMode: Image.Stretch
+        visible: root.conversion === 1 && partialImage.status !== Image.Ready
+        cache: true
+    }
+
     GlyphField {
         id: field
         anchors.fill: parent
+        overlayOnly: root.conversion === 1
+        asciiRects: root.conversion === 1 ? root.maskRects : []
         radiusSetting: root.clampRadius(root.configuration.Radius)
         smoothMode: root.configuration.Smooth === 1 ? 1 : 0
         fitMode: root.configuration.Fit === 1 ? 1 : 0
@@ -78,7 +127,10 @@ WallpaperItem {
             img,
             root.clampGrade(root.configuration.Contrast, -100, 100),
             root.clampGrade(root.configuration.Hue, -180, 180),
-            root.clampGrade(root.configuration.Saturation, -100, 100)
+            root.clampGrade(root.configuration.Saturation, -100, 100),
+            root.clampGrade(root.configuration.PartialRects, 4, 60),
+            root.clampGrade(root.configuration.PartialReal, 0, 100),
+            Number(root.configuration.PartialNonce) || 0
         ].join("\u001f")
     }
 
@@ -88,6 +140,25 @@ WallpaperItem {
             return
         pendingConvert = key
         convertHold.restart()
+    }
+
+    function tryConvert() {
+        var key = root.convertKey()
+        if (key === lastConvertRequest)
+            return
+        if (bridge.status !== WebSocket.Open)
+            return
+        var parts = key.split("\u001f")
+        lastConvertRequest = key
+        bridge.sendTextMessage(JSON.stringify({
+            convert: parts[0],
+            contrast: Number(parts[1]),
+            hue: Number(parts[2]),
+            saturation: Number(parts[3]),
+            rects: Number(parts[4]),
+            real: Number(parts[5]),
+            nonce: Number(parts[6])
+        }))
     }
 
     function sendConvert() {
@@ -102,7 +173,10 @@ WallpaperItem {
             convert: parts[0],
             contrast: Number(parts[1]),
             hue: Number(parts[2]),
-            saturation: Number(parts[3])
+            saturation: Number(parts[3]),
+            rects: Number(parts[4]),
+            real: Number(parts[5]),
+            nonce: Number(parts[6])
         }))
     }
 
@@ -112,7 +186,7 @@ WallpaperItem {
         active: true
         onStatusChanged: (st) => {
             if (st === WebSocket.Open) {
-                root.maybeConvert()
+                root.tryConvert()
                 root.pushPoll()
             } else if (st === WebSocket.Error || st === WebSocket.Closed) {
                 bridgeRetry.restart()
@@ -124,9 +198,16 @@ WallpaperItem {
                 if (p.click) {
                     field.burst(p.x * field.width / Math.max(1, Screen.width),
                                 p.y * field.height / Math.max(1, Screen.height))
-                } else if (p.x !== undefined)
+                } else if (p.x !== undefined) {
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
+                }
+                if (p.mask)
+                    root.maskRects = p.mask
+                if (p.partial)
+                    partialImage.source = p.partial
+                else if (p.converted)
+                    root.reloadPartial()
                 if (p.chars)
                     field.applyCells(p)
             } catch (e) {
@@ -162,7 +243,7 @@ WallpaperItem {
         repeat: true
         running: true
         onTriggered: {
-            root.maybeConvert()
+            root.tryConvert()
             root.pushPoll()
         }
     }

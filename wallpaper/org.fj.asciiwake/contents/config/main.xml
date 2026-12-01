@@ -29,6 +29,22 @@
       <label>How the picture fills the screen</label>
       <default>0</default>
     </entry>
+    <entry name="Conversion" type="Int">
+      <label>Full image or random real/ASCII mosaic</label>
+      <default>0</default>
+    </entry>
+    <entry name="PartialRects" type="Int">
+      <label>Number of random rectangles</label>
+      <default>18</default>
+    </entry>
+    <entry name="PartialReal" type="Int">
+      <label>Share of real photo in percent</label>
+      <default>50</default>
+    </entry>
+    <entry name="PartialNonce" type="Int">
+      <label>Change to roll a new random layout</label>
+      <default>0</default>
+    </entry>
     <entry name="Mouse" type="Int">
       <label>Pointer effect</label>
       <default>0</default>
