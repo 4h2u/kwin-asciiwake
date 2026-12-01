@@ -1,7 +1,7 @@
 import QtQuick
 
-// ASCII-Korn: statische Fullscreen-Schicht + echte Partikel-Glyphen,
-// die auf Maus und Klick reagieren.
+// ASCII-Korn: statische Fullscreen-Schicht + echte Partikel mit
+// Position, Geschwindigkeit, Feder und Klick-Impuls.
 Item {
     id: root
     property real intensity: 0.0
@@ -15,6 +15,8 @@ Item {
     property bool active: false
     readonly property string chars: "01<>[]{}/\\|#$%&*+=-?"
     readonly property int pool: 96
+    property var particles: []
+    readonly property real pad: Math.max(140, radius * 4 + 40)
 
     function note(px, py) {
         pointerX = px
@@ -28,15 +30,6 @@ Item {
         note(px, py)
         clickTime = time
     }
-
-    function freeSlot() {
-        for (var i = 0; i < pool; ++i) {
-            var it = grains.itemAt(i)
-            if (it && !it.gVisible)
-                return it
-        }
-        return null
-    }
     function seed(px, py) {
         var R = Math.max(12, radius)
         var step = 8
@@ -47,28 +40,23 @@ Item {
                 if (dx * dx + dy * dy > R * R)
                     continue
                 var occupied = false
-                for (var j = 0; j < pool; ++j) {
-                    var o = grains.itemAt(j)
-                    if (o && o.gVisible && Math.abs(o.gx - x) < 4 && Math.abs(o.gy - y) < 4) {
+                for (var j = 0; j < particles.length; ++j) {
+                    if (Math.abs(particles[j].bx - x) < 4 &&
+                            Math.abs(particles[j].by - y) < 4) {
                         occupied = true
                         break
                     }
                 }
                 if (occupied)
                     continue
-                var it = freeSlot()
-                if (!it)
+                if (particles.length >= pool)
                     return
-                it.gVisible = true
-                it.gx = x
-                it.gy = y
-                it.bx = x
-                it.by = y
-                it.gvx = 0
-                it.gvy = 0
-                it.gch = chars.charAt((Math.random() * chars.length) | 0)
-                it.glife = 1.0
-                it.gcolor = Math.random() < 0.25 ? "#ffffff" : "#8dffb0"
+                particles.push({
+                    x: x, y: y, bx: x, by: y,
+                    vx: 0, vy: 0, life: 1.0,
+                    ch: chars.charAt((Math.random() * chars.length) | 0),
+                    color: Math.random() < 0.25 ? "#ffffff" : "#8dffb0"
+                })
             }
         }
     }
@@ -101,28 +89,37 @@ Item {
         }
     }
 
-    Repeater {
-        id: grains
-        model: root.pool
-        delegate: Text {
-            property bool gVisible: false
-            property real gx: 0
-            property real gy: 0
-            property real bx: 0
-            property real by: 0
-            property real gvx: 0
-            property real gvy: 0
-            property real galpha: 0
-            property string gch: ""
-            property color gcolor: "#8dffb0"
-            visible: gVisible
-            x: gx
-            y: gy
-            text: gch
-            color: gcolor
-            opacity: galpha
-            font.family: "DejaVu Sans Mono"
-            font.pixelSize: 10
+    Canvas {
+        id: dynamicLayer
+        width: root.pad
+        height: root.pad
+        visible: root.active && root.pointerX >= 0 && root.intensity > 0.001
+        renderStrategy: Canvas.Immediate
+        antialiasing: false
+        x: Math.max(0, Math.min(root.width - width, root.pointerX - width / 2))
+        y: Math.max(0, Math.min(root.height - height, root.pointerY - height / 2))
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            if (root.intensity <= 0.001)
+                return
+            ctx.font = "10px 'DejaVu Sans Mono'"
+            ctx.textBaseline = "middle"
+            for (var i = 0; i < root.particles.length; ++i) {
+                var p = root.particles[i]
+                var lx = p.x - dynamicLayer.x
+                var ly = p.y - dynamicLayer.y
+                if (lx < -10 || ly < -10 || lx > width + 10 || ly > height + 10)
+                    continue
+                ctx.globalAlpha = root.intensity * p.life *
+                                  Math.max(0.12, 1 - Math.sqrt(
+                                      (p.x - root.pointerX) * (p.x - root.pointerX) +
+                                      (p.y - root.pointerY) * (p.y - root.pointerY)) /
+                                      Math.max(1, root.radius * 1.5))
+                ctx.fillStyle = p.color
+                ctx.fillText(p.ch, lx, ly)
+            }
+            ctx.globalAlpha = 1
         }
     }
 
@@ -131,41 +128,33 @@ Item {
         running: false
         onTriggered: {
             root.time += frameTime
-            var now = Date.now()
-            var idle = now - root.lastInput > 550
             var R = Math.max(12, root.radius)
             var pulse = Math.max(0, 1 - (root.time - root.clickTime) / 0.7)
-            for (var i = 0; i < root.pool; ++i) {
-                var it = grains.itemAt(i)
-                if (!it || !it.gVisible) continue
-                var dx = it.gx - root.pointerX
-                var dy = it.gy - root.pointerY
+            var idle = Date.now() - root.lastInput > 550
+            for (var i = root.particles.length - 1; i >= 0; --i) {
+                var p = root.particles[i]
+                var dx = p.x - root.pointerX
+                var dy = p.y - root.pointerY
                 var d = Math.sqrt(dx * dx + dy * dy)
                 if (d < R && d > 0.1) {
-                    var force = (1 - d / R) * (0.9 + 2.2 * pulse)
-                    it.gvx += dx / d * force
-                    it.gvy += dy / d * force
+                    var force = (1 - d / R) * (0.9 + 2.4 * pulse)
+                    p.vx += dx / d * force
+                    p.vy += dy / d * force
+                    p.life = Math.min(1.0, p.life + 0.02)
                 }
-                it.gvx += (it.bx - it.gx) * 0.06
-                it.gvy += (it.by - it.gy) * 0.06
-                it.gvx *= 0.82
-                it.gvy *= 0.82
-                it.gx += it.gvx
-                it.gy += it.gvy
-                it.galpha = root.intensity * Math.min(1, it.glife) *
-                            (0.35 + 0.65 * Math.min(1, d / R))
+                p.vx += (p.bx - p.x) * 0.06
+                p.vy += (p.by - p.y) * 0.06
+                p.vx *= 0.82
+                p.vy *= 0.82
+                p.x += p.vx
+                p.y += p.vy
                 if (idle && d > R * 1.4)
-                    it.glife -= 0.02
-                if (it.glife <= 0) {
-                    it.gVisible = false
-                }
+                    p.life -= 0.02
+                if (p.life <= 0)
+                    root.particles.splice(i, 1)
             }
-            var any = false
-            for (var k = 0; k < root.pool; ++k) {
-                var q = grains.itemAt(k)
-                if (q && q.gVisible) { any = true; break }
-            }
-            if (!any) {
+            dynamicLayer.requestPaint()
+            if (root.particles.length === 0) {
                 running = false
                 root.active = false
             }
