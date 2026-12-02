@@ -38,7 +38,8 @@ void main() {
     vec4 o = texture(overlayTexture, qt_TexCoord0);
     vec4 v = texture(videoTexture, qt_TexCoord0);
     float glyph = max(o.r, max(o.g, o.b));
-    vec3 tint = mix(graded(v.rgb), vec3(1.0), 0.35);
+    // Keep the actual per-cell video colour; only EffectHue may override it.
+    vec3 tint = graded(v.rgb);
     if (effectHue >= 0.0) tint = hueRotate(vec3(1.0, 0.3, 0.15), effectHue);
     fragColor = vec4(tint * glyph, o.a) * qt_Opacity;
 }
