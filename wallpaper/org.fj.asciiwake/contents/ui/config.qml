@@ -191,6 +191,22 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Mouse:"
         model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble"]
     }
+    Button {
+        text: "Reset colors"
+        Kirigami.FormData.label: "Colors:"
+        onClicked: {
+            contrastSpin.value = 0
+            hueSpin.value = 0
+            saturationSpin.value = 0
+            root.cfg_EffectHue = -1
+            effectColorBox.currentIndex = 0
+            hueSlider.value = 200
+            root.cfg_MouseTint = false
+            mouseTintBox.checked = false
+            mouseHueSlider.value = 200
+        }
+    }
+
     ComboBox {
         id: effectColorBox
         Kirigami.FormData.label: "Effect color:"
