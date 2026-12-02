@@ -562,16 +562,14 @@ Item {
                 var b = root.body[key]
                 var i = +key
                 var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
-                if (glyph === " ")
-                    continue
+                if (!glyph || glyph === " ")
+                    glyph = ".:-=+*#%@".charAt(i % 9)
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
                 var ex = root.contentX + col * root.cw
                 var ey = root.contentY + row * root.ch
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
-                ctx.fillStyle = "#000000"
-                ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = "#ffffff"
                 ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
             }
@@ -589,6 +587,7 @@ Item {
     ShaderEffect {
         anchors.fill: parent
         visible: root.videoMode && videoOverlay.visible
+        blending: true
         property variant overlayTexture: videoOverlayTexture
         property variant videoTexture: videoBase.videoTexture
         property real contrast: root.gradeContrast

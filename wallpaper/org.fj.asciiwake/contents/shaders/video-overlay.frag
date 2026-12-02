@@ -30,5 +30,5 @@ void main() {
     float glyph = max(o.r, max(o.g, o.b));
     vec3 tint = mix(graded(v.rgb), vec3(1.0), 0.35);
     if (effectHue >= 0.0) tint = hueRotate(vec3(1.0, 0.3, 0.15), effectHue);
-    fragColor = vec4(tint * glyph, o.a) * qt_Opacity;
+    fragColor = vec4(tint * glyph, glyph) * qt_Opacity;
 }

@@ -34,13 +34,18 @@ vec3 graded(vec3 c) {
 }
 float atlasInk(vec2 uv, float luma) {
     float levels = max(atlasLevels, 2.0);
-    float d = pow(clamp(luma, 0.0, 1.0), 0.8);
+    float d = pow(clamp(luma, 0.0, 1.0), 0.45);
     float g = clamp(floor(d * (levels - 1.0) + 0.5), 0.0, levels - 1.0);
     vec2 cellPx = vec2(atlasSize.x / levels, atlasSize.y);
     vec2 local = fract(uv * grid) * cellPx;
     local = clamp(local, vec2(0.5), cellPx - vec2(0.5));
     vec2 auv = (vec2(g * cellPx.x, 0.0) + local) / atlasSize;
-    return texture(atlasTexture, auv).r;
+    vec2 texel = 1.0 / max(atlasSize, vec2(1.0));
+    float ink = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            ink = max(ink, texture(atlasTexture, auv + vec2(float(x), float(y)) * texel).r);
+    return ink;
 }
 void main() {
     vec2 cell = (floor(qt_TexCoord0 * grid) + 0.5) / grid;
@@ -49,9 +54,12 @@ void main() {
     vec3 gradedVideo = graded(video.rgb);
     float luma = dot(gradedVideo, vec3(0.299, 0.587, 0.114));
     float coverage = max(mask.r, max(mask.g, mask.b));
-    if (atlasMode > 0.5)
-        coverage = atlasInk(qt_TexCoord0, luma);
-    vec3 ascii = gradedVideo * coverage;
+    vec3 inkColor = gradedVideo;
+    if (atlasMode > 0.5) {
+        coverage = mix(0.22, 1.0, atlasInk(qt_TexCoord0, luma));
+        inkColor = graded(texture(videoTexture, qt_TexCoord0).rgb);
+    }
+    vec3 ascii = inkColor * coverage;
     if (effectHue >= 0.0)
         ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
