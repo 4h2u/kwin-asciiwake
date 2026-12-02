@@ -26,8 +26,8 @@ Kirigami.FormLayout {
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
     property int cfg_EffectHue: -1
-    property alias cfg_MouseTint: mouseTintBox.checked
-    property alias cfg_MouseHue: mouseHueSlider.value
+    property alias cfg_ImageTint: imageTintBox.checked
+    property alias cfg_ImageTintHue: imageTintHueSlider.value
     property string seenImage: ""
     property bool acceptImageChange: false
 
@@ -201,9 +201,9 @@ Kirigami.FormLayout {
             root.cfg_EffectHue = -1
             effectColorBox.currentIndex = 0
             hueSlider.value = 200
-            root.cfg_MouseTint = false
-            mouseTintBox.checked = false
-            mouseHueSlider.value = 200
+            root.cfg_ImageTint = false
+            imageTintBox.checked = false
+            imageTintHueSlider.value = 200
         }
     }
 
@@ -237,17 +237,17 @@ Kirigami.FormLayout {
         return Qt.rgba(r + m, g + m, b + m, 1)
     }
     CheckBox {
-        id: mouseTintBox
-        Kirigami.FormData.label: "Mouse tint:"
-        text: "Tint the static mouse effect"
+        id: imageTintBox
+        Kirigami.FormData.label: "Image tint:"
+        text: "Tint the whole static image"
     }
     Slider {
-        id: mouseHueSlider
-        Kirigami.FormData.label: "Mouse hue:"
+        id: imageTintHueSlider
+        Kirigami.FormData.label: "Tint hue:"
         from: 0
         to: 359
         stepSize: 1
-        enabled: mouseTintBox.checked
+        enabled: imageTintBox.checked
         Component.onCompleted: value = 200
     }
     Item {

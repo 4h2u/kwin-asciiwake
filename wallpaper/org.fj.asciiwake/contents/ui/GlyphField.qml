@@ -22,7 +22,7 @@ Item {
     property int smoothMode: 0
     property int fitMode: 0
     property int effectHue: -1
-    property int mouseHue: -1
+    property int imageTintHue: -1
     property bool partial: false
     property bool overlayOnly: false
     property bool videoMode: false
@@ -466,6 +466,14 @@ Item {
         cache: true
         asynchronous: false
     }
+    Rectangle {
+        anchors.fill: parent
+        visible: !root.videoMode && !root.partial && !root.overlayOnly && root.imageTintHue >= 0
+        color: root.hueColor(root.imageTintHue)
+        opacity: 0.35
+        z: 0
+    }
+
     function applyCells(p) {
         if (!p || !p.chars || videoMode)
             return
@@ -511,7 +519,7 @@ Item {
                     continue
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
-                ctx.fillStyle = root.mouseHue < 0 ? root.colors[i] : root.hueColor(root.mouseHue)
+                ctx.fillStyle = root.colors[i]
                 ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
             }
         }

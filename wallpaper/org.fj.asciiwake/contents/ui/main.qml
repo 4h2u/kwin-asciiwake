@@ -109,9 +109,9 @@ WallpaperItem {
         gradeHue: Number(root.configuration.Hue || 0)
         gradeSaturation: Number(root.configuration.Saturation || 0)
         clickBurst: root.configuration.ClickBurst !== false
-        mouseHue: root.configuration.MouseTint === true
-                  ? Math.max(0, Math.min(359, Math.round(Number(root.configuration.MouseHue || 200))))
-                  : -1
+        imageTintHue: root.configuration.ImageTint === true
+                      ? Math.max(0, Math.min(359, Math.round(Number(root.configuration.ImageTintHue || 200))))
+                      : -1
         videoMosaic: root.videoMode && root.conversion === 1
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
     }
