@@ -1,5 +1,4 @@
 {
-  "KPackageStructure": "KWin/Effect",
   "KPlugin": {
     "Id": "asciiwakeclick",
     "Name": "ASCII Wake Click",
@@ -9,6 +8,5 @@
     "EnabledByDefault": false,
     "Version": "1.0"
   },
-  "X-KDE-Ordering": 60,
-  "X-Plasma-API": "declarativescript"
+  "X-KDE-Ordering": 60
 }
