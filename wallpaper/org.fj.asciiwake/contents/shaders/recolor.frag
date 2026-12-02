@@ -73,9 +73,16 @@ vec3 graded(vec3 c) {
 }
 void main() {
     vec2 cell = (floor(qt_TexCoord0 * grid) + 0.5) / grid;
+    vec2 mpx = 0.55 / grid;
     vec4 mask = texture(maskTexture, qt_TexCoord0);
+    vec4 maskL = texture(maskTexture, qt_TexCoord0 - vec2(mpx.x, 0.0));
+    vec4 maskR = texture(maskTexture, qt_TexCoord0 + vec2(mpx.x, 0.0));
+    vec4 maskU = texture(maskTexture, qt_TexCoord0 - vec2(0.0, mpx.y));
+    vec4 maskD = texture(maskTexture, qt_TexCoord0 + vec2(0.0, mpx.y));
     vec4 video = texture(videoTexture, cell);
-    float coverage = clamp(max(mask.r, max(mask.g, mask.b)) * 1.28, 0.0, 1.0);
+    float glyphMask = max(max(mask.r, max(mask.g, mask.b)), max(max(maskL.r, maskL.g), max(maskR.r, maskR.g)));
+    glyphMask = max(glyphMask, max(max(maskU.r, maskU.g), max(maskD.r, maskD.g)));
+    float coverage = clamp(glyphMask * 1.28, 0.0, 1.0);
     vec3 vcol = video.rgb;
     // ASCII only: colour the glyph strokes, never the cell background.
     vec3 ascii = graded(vcol) * coverage;
