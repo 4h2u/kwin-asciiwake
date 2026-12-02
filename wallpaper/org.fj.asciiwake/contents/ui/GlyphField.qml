@@ -176,8 +176,6 @@ Item {
             return
         }
         overlay.visible = true
-        overlay.x = Math.max(0, Math.min(width - pad, pointerX - pad / 2))
-        overlay.y = Math.max(0, Math.min(height - pad, pointerY - pad / 2))
         overlay.requestPaint()
     }
 
@@ -360,25 +358,36 @@ Item {
     property real burstX: -1
     property real burstY: -1
     property real burstR: 0
+    property real burstSpeed: 18
+    property real burstLimit: 1600
     property int burstLeft: 0
 
     function click(x, y) {
+        pointerX = x
+        pointerY = y
+        aimX = x
+        aimY = y
+        lastInput = Date.now()
         if (clickBurst)
             burst(x, y)
+        ticker.running = true
     }
 
     function burst(x, y) {
         burstX = x
         burstY = y
-        burstR = 8
-        burstLeft = 16
+        burstR = 10
+        burstLeft = 80
+        burstSpeed = Math.max(width, height) * 1.15 / 70
+        burstLimit = Math.sqrt(width * width + height * height)
+        ticker.running = true
         ticker.running = true
     }
 
     function stepBurst() {
         if (burstLeft <= 0)
             return
-        var band = 14 * fit
+        var band = Math.max(18 * fit, burstSpeed * 1.6)
         var minX = burstX - burstR - band
         var maxX = burstX + burstR + band
         var minY = burstY - burstR - band
@@ -390,7 +399,7 @@ Item {
         var kicked = 0
         for (var r = r0; r <= r1; ++r) {
             for (var c = c0; c <= c1; ++c) {
-                if (kicked > 80 || live >= activePool + 40)
+                if (kicked > 260 || live >= activePool + 260)
                     break
                 var cx = contentX + c * cw + cw / 2
                 var cy = contentY + r * ch + ch / 2
@@ -403,17 +412,19 @@ Item {
                     continue
                 var i = r * columns + c
                 if (!body[i]) {
-                    body[i] = { x: 0, y: 0, vx: 0, vy: 0, ch: "" }
+                    body[i] = { x: 0, y: 0, vx: 0, vy: 0, ch: "", burst: true }
                     live++
                 }
                 var nx = dx / dist
                 var ny = dy / dist
-                body[i].vx += nx * 8 * fit
-                body[i].vy += ny * 8 * fit
+                var away = 1 - Math.min(1, dist / Math.max(1, burstLimit))
+                var impulse = (16 + 12 * away) * fit * (1 + burstR / Math.max(1, burstLimit))
+                body[i].vx += nx * impulse
+                body[i].vy += ny * impulse
                 kicked++
             }
         }
-        burstR += 11 * fit
+        burstR += Math.max(8, burstSpeed)
         burstLeft--
     }
 
@@ -491,8 +502,7 @@ Item {
 
     Canvas {
         id: overlay
-        width: root.pad
-        height: root.pad
+        anchors.fill: parent
         visible: false
         
         renderStrategy: Canvas.Immediate
@@ -503,8 +513,6 @@ Item {
             ctx.font = size + "px '" + root.family + "'"
             ctx.textAlign = "left"
             ctx.textBaseline = "middle"
-            var ox = x
-            var oy = y
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
@@ -513,14 +521,23 @@ Item {
                     continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
-                var ex = root.contentX + col * root.cw - ox
-                var ey = root.contentY + row * root.ch - oy
+                var ex = root.contentX + col * root.cw
+                var ey = root.contentY + row * root.ch
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
-                ctx.fillStyle = root.colors[i]
+                ctx.fillStyle = b.burst ? "#eaffff" : root.colors[i]
                 ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+            }
+            if (root.burstLeft > 0 && root.burstR > 0) {
+                ctx.strokeStyle = "#7ffcff"
+                ctx.lineWidth = Math.max(2, 3 * root.fit)
+                ctx.globalAlpha = Math.max(0.15, root.burstLeft / 80)
+                ctx.beginPath()
+                ctx.arc(root.burstX, root.burstY, root.burstR, 0, Math.PI * 2)
+                ctx.stroke()
+                ctx.globalAlpha = 1
             }
         }
     }
