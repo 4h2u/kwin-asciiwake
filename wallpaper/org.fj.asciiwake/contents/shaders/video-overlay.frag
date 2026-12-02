@@ -17,6 +17,16 @@ vec3 hueRotate(vec3 c, float deg) {
     vec3 k = vec3(0.57735026919);
     return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
 }
+vec3 inkColor(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    c = pow(c, vec3(0.88));
+    c = (c - 0.5) * 1.25 + 0.5;
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    if (l < 0.82) {
+        c = vec3(l) + (c - vec3(l)) * 1.90;
+    }
+    return clamp(c, 0.0, 1.0);
+}
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
