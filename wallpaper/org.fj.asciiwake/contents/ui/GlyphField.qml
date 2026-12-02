@@ -494,6 +494,8 @@ Item {
             ctx.font = size + "px '" + root.family + "'"
             ctx.textAlign = "left"
             ctx.textBaseline = "middle"
+            var ox = x
+            var oy = y
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
@@ -502,8 +504,8 @@ Item {
                     continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
-                var ex = root.contentX + col * root.cw
-                var ey = root.contentY + row * root.ch
+                var ex = root.contentX + col * root.cw - ox
+                var ey = root.contentY + row * root.ch - oy
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
                 ctx.fillStyle = "#000000"
