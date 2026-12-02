@@ -49,7 +49,7 @@ void main() {
     vec3 gradedVideo = graded(video.rgb);
     float luma = dot(gradedVideo, vec3(0.299, 0.587, 0.114));
     float coverage = max(mask.r, max(mask.g, mask.b));
-    if (atlasMode > 0.5 && atlasSize.x > 1.0)
+    if (atlasMode > 0.5)
         coverage = atlasInk(qt_TexCoord0, luma);
     vec3 ascii = gradedVideo * coverage;
     if (effectHue >= 0.0)

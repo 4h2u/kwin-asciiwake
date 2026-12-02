@@ -51,7 +51,7 @@ Item {
         anchors.fill: parent
         source: root.colorSource
         fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
-        playing: root.playing && !root.paused && !root.paused
+        playing: root.playing && !root.paused
         cache: false
         visible: false
     }
@@ -96,19 +96,25 @@ Item {
 
     Image {
         id: atlas
+        x: -4096
+        width: 512
+        height: 8
         source: root.atlasSource
+        fillMode: Image.Stretch
         smooth: false
-        visible: false
+        asynchronous: false
         cache: true
+        visible: true
+        opacity: 0
     }
 
     ShaderEffectSource {
         id: atlasTexture
         sourceItem: atlas
-        width: Math.max(1, atlas.sourceSize.width)
-        height: Math.max(1, atlas.sourceSize.height)
-        textureSize: Qt.size(width, height)
-        live: false
+        width: 512
+        height: 8
+        textureSize: Qt.size(512, 8)
+        live: true
         hideSource: true
     }
 
@@ -126,7 +132,7 @@ Item {
         property real effectHue: root.effectHue
         property real atlasMode: root.atlasMode
         property real atlasLevels: root.atlasLevels
-        property vector2d atlasSize: Qt.vector2d(Math.max(1, atlas.sourceSize.width), Math.max(1, atlas.sourceSize.height))
+        property vector2d atlasSize: Qt.vector2d(atlas.sourceSize.width > 1 ? atlas.sourceSize.width : 512, atlas.sourceSize.height > 1 ? atlas.sourceSize.height : 8)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }
