@@ -48,12 +48,15 @@ vec3 chromaColorize(vec3 c) {
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     if (chroma < 0.14) {
-        vec3 shadow = vec3(0.02, 0.03, 0.16);
-        vec3 mid = vec3(0.08, 0.42, 0.95);
-        vec3 high = vec3(1.0, 0.24, 0.12);
-        vec3 col = l < 0.5 ? mix(shadow, mid, l * 2.0)
-                           : mix(mid, high, (l - 0.5) * 2.0);
-        c = mix(c, col, 0.78);
+        // Split-tone: teal shadows, neutral midtones, amber highlights.
+        vec3 shadow = vec3(0.03, 0.42, 0.55);
+        vec3 mid = vec3(0.50, 0.50, 0.50);
+        vec3 high = vec3(1.00, 0.52, 0.16);
+        vec3 col = l < 0.5
+            ? mix(shadow, mid, smoothstep(0.0, 0.5, l))
+            : mix(mid, high, smoothstep(0.5, 1.0, l));
+        // no flat fill: only glyph coverage carries this colour
+        c = mix(c, col, 0.62);
     }
     return c;
 }
@@ -70,7 +73,7 @@ void main() {
     float glyph = clamp(max(o.r, max(o.g, o.b)) * 1.20, 0.0, 1.0);
     // Keep the actual per-cell video colour; only EffectHue may override it.
     vec3 vcol = pow(clamp(v.rgb, 0.0, 1.0), vec3(0.78));
-    vec3 tint = graded(vcol);
+    vec3 tint = chromaColorize(graded(vcol));
     if (effectHue >= 0.0) tint = hueRotate(vec3(1.0, 0.3, 0.15), effectHue);
     fragColor = vec4(tint * glyph, o.a) * qt_Opacity;
 }

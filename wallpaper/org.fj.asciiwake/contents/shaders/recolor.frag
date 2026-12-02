@@ -51,12 +51,15 @@ vec3 chromaColorize(vec3 c) {
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
     if (chroma < 0.14) {
-        vec3 shadow = vec3(0.02, 0.03, 0.16);
-        vec3 mid = vec3(0.08, 0.42, 0.95);
-        vec3 high = vec3(1.0, 0.24, 0.12);
-        vec3 col = l < 0.5 ? mix(shadow, mid, l * 2.0)
-                           : mix(mid, high, (l - 0.5) * 2.0);
-        c = mix(c, col, 0.78);
+        // Split-tone: teal shadows, neutral midtones, amber highlights.
+        vec3 shadow = vec3(0.03, 0.42, 0.55);
+        vec3 mid = vec3(0.50, 0.50, 0.50);
+        vec3 high = vec3(1.00, 0.52, 0.16);
+        vec3 col = l < 0.5
+            ? mix(shadow, mid, smoothstep(0.0, 0.5, l))
+            : mix(mid, high, smoothstep(0.5, 1.0, l));
+        // no flat fill: only glyph coverage carries this colour
+        c = mix(c, col, 0.62);
     }
     return c;
 }
@@ -76,7 +79,7 @@ void main() {
     vec3 vcol = pow(clamp(video.rgb, 0.0, 1.0), vec3(0.72));
     vcol = mix(vcol, vec3(0.08, 0.075, 0.11), 0.10);
     // ASCII only: colour the glyph strokes, never the cell background.
-    vec3 ascii = graded(vcol) * coverage;
+    vec3 ascii = chromaColorize(graded(vcol)) * coverage;
     if (effectHue >= 0.0) {
         float luma = dot(graded(video.rgb), vec3(0.299, 0.587, 0.114));
         ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;
