@@ -454,6 +454,9 @@ Item {
         visible: root.videoMode && !root.partial && !root.overlayOnly
         colorSource: root.videoLoop
         maskSource: root.videoMaskSource
+        atlasSource: "density-atlas.png"
+        atlasMode: 1
+        atlasLevels: 64
         columns: root.columns
         rows: root.rows
         fitMode: root.fitMode

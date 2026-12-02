@@ -1,8 +1,8 @@
 import QtQuick
 
-// Fixed ASCII glyphs (mask) recoloured by an animated colour loop.
-// Characters, positions and resolution never change; every frame only changes
-// the colour of the existing cells.
+// Colour loop over either a fixed glyph mask (atlasMode 0, the default)
+// or a density atlas (atlasMode 1): each cell picks a glyph from its luma.
+// Set atlasMode back to 0 to restore the fixed mask without reverting the branch.
 Item {
     id: root
     anchors.fill: parent
@@ -23,6 +23,9 @@ Item {
     property bool mosaicEnabled: false
     property var mosaicRects: []
     onMosaicRectsChanged: mosaicMask.requestPaint()
+    property url atlasSource: ""
+    property real atlasMode: 0
+    property real atlasLevels: 64
     property var videoTexture: colourTexture
 
     Image {
@@ -91,17 +94,39 @@ Item {
         hideSource: true
     }
 
+    Image {
+        id: atlas
+        source: root.atlasSource
+        smooth: false
+        visible: false
+        cache: true
+    }
+
+    ShaderEffectSource {
+        id: atlasTexture
+        sourceItem: atlas
+        width: Math.max(1, atlas.sourceSize.width)
+        height: Math.max(1, atlas.sourceSize.height)
+        textureSize: Qt.size(width, height)
+        live: false
+        hideSource: true
+    }
+
     ShaderEffect {
         anchors.fill: parent
         property variant maskTexture: maskTexture
         property variant videoTexture: colourTexture
         property variant mosaicTexture: mosaicTexture
+        property variant atlasTexture: atlasTexture
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
         property real saturation: root.gradeSaturation
         property real mosaicEnabled: root.mosaicEnabled ? 1.0 : 0.0
         property real effectHue: root.effectHue
+        property real atlasMode: root.atlasMode
+        property real atlasLevels: root.atlasLevels
+        property vector2d atlasSize: Qt.vector2d(Math.max(1, atlas.sourceSize.width), Math.max(1, atlas.sourceSize.height))
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }

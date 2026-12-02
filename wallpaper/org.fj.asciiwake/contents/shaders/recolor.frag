@@ -10,10 +10,14 @@ layout(std140, binding = 0) uniform buf {
     float saturation;
     float mosaicEnabled;
     float effectHue;
+    float atlasMode;
+    float atlasLevels;
+    vec2 atlasSize;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
 layout(binding = 3) uniform sampler2D mosaicTexture;
+layout(binding = 4) uniform sampler2D atlasTexture;
 
 vec3 hueRotate(vec3 c, float deg) {
     float a = radians(deg);
@@ -28,18 +32,29 @@ vec3 graded(vec3 c) {
         c = hueRotate(c, gradeHue);
     return clamp(c, 0.0, 1.0);
 }
+float atlasInk(vec2 uv, float luma) {
+    float levels = max(atlasLevels, 2.0);
+    float d = pow(clamp(luma, 0.0, 1.0), 0.8);
+    float g = clamp(floor(d * (levels - 1.0) + 0.5), 0.0, levels - 1.0);
+    vec2 cellPx = vec2(atlasSize.x / levels, atlasSize.y);
+    vec2 local = fract(uv * grid) * cellPx;
+    local = clamp(local, vec2(0.5), cellPx - vec2(0.5));
+    vec2 auv = (vec2(g * cellPx.x, 0.0) + local) / atlasSize;
+    return texture(atlasTexture, auv).r;
+}
 void main() {
     vec2 cell = (floor(qt_TexCoord0 * grid) + 0.5) / grid;
     vec4 mask = texture(maskTexture, qt_TexCoord0);
     vec4 video = texture(videoTexture, cell);
+    vec3 gradedVideo = graded(video.rgb);
+    float luma = dot(gradedVideo, vec3(0.299, 0.587, 0.114));
     float coverage = max(mask.r, max(mask.g, mask.b));
-    vec3 ascii = graded(video.rgb) * coverage;
-    if (effectHue >= 0.0) {
-        float luma = dot(graded(video.rgb), vec3(0.299, 0.587, 0.114));
+    if (atlasMode > 0.5 && atlasSize.x > 1.0)
+        coverage = atlasInk(qt_TexCoord0, luma);
+    vec3 ascii = gradedVideo * coverage;
+    if (effectHue >= 0.0)
         ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;
-    }
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
-    // full mode = pure ASCII; mosaic mode = white mask regions stay ASCII
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;
 }
