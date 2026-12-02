@@ -42,19 +42,7 @@ float atlasInkLocal(vec2 local, float luma) {
     vec2 localPx = clamp(local, vec2(0.0), vec2(1.0)) * cellPx;
     localPx = clamp(localPx, vec2(0.5), cellPx - vec2(0.5));
     vec2 auv = (vec2(g * cellPx.x, 0.0) + localPx) / atlasSize;
-    vec2 texel = 1.0 / max(atlasSize, vec2(1.0));
-    float x0 = (g * cellPx.x + 0.5) / atlasSize.x;
-    float x1 = ((g + 1.0) * cellPx.x - 0.5) / atlasSize.x;
-    float ink = 0.0;
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
-            vec2 s = auv + vec2(float(x), float(y)) * texel;
-            s.x = clamp(s.x, x0, x1);
-            s.y = clamp(s.y, 0.5 * texel.y, 1.0 - 0.5 * texel.y);
-            ink = max(ink, texture(atlasTexture, s).r);
-        }
-    }
-    return ink;
+    return texture(atlasTexture, auv).r;
 }
 vec2 cellOffset(vec2 src) {
     vec4 dtex = texture(displaceTexture, (src + 0.5) / grid);

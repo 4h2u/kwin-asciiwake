@@ -513,7 +513,7 @@ Item {
         maskSource: root.videoMaskSource
         atlasSource: "density-atlas.png"
         atlasMode: 1
-        atlasLevels: 64
+        atlasLevels: 10
         columns: root.columns
         rows: root.rows
         fitMode: root.fitMode

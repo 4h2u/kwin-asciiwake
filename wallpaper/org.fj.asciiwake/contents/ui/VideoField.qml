@@ -25,7 +25,7 @@ Item {
     onMosaicRectsChanged: mosaicMask.requestPaint()
     property url atlasSource: ""
     property real atlasMode: 0
-    property real atlasLevels: 64
+    property real atlasLevels: 10
     property var videoTexture: colourTexture
     property var displaceSource: null
     property real displaceScale: 3.0
@@ -99,8 +99,8 @@ Item {
     Image {
         id: atlas
         x: -4096
-        width: 512
-        height: 8
+        width: 320
+        height: 32
         source: root.atlasSource
         fillMode: Image.Stretch
         smooth: false
@@ -113,10 +113,11 @@ Item {
     ShaderEffectSource {
         id: atlasTexture
         sourceItem: atlas
-        width: 512
-        height: 8
-        textureSize: Qt.size(512, 8)
+        width: 320
+        height: 32
+        textureSize: Qt.size(320, 32)
         live: true
+        smooth: true
         hideSource: true
     }
 
@@ -136,7 +137,7 @@ Item {
         property real effectHue: root.effectHue
         property real atlasMode: root.atlasMode
         property real atlasLevels: root.atlasLevels
-        property vector2d atlasSize: Qt.vector2d(atlas.sourceSize.width > 1 ? atlas.sourceSize.width : 512, atlas.sourceSize.height > 1 ? atlas.sourceSize.height : 8)
+        property vector2d atlasSize: Qt.vector2d(atlas.sourceSize.width > 1 ? atlas.sourceSize.width : 320, atlas.sourceSize.height > 1 ? atlas.sourceSize.height : 32)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }

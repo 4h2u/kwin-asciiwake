@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Density-sorted glyph atlas for the video experiment.
+"""Classic ASCII ramp for the video experiment.
 
-Measures real ink of a monospace face and packs 64 levels into one PNG.
-Level 0 is empty. Cell size matches a ~300-column wallpaper (about 8 px),
-so nearest sampling still reads as a character instead of a subsampled blob.
+Same characters as the static wallpaper (` .:-=+*#%@`), drawn at cell size
+so a 16 px cell reads as a letter instead of a dilated blob.
 
   python3 glyph_atlas.py --out density-atlas.png
-  python3 glyph_atlas.py --preview frame.png --preview-out /tmp/atlas-preview.png
 """
 from __future__ import annotations
 
@@ -16,10 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-LEVELS = 64
-CELL = 8
-FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
-SKIP = {ord("_"), ord("`")}
+RAMP = " .:-=+*#%@"
+LEVELS = len(RAMP)
+CELL = 32
+FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
 
 
 class Bitmap(ctypes.Structure):
@@ -126,46 +124,35 @@ def render_glyphs(font: str, px: int, cell: int) -> tuple[bytes, list[tuple[int,
     if ft.FT_Set_Pixel_Sizes(face_p, 0, px):
         raise SystemExit("FT_Set_Pixel_Sizes failed")
     face = ctypes.cast(face_p, ctypes.POINTER(Face)).contents
-    glyphs: list[tuple[int, float, bytearray]] = []
-    for cp in range(33, 127):
-        if cp in SKIP:
-            continue
-        if ft.FT_Load_Char(face_p, cp, 4):  # FT_LOAD_RENDER
-            continue
-        slot = face.glyph.contents
-        bm = slot.bitmap
+    atlas = bytearray(LEVELS * CELL * CELL)
+    chosen: list[tuple[int, float]] = []
+    for lv, ch in enumerate(RAMP):
+        cp = ord(ch)
         buf = bytearray(cell * cell)
-        if bm.buffer and bm.width and bm.rows:
-            ox = (cell - int(bm.width)) // 2
-            oy = (cell - int(bm.rows)) // 2
-            pitch = bm.pitch
-            for y in range(bm.rows):
-                row = oy + y
-                if row < 0 or row >= cell:
-                    continue
-                src = y * abs(pitch)
-                for x in range(bm.width):
-                    col = ox + x
-                    if 0 <= col < cell:
-                        buf[row * cell + col] = bm.buffer[src + x]
+        if ch != " " and not ft.FT_Load_Char(face_p, cp, 4):
+            slot = face.glyph.contents
+            bm = slot.bitmap
+            if bm.buffer and bm.width and bm.rows:
+                ox = (cell - int(bm.width)) // 2
+                oy = (cell - int(bm.rows)) // 2
+                pitch = bm.pitch
+                for y in range(bm.rows):
+                    row = oy + y
+                    if row < 0 or row >= cell:
+                        continue
+                    src = y * abs(pitch)
+                    for x in range(bm.width):
+                        col = ox + x
+                        if 0 <= col < cell:
+                            buf[row * cell + col] = bm.buffer[src + x]
         cov = sum(buf) / (255.0 * cell * cell)
-        if cov > 0:
-            glyphs.append((cp, cov, buf))
-    ft.FT_Done_Face(face_p)
-    ft.FT_Done_FreeType(lib)
-    if not glyphs:
-        raise SystemExit("no glyphs rendered")
-    maxc = max(g[1] for g in glyphs)
-    atlas = bytearray(LEVELS * cell * cell)
-    chosen: list[tuple[int, float]] = [(32, 0.0)]
-    for lv in range(1, LEVELS):
-        target = maxc * lv / (LEVELS - 1)
-        best = min(glyphs, key=lambda g: abs(g[1] - target))
-        chosen.append((best[0], best[1]))
+        chosen.append((cp, cov))
         off = lv * cell
         for y in range(cell):
             start = y * LEVELS * cell + off
-            atlas[start : start + cell] = best[2][y * cell : (y + 1) * cell]
+            atlas[start : start + cell] = buf[y * cell : (y + 1) * cell]
+    ft.FT_Done_Face(face_p)
+    ft.FT_Done_FreeType(lib)
     return bytes(atlas), chosen
 
 
@@ -228,7 +215,7 @@ def preview(frame: Path, atlas: bytes, out: Path, mode: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--font", default=FONT)
-    ap.add_argument("--px", type=int, default=7)
+    ap.add_argument("--px", type=int, default=24)
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview", default="")
     ap.add_argument("--preview-out", default="")
