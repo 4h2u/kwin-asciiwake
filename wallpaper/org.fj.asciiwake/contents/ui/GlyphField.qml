@@ -131,7 +131,15 @@ Item {
             overlay.visible = false
             return
         }
-        if (contentW <= 0 || px < contentX || py < contentY
+        if (videoMode) {
+            if (width <= 0 || px < 0 || py < 0 || px > width || py > height) {
+                pointerX = -1
+                pointerY = -1
+                aimX = -1
+                aimY = -1
+                return
+            }
+        } else if (contentW <= 0 || px < contentX || py < contentY
                 || px > contentX + contentW || py > contentY + contentH) {
             pointerX = -1
             pointerY = -1
@@ -219,14 +227,18 @@ Item {
         var now = Date.now()
         var damp = Math.pow(0.84, step)
         var pushing = now - lastInput < 160
+        var gx = videoMode ? 0 : contentX
+        var gy = videoMode ? 0 : contentY
+        var gcw = videoMode ? width / Math.max(1, columns) : cw
+        var gch = videoMode ? height / Math.max(1, rows) : ch
 
         for (var key in body) {
             var b = body[key]
             var i2 = +key
             var col = i2 % columns
             var row = (i2 / columns) | 0
-            var px = contentX + col * cw + cw / 2
-            var py = contentY + row * ch + ch / 2
+            var px = gx + col * gcw + gcw / 2
+            var py = gy + row * gch + gch / 2
             var hit = nearest(px, py, x0, y0, x1, y1)
             var d = hit.d
             var spring = 0.085
@@ -325,10 +337,10 @@ Item {
         var maxX = Math.max(x0, x1) + R
         var minY = Math.min(y0, y1) - R
         var maxY = Math.max(y0, y1) + R
-        var c0 = Math.max(0, Math.floor((minX - contentX) / cw))
-        var c1 = Math.min(columns - 1, Math.floor((maxX - contentX) / cw))
-        var r0 = Math.max(0, Math.floor((minY - contentY) / ch))
-        var r1 = Math.min(rows - 1, Math.floor((maxY - contentY) / ch))
+        var c0 = Math.max(0, Math.floor((minX - gx) / gcw))
+        var c1 = Math.min(columns - 1, Math.floor((maxX - gx) / gcw))
+        var r0 = Math.max(0, Math.floor((minY - gy) / gch))
+        var r1 = Math.min(rows - 1, Math.floor((maxY - gy) / gch))
         for (var r = r0; r <= r1; ++r) {
             for (var c = c0; c <= c1; ++c) {
                 if (smoothMode === 0 && ((c + r) & 1))
@@ -338,8 +350,8 @@ Item {
                 var i = r * columns + c
                 if (body[i])
                     continue
-                var cx = contentX + c * cw + cw / 2
-                var cy = contentY + r * ch + ch / 2
+                var cx = gx + c * gcw + gcw / 2
+                var cy = gy + r * gch + gch / 2
                 if (!cellAllowed(cx, cy))
                     continue
                 if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
@@ -349,11 +361,8 @@ Item {
             }
         }
         stepBurst()
-        if (videoMode) {
-            videoOverlay.visible = pointerX >= 0 && pointerY >= 0
-            if (videoOverlay.visible)
-                videoOverlay.requestPaint()
-        }
+        if (videoMode)
+            videoDisplace.requestPaint()
         paintItems()
     }
     property real burstX: -1
@@ -389,21 +398,25 @@ Item {
         if (burstLeft <= 0)
             return
         var band = Math.max(18 * fit, burstSpeed * 1.6)
+        var bgx = videoMode ? 0 : contentX
+        var bgy = videoMode ? 0 : contentY
+        var bgcw = videoMode ? width / Math.max(1, columns) : cw
+        var bgch = videoMode ? height / Math.max(1, rows) : ch
         var minX = burstX - burstR - band
         var maxX = burstX + burstR + band
         var minY = burstY - burstR - band
         var maxY = burstY + burstR + band
-        var c0 = Math.max(0, Math.floor((minX - contentX) / cw))
-        var c1 = Math.min(columns - 1, Math.floor((maxX - contentX) / cw))
-        var r0 = Math.max(0, Math.floor((minY - contentY) / ch))
-        var r1 = Math.min(rows - 1, Math.floor((maxY - contentY) / ch))
+        var c0 = Math.max(0, Math.floor((minX - bgx) / bgcw))
+        var c1 = Math.min(columns - 1, Math.floor((maxX - bgx) / bgcw))
+        var r0 = Math.max(0, Math.floor((minY - bgy) / bgch))
+        var r1 = Math.min(rows - 1, Math.floor((maxY - bgy) / bgch))
         var kicked = 0
         for (var r = r0; r <= r1; ++r) {
             for (var c = c0; c <= c1; ++c) {
                 if (kicked > 260 || live >= activePool + 260)
                     break
-                var cx = contentX + c * cw + cw / 2
-                var cy = contentY + r * ch + ch / 2
+                var cx = bgx + c * bgcw + bgcw / 2
+                var cy = bgy + r * bgch + bgch / 2
                 var dx = cx - burstX
                 var dy = cy - burstY
                 var dist = Math.sqrt(dx * dx + dy * dy)
@@ -448,6 +461,50 @@ Item {
         cache: true
     }
 
+    Canvas {
+        id: videoDisplace
+        x: -4096
+        width: Math.max(1, root.columns)
+        height: Math.max(1, root.rows)
+        visible: true
+        opacity: 0.01
+        renderStrategy: Canvas.Immediate
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.fillStyle = "#808080"
+            ctx.fillRect(0, 0, width, height)
+            if (!root.videoMode || root.width <= 0 || root.height <= 0)
+                return
+            var scale = 3.0
+            var pcw = root.width / Math.max(1, root.columns)
+            var pch = root.height / Math.max(1, root.rows)
+            for (var key in root.body) {
+                var b = root.body[key]
+                var i = +key
+                var col = i % root.columns
+                var row = (i / root.columns) | 0
+                if (col < 0 || row < 0 || col >= width || row >= height)
+                    continue
+                var ox = Math.max(-scale, Math.min(scale, b.x / pcw))
+                var oy = Math.max(-scale, Math.min(scale, b.y / pch))
+                var rv = Math.round(128 + ox / scale * 127)
+                var gv = Math.round(128 + oy / scale * 127)
+                ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
+                ctx.fillRect(col, row, 1, 1)
+            }
+        }
+    }
+    ShaderEffectSource {
+        id: videoDisplaceTex
+        sourceItem: videoDisplace
+        width: Math.max(1, root.columns)
+        height: Math.max(1, root.rows)
+        textureSize: Qt.size(Math.max(1, root.columns), Math.max(1, root.rows))
+        live: true
+        hideSource: true
+        smooth: false
+    }
+
     VideoField {
         id: videoBase
         anchors.fill: parent
@@ -467,6 +524,8 @@ Item {
         paused: root.videoPaused
         mosaicEnabled: root.videoMosaic
         mosaicRects: root.videoMosaicRects
+        displaceSource: videoDisplaceTex
+        displaceScale: 3.0
     }
 
     Image {
@@ -586,9 +645,8 @@ Item {
 
     ShaderEffect {
         anchors.fill: parent
-        visible: root.videoMode && videoOverlay.visible
+        visible: false
         blending: true
-        property variant overlayTexture: videoOverlayTexture
         property variant videoTexture: videoBase.videoTexture
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue

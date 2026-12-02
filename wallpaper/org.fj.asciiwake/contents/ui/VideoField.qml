@@ -27,6 +27,8 @@ Item {
     property real atlasMode: 0
     property real atlasLevels: 64
     property var videoTexture: colourTexture
+    property var displaceSource: null
+    property real displaceScale: 3.0
 
     Image {
         id: mask
@@ -124,6 +126,8 @@ Item {
         property variant videoTexture: colourTexture
         property variant mosaicTexture: mosaicTexture
         property variant atlasTexture: atlasTexture
+        property variant displaceTexture: root.displaceSource
+        property real displaceScale: root.displaceScale
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
