@@ -590,7 +590,7 @@ Item {
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
         property real saturation: root.gradeSaturation
-        property real effectHue: -1
+        property real effectHue: root.effectHue
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/video-overlay.frag.qsb"
     }
