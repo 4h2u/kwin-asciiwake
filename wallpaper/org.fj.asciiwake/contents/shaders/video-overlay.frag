@@ -17,14 +17,30 @@ vec3 hueRotate(vec3 c, float deg) {
     vec3 k = vec3(0.57735026919);
     return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
 }
+float snapChannel(float v) {
+    v = clamp(v, 0.0, 1.0);
+    v = (v - 0.5) * 1.25 + 0.5;
+    if (v >= 0.9) {
+        float u = (min(v, 1.0) - 0.9) / 0.1;
+        v = 0.9 + pow(u, 0.55) * 0.1;
+    } else if (v <= 0.12) {
+        float u = max(0.0, v) / 0.12;
+        v = pow(u, 1.4) * 0.12;
+    }
+    return clamp(v, 0.0, 1.0);
+}
 vec3 inkColor(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    c = pow(c, vec3(0.88));
-    c = (c - 0.5) * 1.25 + 0.5;
+    c = vec3(snapChannel(c.r), snapChannel(c.g), snapChannel(c.b));
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     if (l < 0.82) {
-        c = vec3(l) + (c - vec3(l)) * 1.90;
+        c = vec3(l) + (c - vec3(l)) * 1.85;
+        float peak = max(c.r, max(c.g, c.b));
+        if (peak > 1.0)
+            c /= peak;
     }
+    float l2 = dot(c, vec3(0.299, 0.587, 0.114));
+    if (l2 > 0.72)
+        c = mix(c, vec3(1.0), (l2 - 0.72) / 0.28 * 0.22);
     return clamp(c, 0.0, 1.0);
 }
 vec3 graded(vec3 c) {
