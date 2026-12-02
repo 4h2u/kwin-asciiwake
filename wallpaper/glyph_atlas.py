@@ -17,7 +17,7 @@ from pathlib import Path
 RAMP = " .:-=+*#%@"
 LEVELS = len(RAMP)
 CELL = 32
-FONT = "/usr/share/fonts/TTF/DejaVuSansMono.ttf"
+FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
 
 
 class Bitmap(ctypes.Structure):
@@ -215,7 +215,7 @@ def preview(frame: Path, atlas: bytes, out: Path, mode: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--font", default=FONT)
-    ap.add_argument("--px", type=int, default=24)
+    ap.add_argument("--px", type=int, default=34)
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview", default="")
     ap.add_argument("--preview-out", default="")

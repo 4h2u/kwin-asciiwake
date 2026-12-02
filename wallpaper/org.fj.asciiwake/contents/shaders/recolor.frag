@@ -20,6 +20,7 @@ layout(binding = 2) uniform sampler2D videoTexture;
 layout(binding = 3) uniform sampler2D mosaicTexture;
 layout(binding = 4) uniform sampler2D atlasTexture;
 layout(binding = 5) uniform sampler2D displaceTexture;
+layout(binding = 6) uniform sampler2D lutTexture;
 
 vec3 hueRotate(vec3 c, float deg) {
     float a = radians(deg);
@@ -36,8 +37,10 @@ vec3 graded(vec3 c) {
 }
 float atlasInkLocal(vec2 local, float luma) {
     float levels = max(atlasLevels, 2.0);
-    float d = pow(clamp(luma, 0.0, 1.0), 0.45);
-    float g = clamp(floor(d * (levels - 1.0) + 0.5), 0.0, levels - 1.0);
+    // Clip rank, same idea as the static quantile: one glyph per brightness
+    // band of this loop, stable across frames.
+    float rank = texture(lutTexture, vec2((clamp(luma, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).r;
+    float g = clamp(floor(rank * (levels - 1.0) + 0.5), 0.0, levels - 1.0);
     vec2 cellPx = vec2(atlasSize.x / levels, atlasSize.y);
     vec2 localPx = clamp(local, vec2(0.0), vec2(1.0)) * cellPx;
     localPx = clamp(localPx, vec2(0.5), cellPx - vec2(0.5));

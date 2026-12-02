@@ -117,7 +117,32 @@ Item {
         height: 32
         textureSize: Qt.size(320, 32)
         live: true
-        smooth: true
+        smooth: false
+        hideSource: true
+    }
+
+    Image {
+        id: rampLut
+        x: -4096
+        width: 256
+        height: 1
+        source: "ramp-lut.png"
+        fillMode: Image.Stretch
+        smooth: false
+        asynchronous: false
+        cache: true
+        visible: true
+        opacity: 0
+    }
+
+    ShaderEffectSource {
+        id: lutTexture
+        sourceItem: rampLut
+        width: 256
+        height: 1
+        textureSize: Qt.size(256, 1)
+        live: false
+        smooth: false
         hideSource: true
     }
 
@@ -127,6 +152,7 @@ Item {
         property variant videoTexture: colourTexture
         property variant mosaicTexture: mosaicTexture
         property variant atlasTexture: atlasTexture
+        property variant lutTexture: lutTexture
         property variant displaceTexture: root.displaceSource
         property real displaceScale: root.displaceScale
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
