@@ -83,8 +83,8 @@ WallpaperItem {
     GlyphField {
         id: field
         anchors.fill: parent
-        videoColumns: root.videoMode ? 240 : 0
-        videoRows: root.videoMode ? 150 : 0
+        videoColumns: root.videoMode ? 300 : 0
+        videoRows: root.videoMode ? 188 : 0
         overlayOnly: root.videoMode ? false : root.conversion === 1
         asciiRects: root.videoMode ? [] : (root.conversion === 1 ? root.maskRects : [])
         radiusSetting: root.clampRadius(root.configuration.Radius)
