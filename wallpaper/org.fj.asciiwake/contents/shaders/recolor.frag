@@ -76,10 +76,9 @@ void main() {
     vec4 mask = texture(maskTexture, qt_TexCoord0);
     vec4 video = texture(videoTexture, cell);
     float coverage = clamp(max(mask.r, max(mask.g, mask.b)) * 1.28, 0.0, 1.0);
-    vec3 vcol = pow(clamp(video.rgb, 0.0, 1.0), vec3(0.72));
-    vcol = mix(vcol, vec3(0.08, 0.075, 0.11), 0.10);
+    vec3 vcol = video.rgb;
     // ASCII only: colour the glyph strokes, never the cell background.
-    vec3 ascii = chromaColorize(graded(vcol)) * coverage;
+    vec3 ascii = graded(vcol) * coverage;
     if (effectHue >= 0.0) {
         float luma = dot(graded(video.rgb), vec3(0.299, 0.587, 0.114));
         ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;
