@@ -456,12 +456,12 @@ Item {
     Image {
         id: base
         visible: !root.videoMode && !root.partial && !root.overlayOnly
-        x: 0
-        y: 0
-        width: root.width
-        height: root.height
+        x: root.contentX
+        y: root.contentY
+        width: root.contentW
+        height: root.contentH
         source: root.videoMode ? "" : "base.png"
-        fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
+        fillMode: Image.Stretch
         cache: true
         asynchronous: false
     }
