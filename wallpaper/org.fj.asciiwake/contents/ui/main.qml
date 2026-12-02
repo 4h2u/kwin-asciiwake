@@ -108,6 +108,7 @@ WallpaperItem {
         gradeContrast: Number(root.configuration.Contrast || 0)
         gradeHue: Number(root.configuration.Hue || 0)
         gradeSaturation: Number(root.configuration.Saturation || 0)
+        gradeBrightness: Number(root.configuration.Brightness || 0)
         clickBurst: root.configuration.ClickBurst !== false
         videoMosaic: root.videoMode && root.conversion === 1
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
@@ -131,6 +132,7 @@ WallpaperItem {
             root.clampGrade(root.configuration.Contrast, -100, 100),
             root.clampGrade(root.configuration.Hue, -180, 180),
             root.clampGrade(root.configuration.Saturation, -100, 100),
+            root.clampGrade(root.configuration.Brightness, -100, 100),
             root.clampGrade(root.configuration.PartialRects, 4, 60),
             root.clampGrade(root.configuration.PartialReal, 0, 100),
             Number(root.configuration.PartialNonce) || 0
@@ -158,9 +160,10 @@ WallpaperItem {
             contrast: Number(parts[1]),
             hue: Number(parts[2]),
             saturation: Number(parts[3]),
-            rects: Number(parts[4]),
-            real: Number(parts[5]),
-            nonce: Number(parts[6])
+            brightness: Number(parts[4]),
+            rects: Number(parts[5]),
+            real: Number(parts[6]),
+            nonce: Number(parts[7])
         }))
     }
 
@@ -177,9 +180,10 @@ WallpaperItem {
             contrast: Number(parts[1]),
             hue: Number(parts[2]),
             saturation: Number(parts[3]),
-            rects: Number(parts[4]),
-            real: Number(parts[5]),
-            nonce: Number(parts[6])
+            brightness: Number(parts[4]),
+            rects: Number(parts[5]),
+            real: Number(parts[6]),
+            nonce: Number(parts[7])
         }))
     }
 

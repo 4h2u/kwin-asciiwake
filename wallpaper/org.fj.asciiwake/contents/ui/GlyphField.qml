@@ -33,6 +33,7 @@ Item {
     property real gradeContrast: 0
     property real gradeHue: 0
     property real gradeSaturation: 0
+    property real gradeBrightness: 0
     property bool clickBurst: true
     property bool videoMosaic: false
     property var videoMosaicRects: []
@@ -521,6 +522,7 @@ Item {
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
+        gradeBrightness: root.gradeBrightness
         paused: root.videoPaused
         mosaicEnabled: root.videoMosaic
         mosaicRects: root.videoMosaicRects
@@ -651,6 +653,7 @@ Item {
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
         property real saturation: root.gradeSaturation
+        property real brightness: root.gradeBrightness
         property real effectHue: -1
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/video-overlay.frag.qsb"

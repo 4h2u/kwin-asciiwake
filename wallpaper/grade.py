@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Grade a photo before the ASCII convert.
 
-Contrast is the GEGL brightness-contrast point op with brightness left at 0,
+Contrast and brightness are the GEGL brightness-contrast point op,
 applied to the sRGB bytes the glyph scripts already read. GEGL itself runs
 that line in linear light; the basic GIMP tool the slider is copied from
-does not. Factor 1 is unchanged:
+does not. Factor 1 and brightness 0 are unchanged:
 
-    out = (channel - 0.5) * factor + 0.5
+    out = (channel - 0.5) * factor + 0.5 + brightness / 100
     factor = 1 + contrast / 100
 
 Hue and saturation are GIMP's map_hue and map_saturation on HSL.
@@ -17,7 +17,7 @@ Saturation −100..100 is GIMP's −1..1 config:
     saturation *= (v + 1)
     clamp to 0..1
 
-Zero on all three skips the file. An HSL round-trip would move 8-bit pixels.
+Zero on all four skips the file. An HSL round-trip would move 8-bit pixels.
 """
 from __future__ import annotations
 
@@ -92,11 +92,13 @@ def _hsl_to_rgb(h: float, s: float, light: float) -> tuple[float, float, float]:
     )
 
 
-def grade_rgb(r: float, g: float, b: float, contrast: int, hue: int, saturation: int) -> tuple[float, float, float]:
+def grade_rgb(r: float, g: float, b: float, contrast: int, hue: int, saturation: int,
+              brightness: int = 0) -> tuple[float, float, float]:
     factor = 1 + contrast / 100
-    r = (r - 0.5) * factor + 0.5
-    g = (g - 0.5) * factor + 0.5
-    b = (b - 0.5) * factor + 0.5
+    shift = brightness / 100
+    r = (r - 0.5) * factor + 0.5 + shift
+    g = (g - 0.5) * factor + 0.5 + shift
+    b = (b - 0.5) * factor + 0.5 + shift
     h, s, light = _rgb_to_hsl(
         min(1.0, max(0.0, r)),
         min(1.0, max(0.0, g)),
@@ -107,7 +109,7 @@ def grade_rgb(r: float, g: float, b: float, contrast: int, hue: int, saturation:
     return _hsl_to_rgb(h, s, light)
 
 
-def grade_file(src: Path, dest: Path, contrast: int, hue: int, saturation: int) -> None:
+def grade_file(src: Path, dest: Path, contrast: int, hue: int, saturation: int, brightness: int = 0) -> None:
     from PIL import Image
 
     img = Image.open(src).convert("RGB")
@@ -117,7 +119,7 @@ def grade_file(src: Path, dest: Path, contrast: int, hue: int, saturation: int) 
     for y in range(img.size[1]):
         for x in range(img.size[0]):
             r, g, b = px[x, y]
-            rr, gg, bb = grade_rgb(r / 255, g / 255, b / 255, contrast, hue, saturation)
+            rr, gg, bb = grade_rgb(r / 255, g / 255, b / 255, contrast, hue, saturation, brightness)
             dst[x, y] = (round(rr * 255), round(gg * 255), round(bb * 255))
     dest.parent.mkdir(parents=True, exist_ok=True)
     out.save(dest, "PNG")
@@ -132,6 +134,12 @@ def _check() -> None:
     assert all(abs(c - e) < 1e-6 for c, e in zip(blown, (1, 0.5, 0))), blown
     same = grade_rgb(0.2, 0.4, 0.6, 0, 0, 0)
     assert all(abs(c - e) < 1e-6 for c, e in zip(same, (0.2, 0.4, 0.6))), same
+    lifted = grade_rgb(0.5, 0.5, 0.5, 0, 0, 0, 100)
+    assert all(abs(c - 1.0) < 1e-6 for c in lifted), lifted
+    sunk = grade_rgb(0.5, 0.5, 0.5, 0, 0, 0, -100)
+    assert all(abs(c) < 1e-6 for c in sunk), sunk
+    held = grade_rgb(0.2, 0.4, 0.6, 0, 0, 0, 0)
+    assert all(abs(c - e) < 1e-6 for c, e in zip(held, (0.2, 0.4, 0.6))), held
 
 
 def main() -> int:
@@ -141,6 +149,7 @@ def main() -> int:
     ap.add_argument("--contrast", type=int, default=0)
     ap.add_argument("--hue", type=int, default=0)
     ap.add_argument("--saturation", type=int, default=0)
+    ap.add_argument("--brightness", type=int, default=0)
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     if args.check:
@@ -155,6 +164,7 @@ def main() -> int:
         clamp_contrast(args.contrast),
         clamp_hue(args.hue),
         clamp_saturation(args.saturation),
+        clamp_contrast(args.brightness),
     )
     return 0
 

@@ -8,6 +8,7 @@ layout(std140, binding = 0) uniform buf {
     float contrast;
     float gradeHue;
     float saturation;
+    float brightness;
     float mosaicEnabled;
     float effectHue;
     float atlasMode;
@@ -28,7 +29,7 @@ vec3 hueRotate(vec3 c, float deg) {
     return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
 }
 vec3 graded(vec3 c) {
-    c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5;
+    c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(l), c, 1.0 + saturation / 100.0);
     if (gradeHue != 0.0)

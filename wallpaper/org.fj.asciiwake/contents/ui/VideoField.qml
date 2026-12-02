@@ -20,6 +20,7 @@ Item {
     property real gradeContrast: 0
     property real gradeHue: 0
     property real gradeSaturation: 0
+    property real gradeBrightness: 0
     property bool mosaicEnabled: false
     property var mosaicRects: []
     onMosaicRectsChanged: mosaicMask.requestPaint()
@@ -159,6 +160,7 @@ Item {
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
         property real saturation: root.gradeSaturation
+        property real brightness: root.gradeBrightness
         property real mosaicEnabled: root.mosaicEnabled ? 1.0 : 0.0
         property real effectHue: root.effectHue
         property real atlasMode: root.atlasMode

@@ -2,9 +2,9 @@
 """KWin-Cursor-Bridge + ASCII-Konverter fuer das asciiwake-Wallpaper.
 
 - KWin-Script ruft org.fj.AsciiWake.SetCursor(x, y) -> WebSocket an Clients.
-- QML schickt {"convert": "<bild>", "contrast", "hue", "saturation"} ->
+- QML schickt {"convert": "<bild>", "contrast", "hue", "saturation", "brightness"} ->
   grade.py, dann base.png und glyphcells.js. plasmashell startet einmal neu.
-  Alle drei auf 0 lässt die Datei unverändert. Leerer Pfad = aktuelles
+  Alle vier auf 0 lässt die Datei unverändert. Leerer Pfad = aktuelles
   org.kde.image-Wallpaper.
 """
 from __future__ import annotations
@@ -189,7 +189,7 @@ def clamp_cols(value) -> int:
 
 
 def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
-               cols: int = 300, rects: int = 18, real: int = 50,
+               brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
                nonce: int = 0) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
@@ -197,36 +197,39 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
         mtime = 0
     cols = clamp_cols(cols)
     base = f"{image}:{mtime}:{cols}:fit:{rects}:{real}:{nonce}"
-    if contrast or hue or saturation:
+    if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
+        if brightness:
+            base += f":{brightness}"
     return hashlib.sha256(base.encode()).hexdigest()
 
 
 def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
-                     cols: int = 300, rects: int = 18, real: int = 50,
+                     brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
                      nonce: int = 0) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
     saturation = clamp_grade(saturation, -100, 100)
+    brightness = clamp_grade(brightness, -100, 100)
     if not image:
         return False, "kein Bild"
     src = Path(image)
     if not src.is_file():
         return False, f"Bild fehlt: {image}"
-    digest = state_hash(image, contrast, hue, saturation, cols, rects, real, nonce)
+    digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
     except Exception:
         pass
     work = src
-    if contrast or hue or saturation:
+    if contrast or hue or saturation or brightness:
         graded = PLUGIN / ".graded.png"
         done = subprocess.run(
             [str(VENV), str(TOOLS / "grade.py"), str(src), str(graded),
              "--contrast", str(contrast), "--hue", str(hue),
-             "--saturation", str(saturation)],
+             "--saturation", str(saturation), "--brightness", str(brightness)],
             capture_output=True, text=True, timeout=180,
         )
         if done.returncode != 0:
@@ -264,7 +267,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
         print(f"asciiwake-bridge: partial copy failed: {exc}", flush=True)
     STATE.write_text(json.dumps({
         "hash": digest, "image": image,
-        "contrast": contrast, "hue": hue, "saturation": saturation, "cols": clamp_cols(cols),
+        "contrast": contrast, "hue": hue, "saturation": saturation, "brightness": brightness, "cols": clamp_cols(cols),
     }), encoding="utf-8")
     return True, "konvertiert"
 
@@ -294,7 +297,7 @@ def restart_plasmashell() -> None:
 
 
 async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
-                         saturation: int = 0, cols: int = 300,
+                         saturation: int = 0, brightness: int = 0, cols: int = 300,
                          rects: int = 18, real: int = 50, nonce: int = 0) -> None:
     async with CONVERT_LOCK:
         image = requested.strip()
@@ -306,7 +309,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
             image = image[7:]
         await broadcast({"converting": True, "image": image})
         ok, message = await asyncio.get_running_loop().run_in_executor(
-            None, convert_blocking, image, contrast, hue, saturation, cols,
+            None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
             rects, real, nonce)
         payload = {"converted": ok, "message": message, "image": image}
         if ok and message == "konvertiert":
@@ -397,6 +400,7 @@ async def ws_handler(ws) -> None:
                     clamp_grade(data.get("contrast"), -100, 100),
                     clamp_grade(data.get("hue"), -180, 180),
                     clamp_grade(data.get("saturation"), -100, 100),
+                    clamp_grade(data.get("brightness"), -100, 100),
                     clamp_cols(data.get("cols", 300)),
                     max(2, min(60, int(data.get("rects", 18)))),
                     max(0, min(100, int(data.get("real", 50)))),
