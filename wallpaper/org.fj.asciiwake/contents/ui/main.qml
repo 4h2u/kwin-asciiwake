@@ -109,9 +109,6 @@ WallpaperItem {
         gradeHue: Number(root.configuration.Hue || 0)
         gradeSaturation: Number(root.configuration.Saturation || 0)
         clickBurst: root.configuration.ClickBurst !== false
-        imageTintHue: root.configuration.ImageTint === true
-                      ? Math.max(0, Math.min(359, Math.round(Number(root.configuration.ImageTintHue || 200))))
-                      : -1
         videoMosaic: root.videoMode && root.conversion === 1
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
     }
@@ -212,8 +209,10 @@ WallpaperItem {
                     root.lastConvertRequest = "\u0000"
                 if (p.paused !== undefined)
                     root.videoPaused = p.paused
-                if (p.videoMask)
+                if (p.videoMask) {
+                    root.videoPaused = false
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
+                }
                 if (p.mask)
                     root.maskRects = p.mask
                 if (p.partial)

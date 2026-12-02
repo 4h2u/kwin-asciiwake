@@ -14,6 +14,7 @@ Item {
     property int rows: 169
     property bool playing: true
     property bool paused: false
+    onColorSourceChanged: paused = false
     property int fitMode: 0
     property int effectHue: -1
     property real gradeContrast: 0
@@ -47,7 +48,7 @@ Item {
         anchors.fill: parent
         source: root.colorSource
         fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
-        playing: root.playing && !root.paused
+        playing: root.playing && !root.paused && !root.paused
         cache: false
         visible: false
     }

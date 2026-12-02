@@ -29,6 +29,7 @@ Item {
     property url videoLoop: ""
     property url videoMaskSource: Qt.resolvedUrl("video-mask.png")
     property bool videoPaused: false
+    onVideoLoopChanged: videoPaused = false
     property real gradeContrast: 0
     property real gradeHue: 0
     property real gradeSaturation: 0
