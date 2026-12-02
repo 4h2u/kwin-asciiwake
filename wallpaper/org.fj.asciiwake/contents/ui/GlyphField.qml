@@ -22,6 +22,7 @@ Item {
     property int smoothMode: 0
     property int fitMode: 0
     property int effectHue: -1
+    property int mouseHue: -1
     property bool partial: false
     property bool overlayOnly: false
     property bool videoMode: false
@@ -444,7 +445,7 @@ Item {
         columns: root.columns
         rows: root.rows
         fitMode: root.fitMode
-        effectHue: root.effectHue
+        effectHue: -1
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
@@ -510,7 +511,7 @@ Item {
                     continue
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
-                ctx.fillStyle = root.effectHue < 0 ? root.colors[i] : root.hueColor(root.effectHue)
+                ctx.fillStyle = root.mouseHue < 0 ? root.colors[i] : root.hueColor(root.mouseHue)
                 ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
             }
         }
@@ -564,7 +565,7 @@ Item {
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
         property real saturation: root.gradeSaturation
-        property real effectHue: root.effectHue
+        property real effectHue: -1
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/video-overlay.frag.qsb"
     }
