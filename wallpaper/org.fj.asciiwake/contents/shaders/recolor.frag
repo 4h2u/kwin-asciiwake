@@ -47,6 +47,19 @@ vec3 inkColor(vec3 c) {
         c = mix(c, vec3(1.0), (l2 - 0.72) / 0.28 * 0.22);
     return clamp(c, 0.0, 1.0);
 }
+vec3 chromaColorize(vec3 c) {
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    if (chroma < 0.14) {
+        vec3 shadow = vec3(0.02, 0.03, 0.16);
+        vec3 mid = vec3(0.08, 0.42, 0.95);
+        vec3 high = vec3(1.0, 0.24, 0.12);
+        vec3 col = l < 0.5 ? mix(shadow, mid, l * 2.0)
+                           : mix(mid, high, (l - 0.5) * 2.0);
+        c = mix(c, col, 0.78);
+    }
+    return c;
+}
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -63,7 +76,7 @@ void main() {
     vec3 vcol = pow(clamp(video.rgb, 0.0, 1.0), vec3(0.72));
     vcol = mix(vcol, vec3(0.08, 0.075, 0.11), 0.10);
     // ASCII only: colour the glyph strokes, never the cell background.
-    vec3 ascii = graded(vcol) * coverage;
+    vec3 ascii = chromaColorize(graded(vcol)) * coverage;
     if (effectHue >= 0.0) {
         float luma = dot(graded(video.rgb), vec3(0.299, 0.587, 0.114));
         ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;
