@@ -1,8 +1,8 @@
 {
   "KPlugin": {
-    "Id": "asciiwake2",
-    "Name": "ASCII Wake",
-    "Description": "Glyphs move away from the pointer.",
+    "Id": "asciiwakeclick",
+    "Name": "ASCII Wake Click",
+    "Description": "Forwards desktop clicks to ASCII Wake.",
     "Category": "Appearance",
     "License": "GPL",
     "EnabledByDefault": false,

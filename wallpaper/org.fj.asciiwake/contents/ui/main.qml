@@ -48,6 +48,11 @@ WallpaperItem {
         return Math.max(16, Math.min(33, n))
     }
 
+    function clampDetail(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) ? Math.max(80, Math.min(300, n)) : 300
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -56,6 +61,10 @@ WallpaperItem {
     }
 
     property var maskRects: []
+    // A set VideoLoop always wins: never leave the old base image underneath.
+    property bool videoPaused: false
+
+    readonly property bool videoMode: root.configuration.VideoEnabled === true && String(root.configuration.VideoLoop || "").length > 0
     readonly property int conversion: {
         var c = Number(root.configuration.Conversion)
         return isFinite(c) ? c : 0
@@ -65,17 +74,19 @@ WallpaperItem {
         id: partialImage
         anchors.fill: parent
         asynchronous: true
-        source: "partial.png"
+        source: root.videoMode ? "" : "partial.png"
         fillMode: Image.Stretch
-        visible: root.conversion === 1 && status === Image.Ready
+        visible: !root.videoMode && root.conversion === 1 && status === Image.Ready
         cache: true
     }
 
     GlyphField {
         id: field
         anchors.fill: parent
-        overlayOnly: root.conversion === 1
-        asciiRects: root.conversion === 1 ? root.maskRects : []
+        videoColumns: root.videoMode ? root.clampDetail(root.configuration.Columns) : 0
+        videoRows: root.videoMode ? Math.max(18, Math.round(root.clampDetail(root.configuration.Columns) * 9 / 16)) : 0
+        overlayOnly: root.videoMode ? false : root.conversion === 1
+        asciiRects: root.videoMode ? [] : (root.conversion === 1 ? root.maskRects : [])
         radiusSetting: root.clampRadius(root.configuration.Radius)
         smoothMode: root.configuration.Smooth === 1 ? 1 : 0
         fitMode: root.configuration.Fit === 1 ? 1 : 0
@@ -91,6 +102,18 @@ WallpaperItem {
                 return -1
             return Math.max(0, Math.min(359, Math.round(h)))
         }
+        videoMode: root.videoMode
+        videoLoop: String(root.configuration.VideoLoop || "")
+        videoPaused: root.videoPaused
+        gradeContrast: Number(root.configuration.Contrast || 0)
+        gradeHue: Number(root.configuration.Hue || 0)
+        gradeSaturation: Number(root.configuration.Saturation || 0)
+        clickBurst: root.configuration.ClickBurst !== false
+        imageTintHue: root.configuration.ImageTint === true
+                      ? Math.max(0, Math.min(359, Math.round(Number(root.configuration.ImageTintHue || 200))))
+                      : -1
+        videoMosaic: root.videoMode && root.conversion === 1
+        videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
     }
 
     // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).
@@ -178,12 +201,19 @@ WallpaperItem {
         onTextMessageReceived: (message) => {
             try {
                 var p = JSON.parse(message)
-                if (p.x !== undefined) {
+                if (p.click && p.x !== undefined) {
+                    field.click(p.x * field.width / Math.max(1, Screen.width),
+                               p.y * field.height / Math.max(1, Screen.height))
+                } else if (p.x !== undefined) {
                     field.note(p.x * field.width / Math.max(1, Screen.width),
                                p.y * field.height / Math.max(1, Screen.height))
                 }
                 if (p.converted === false)
                     root.lastConvertRequest = "\u0000"
+                if (p.paused !== undefined)
+                    root.videoPaused = p.paused
+                if (p.videoMask)
+                    field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 if (p.mask)
                     root.maskRects = p.mask
                 if (p.partial)
@@ -229,4 +259,14 @@ WallpaperItem {
             root.pushPoll()
         }
     }
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        propagateComposedEvents: true
+        onPressed: (mouse) => {
+            field.click(mouse.x, mouse.y)
+            mouse.accepted = false
+        }
+    }
+
 }

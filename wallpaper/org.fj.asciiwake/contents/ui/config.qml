@@ -9,6 +9,9 @@ Kirigami.FormLayout {
     id: root
 
     property alias cfg_Image: imageField.text
+    property alias cfg_VideoLoop: videoLoopField.text
+    property alias cfg_VideoEnabled: videoEnabledBox.checked
+    property alias cfg_ClickBurst: clickBurstBox.checked
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
@@ -23,9 +26,83 @@ Kirigami.FormLayout {
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
     property int cfg_EffectHue: -1
+    property alias cfg_ImageTint: imageTintBox.checked
+    property alias cfg_ImageTintHue: imageTintHueSlider.value
     property string seenImage: ""
     property bool acceptImageChange: false
 
+    CheckBox {
+        id: clickBurstBox
+        text: "Click shockwave"
+        Kirigami.FormData.label: "Click:"
+    }
+
+    CheckBox {
+        id: videoEnabledBox
+        Kirigami.FormData.label: "Source:"
+        text: "Use video colour loop"
+    }
+
+    TextField {
+        id: videoLoopField
+        Kirigami.FormData.label: "Video loop:"
+        placeholderText: "/path/to/loop.webp"
+        enabled: videoEnabledBox.checked
+    }
+
+    Button {
+        text: "Choose video loop…"
+        enabled: videoEnabledBox.checked
+        onClicked: videoLoopPicker.open()
+    }
+
+    FileDialog {
+        id: videoLoopPicker
+        title: "Video or colour loop"
+        fileMode: FileDialog.OpenFile
+        options: FileDialog.ReadOnly
+        nameFilters: ["Video/WebP (*.webp *.mp4 *.mkv *.webm *.mov)", "All files (*)"]
+        onAccepted: {
+            var f = selectedFiles.length > 0 ? selectedFiles[0].toString() : selectedFile.toString()
+            var path = decodeURIComponent(f.replace(/^file:\/\//, ""))
+            if (videoSocket.status === WebSocket.Open) {
+                videoStatus.text = "Converting video…"
+                var detail = colsSpin.value
+                var videoRows = Math.max(18, Math.round(detail * 9 / 16))
+                videoSocket.sendTextMessage(JSON.stringify({
+                    videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10
+                }))
+            } else {
+                videoStatus.text = "Bridge is not running."
+            }
+        }
+    }
+
+    Label {
+        id: videoStatus
+        visible: text !== ""
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+
+    WebSocket {
+        id: videoSocket
+        url: "ws://127.0.0.1:8765"
+        active: true
+        onTextMessageReceived: (message) => {
+            try {
+                var p = JSON.parse(message)
+                if (p.videoReady) {
+                    videoLoopField.text = p.videoReady
+                    videoEnabledBox.checked = true
+                    videoStatus.text = "Video converted."
+                } else if (p.videoConverted === false) {
+                    videoStatus.text = "Conversion failed: " + (p.message || "")
+                }
+            } catch (e) {
+            }
+        }
+    }
     TextField {
         id: imageField
         Kirigami.FormData.label: "Image:"
@@ -114,6 +191,22 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Mouse:"
         model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble"]
     }
+    Button {
+        text: "Reset colors"
+        Kirigami.FormData.label: "Colors:"
+        onClicked: {
+            contrastSpin.value = 0
+            hueSpin.value = 0
+            saturationSpin.value = 0
+            root.cfg_EffectHue = -1
+            effectColorBox.currentIndex = 0
+            hueSlider.value = 200
+            root.cfg_ImageTint = false
+            imageTintBox.checked = false
+            imageTintHueSlider.value = 200
+        }
+    }
+
     ComboBox {
         id: effectColorBox
         Kirigami.FormData.label: "Effect color:"
@@ -142,6 +235,20 @@ Kirigami.FormLayout {
         else if (hh < 5) { r = x; b = c }
         else { r = c; b = x }
         return Qt.rgba(r + m, g + m, b + m, 1)
+    }
+    CheckBox {
+        id: imageTintBox
+        Kirigami.FormData.label: "Image tint:"
+        text: "Tint the whole static image"
+    }
+    Slider {
+        id: imageTintHueSlider
+        Kirigami.FormData.label: "Tint hue:"
+        from: 0
+        to: 359
+        stepSize: 1
+        enabled: imageTintBox.checked
+        Component.onCompleted: value = 200
     }
     Item {
         visible: effectColorBox.currentIndex === 1

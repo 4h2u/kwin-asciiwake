@@ -110,6 +110,17 @@ class Cursor(ServiceInterface):
     def Ping(self) -> "s":
         return "pong"
 
+    @signal()
+    def Paused(self, paused: "b") -> "b":
+        return [bool(paused)]
+
+    @method()
+    def SetPaused(self, paused: "b") -> "s":
+        self.Paused(bool(paused))
+        asyncio.get_running_loop().create_task(broadcast({"paused": bool(paused)}))
+        print(f"asciiwake-bridge: paused={bool(paused)}", flush=True)
+        return ""
+
     @method()
     def SetClick(self, x: "i", y: "i") -> "s":
         self.Click(int(x), int(y))
@@ -317,6 +328,49 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         print(f"asciiwake-bridge: convert ok={ok} msg={message!r} cols={cols} reload={bool(payload.get('chars'))}", flush=True)
 
 
+async def handle_video_convert(ws, requested: str, cols: int = 300,
+                                 rows: int = 169, fps: int = 15,
+                                 duration: float = 10.0) -> None:
+    async with CONVERT_LOCK:
+        source = requested.strip()
+        if source.startswith("file://"):
+            source = source[7:]
+        source_path = Path(source)
+        script = TOOLS / "video_convert.py"
+        if not script.is_file():
+            script = Path(__file__).resolve().parent / "video_convert.py"
+        stamp = f"{int(time.time())}-{hashlib.sha1(source.encode()).hexdigest()[:6]}"
+        out = PLUGIN / f"video-loop-{stamp}.webp"
+        await broadcast({"videoConverting": True, "source": source})
+        if not source_path.is_file() or not script.is_file():
+            await broadcast({"videoConverted": False,
+                             "message": "Video oder video_convert.py fehlt",
+                             "source": source})
+            return
+        cmd = [sys.executable, str(script), str(source_path),
+               "--out", str(out), "--cols", str(max(32, min(600, cols))),
+               "--rows", str(max(18, min(400, rows))),
+               "--fps", str(max(1, min(30, fps))),
+               "--duration", str(max(1.0, min(120.0, duration)))]
+        done = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: subprocess.run(cmd, capture_output=True, text=True))
+        ok = done.returncode == 0 and out.is_file()
+        mask_out = PLUGIN / f"video-mask-{stamp}.png"
+        if ok:
+            neutral = PLUGIN / "video-mask-neutral.png"
+            if neutral.is_file():
+                mask_out.write_bytes(neutral.read_bytes())
+            frame = PLUGIN / ".video-frame.png"
+            frame.unlink(missing_ok=True)
+            (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
+        await broadcast({"videoConverted": ok,
+                         "videoReady": str(out) if ok else "",
+                         "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
+                         "source": source,
+                         "message": (done.stderr or done.stdout or "")[-300:]})
+        print(f"asciiwake-bridge: video convert ok={ok} out={out}", flush=True)
+
+
 async def ws_handler(ws) -> None:
     CLIENTS.add(ws)
     try:
@@ -332,6 +386,11 @@ async def ws_handler(ws) -> None:
                 continue
             if "pollMs" in data:
                 note_poll(data.get("pollMs"))
+            if "videoConvert" in data:
+                asyncio.get_running_loop().create_task(handle_video_convert(
+                    ws, str(data.get("videoConvert") or ""),
+                    int(data.get("cols", 300)), int(data.get("rows", 169)),
+                    int(data.get("fps", 15)), float(data.get("duration", 10))))
             if "convert" in data:
                 asyncio.get_running_loop().create_task(handle_convert(
                     ws, str(data.get("convert") or ""),

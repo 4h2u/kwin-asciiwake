@@ -5,6 +5,18 @@
       http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
+    <entry name="ClickBurst" type="Bool">
+      <label>Click starts a shockwave</label>
+      <default>true</default>
+    </entry>
+    <entry name="VideoEnabled" type="Bool">
+      <label>Use video colour loop instead of the static image</label>
+      <default>false</default>
+    </entry>
+    <entry name="VideoLoop" type="String">
+      <label>Optional animated colour loop</label>
+      <default></default>
+    </entry>
     <entry name="Image" type="String">
       <label>Image path</label>
       <default></default>
@@ -48,6 +60,22 @@
     <entry name="Mouse" type="Int">
       <label>Pointer effect</label>
       <default>0</default>
+    </entry>
+    <entry name="ImageTint" type="Bool">
+      <label>Tint the whole static image</label>
+      <default>false</default>
+    </entry>
+    <entry name="ImageTintHue" type="Int">
+      <label>Whole-image tint hue</label>
+      <default>200</default>
+    </entry>
+    <entry name="MouseTint" type="Bool">
+      <label>Tint the static mouse effect</label>
+      <default>false</default>
+    </entry>
+    <entry name="MouseHue" type="Int">
+      <label>Mouse effect tint hue</label>
+      <default>200</default>
     </entry>
     <entry name="EffectHue" type="Int">
       <label>Effect hue, -1 keeps the photo color</label>
