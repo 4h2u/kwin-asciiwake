@@ -9,5 +9,6 @@
     "EnabledByDefault": false,
     "Version": "1.0"
   },
-  "X-KDE-Ordering": 60
+  "X-KDE-Ordering": 60,
+  "X-Plasma-API": "declarativescript"
 }
