@@ -27,8 +27,9 @@ float snapChannel(float v) {
         float u = (min(v, 1.0) - 0.9) / 0.1;
         v = 0.9 + pow(u, 0.55) * 0.1;
     } else if (v <= 0.12) {
+        // Video shadows: lift instead of the static image's black crush.
         float u = max(0.0, v) / 0.12;
-        v = pow(u, 1.4) * 0.12;
+        v = pow(u, 0.78) * 0.17;
     }
     return clamp(v, 0.0, 1.0);
 }
@@ -58,8 +59,11 @@ void main() {
     vec2 cell = (floor(qt_TexCoord0 * grid) + 0.5) / grid;
     vec4 mask = texture(maskTexture, qt_TexCoord0);
     vec4 video = texture(videoTexture, cell);
-    float coverage = max(mask.r, max(mask.g, mask.b));
-    vec3 ascii = graded(video.rgb) * coverage;
+    float coverage = clamp(max(mask.r, max(mask.g, mask.b)) * 1.28, 0.0, 1.0);
+    vec3 vcol = pow(clamp(video.rgb, 0.0, 1.0), vec3(0.72));
+    vcol = mix(vcol, vec3(0.08, 0.075, 0.11), 0.10);
+    // Fill the cell with colour too; glyph strokes stay fully lit.
+    vec3 ascii = graded(vcol) * (0.30 + 0.70 * coverage);
     if (effectHue >= 0.0) {
         float luma = dot(graded(video.rgb), vec3(0.299, 0.587, 0.114));
         ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;

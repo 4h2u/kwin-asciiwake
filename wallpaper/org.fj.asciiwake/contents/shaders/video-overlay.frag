@@ -24,8 +24,9 @@ float snapChannel(float v) {
         float u = (min(v, 1.0) - 0.9) / 0.1;
         v = 0.9 + pow(u, 0.55) * 0.1;
     } else if (v <= 0.12) {
+        // Video shadows: lift instead of the static image's black crush.
         float u = max(0.0, v) / 0.12;
-        v = pow(u, 1.4) * 0.12;
+        v = pow(u, 0.78) * 0.17;
     }
     return clamp(v, 0.0, 1.0);
 }
@@ -53,9 +54,10 @@ vec3 graded(vec3 c) {
 void main() {
     vec4 o = texture(overlayTexture, qt_TexCoord0);
     vec4 v = texture(videoTexture, qt_TexCoord0);
-    float glyph = max(o.r, max(o.g, o.b));
+    float glyph = clamp(max(o.r, max(o.g, o.b)) * 1.20, 0.0, 1.0);
     // Keep the actual per-cell video colour; only EffectHue may override it.
-    vec3 tint = graded(v.rgb);
+    vec3 vcol = pow(clamp(v.rgb, 0.0, 1.0), vec3(0.78));
+    vec3 tint = graded(vcol);
     if (effectHue >= 0.0) tint = hueRotate(vec3(1.0, 0.3, 0.15), effectHue);
     fragColor = vec4(tint * glyph, o.a) * qt_Opacity;
 }
