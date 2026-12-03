@@ -35,5 +35,6 @@ Backups liegen unter `~/.local/share/kwin-asciiwake-backup/mouse-fix-<stamp>/`.
 - `asciiwakeclick.so` stürzt beim **Entladen** weiterhin in
   `EffectsHandler::unloadEffect` ab (SIGSEGV). Der Fix verhindert nur den
   zweiten `loadEffect`, nicht den Unload selbst.
-- Effektfarbe (nur bewegte Zellen) ist im letzten Grok-Stand bewusst
-  zurückgerollt.
+- Effektfarbe: bewegte Zellen bekommen jetzt die volle Neon-Farbe des
+  gewählten Hue (gesättigt, heller Kern, weicher Halo); ruhende Zeichen
+  behalten ihre Bildfarbe.
