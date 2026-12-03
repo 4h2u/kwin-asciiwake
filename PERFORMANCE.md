@@ -92,3 +92,27 @@ Bridge-Rate 8→16 ms → Ticker auf 60 Hz → `stepWave` ohne Allokationen.
 
 **Baseline (idle, statisches Wallpaper):** plasmashell 44 Ticks/5 s (~8.8 %),
 kwin_wayland 58 Ticks/5 s (~11.6 %).
+
+
+## Umgesetzt: grobe Bewegungsmaske (`fc42c7a`)
+
+- `GlyphField.qml`: zweites Canvas `motionMask` (Zellen/4) markiert jeden
+  4×4-Block, der eine verschobene Zelle innerhalb ±3 Zellen enthält;
+  `ShaderEffectSource motionMaskTex`, Update zusammen mit `videoDisplace`.
+- `VideoField.qml`: `motionSource`, `motionEnabled`, `motionGrid`.
+- `recolor.frag`: `useMotion`/`motionGrid`; in Ruheblöcken läuft die Schleife
+  nur über die eigene Zelle (`lo = hi = 0`).
+
+### Messung (Klick-Sturm, 8 s, Burst an, 3 Läufe)
+
+| | GPU | plasmashell-Ticks | kwin-Ticks |
+|---|---|---|---|
+| Maske aus | 45–47 % | 533–648 | 111–149 |
+| Maske an | 20–27 % | 431–449 | 89–98 |
+
+Ruhebild mit/ohne Maske: **0 Pixel Differenz** (ImageMagick AE, Panel
+ausgeschnitten).
+
+Der Klick-Sturm ist ein Surrogat für echte Mausbewegung: auch er verschiebt
+nur einen Ring von Zellen, also markiert die Maske nur einen kleinen Teil des
+Bildes – der reale Hover-Effekt verhält sich gleich.
