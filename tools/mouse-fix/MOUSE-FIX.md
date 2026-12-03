@@ -24,11 +24,12 @@ Basis: `187a263` (main, letzter als stabil bestätigter Build).
 ## Rollback
 
 ```bash
-tools/mouse-fix/rollback.sh            # Repo → main, installierte Dateien zurück
+tools/mouse-fix/rollback.sh            # Repo + installierte Dateien auf stable-187a263
+git -C /home/fj/Schreibtisch/kwin-alpha-patch switch main   # zurück zur neuen Version
 ```
 
-Backups liegen unter `~/.local/share/kwin-asciiwake-backup/mouse-fix-<stamp>/`.
-`main` wurde nicht angefasst; der Branch ist gepusht.
+Der Rollback benutzt den Tag `stable-187a263` (letzter stabiler Build) und
+stellt Wallpaper, Shader, Bridge, KWin-Skript und Loader daraus wieder her.
 
 ## Offen
 
