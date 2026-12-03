@@ -190,7 +190,7 @@ Kirigami.FormLayout {
     ComboBox {
         id: mouseBox
         Kirigami.FormData.label: "Mouse:"
-        model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble"]
+        model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave"]
     }
     Button {
         text: "Reset colors"

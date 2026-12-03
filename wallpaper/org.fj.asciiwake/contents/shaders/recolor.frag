@@ -15,6 +15,8 @@ layout(std140, binding = 0) uniform buf {
     float atlasLevels;
     vec2 atlasSize;
     float displaceScale;
+    float edgeBoost;
+    float dither;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -36,11 +38,26 @@ vec3 graded(vec3 c) {
         c = hueRotate(c, gradeHue);
     return clamp(c, 0.0, 1.0);
 }
-float atlasInkLocal(vec2 local, float luma) {
+float bayer4(vec2 p) {
+    vec2 q = floor(mod(p, 4.0));
+    float v = mod(q.x, 2.0) * 0.5;
+    v += mod(q.y, 2.0) * 0.25;
+    v += mod(floor(q.x * 0.5), 2.0) * 0.125;
+    v += mod(floor(q.y * 0.5), 2.0) * 0.0625;
+    return v;
+}
+float cellLuma(vec2 src) {
+    if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
+        return 0.0;
+    vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
+    return dot(col, vec3(0.299, 0.587, 0.114));
+}
+float atlasInkLocal(vec2 local, float luma, vec2 src) {
     float levels = max(atlasLevels, 2.0);
-    // Clip rank, same idea as the static quantile: one glyph per brightness
-    // band of this loop, stable across frames.
     float rank = texture(lutTexture, vec2((clamp(luma, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).r;
+    if (dither > 0.001)
+        rank += (bayer4(src) - 0.5) * dither / (levels - 1.0);
+    rank = clamp(rank, 0.0, 1.0);
     float g = clamp(floor(rank * (levels - 1.0) + 0.5), 0.0, levels - 1.0);
     vec2 cellPx = vec2(atlasSize.x / levels, atlasSize.y);
     vec2 localPx = clamp(local, vec2(0.0), vec2(1.0)) * cellPx;
@@ -76,7 +93,13 @@ void main() {
                 if (local.x < 0.0 || local.y < 0.0 || local.x >= 1.0 || local.y >= 1.0)
                     continue;
                 vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
-                float ink = atlasInkLocal(local, dot(col, vec3(0.299, 0.587, 0.114)));
+                float inkLuma = dot(col, vec3(0.299, 0.587, 0.114));
+                if (i == 0 && j == 0 && edgeBoost > 0.001) {
+                    float e = abs(cellLuma(src + vec2(1.0, 0.0)) - cellLuma(src + vec2(-1.0, 0.0)));
+                    e += abs(cellLuma(src + vec2(0.0, 1.0)) - cellLuma(src + vec2(0.0, -1.0)));
+                    inkLuma = clamp(inkLuma + min(e * edgeBoost, 0.35), 0.0, 1.0);
+                }
+                float ink = atlasInkLocal(local, inkLuma, src);
                 if (ink > best) {
                     best = ink;
                     bestColor = col;

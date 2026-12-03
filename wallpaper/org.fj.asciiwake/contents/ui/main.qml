@@ -94,7 +94,7 @@ WallpaperItem {
             var m = root.configuration.Mouse
             if (m === undefined || m === null)
                 return 0
-            return Math.max(0, Math.min(6, Math.round(m)))
+            return Math.max(0, Math.min(7, Math.round(m)))
         }
         effectHue: {
             var h = root.configuration.EffectHue

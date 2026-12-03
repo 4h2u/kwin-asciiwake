@@ -264,6 +264,8 @@ Item {
     onMouseModeChanged: {
         body = ({})
         live = 0
+        wave = ({})
+        waveLive = 0
     }
 
     function physics() {
@@ -359,7 +361,7 @@ Item {
                     b.vx = 0
                     b.vy = 0
                     b.ch = ramp.charAt(((nowMs / 50 + i2) | 0) % ramp.length)
-                } else {
+                } else if (mouseMode !== 7) {
                     b.vx += nx * force
                     b.vy += ny * force
                     b.ch = ""
@@ -453,6 +455,12 @@ Item {
     }
 
     function stepBurst() {
+        if (mouseMode === 7)
+            stepWave()
+        else if (waveLive > 0) {
+            wave = ({})
+            waveLive = 0
+        }
         if (burstLeft <= 0)
             return
         var band = Math.max(18 * fit, burstSpeed * 1.6)
@@ -493,12 +501,92 @@ Item {
                 var impulse = (16 + 12 * away) * fit * (1 + burstR / Math.max(1, burstLimit))
                 body[i].vx += nx * impulse
                 body[i].vy += ny * impulse
+                if (mouseMode === 7)
+                    waveImpulse(c, r, 1.6)
                 kicked++
             }
         }
         burstR += Math.max(8, burstSpeed)
         burstLeft--
     }
+    property var wave: ({})
+    property int waveLive: 0
+    readonly property int waveCap: 900
+
+    function waveAt(i) {
+        var w = wave[i]
+        return w ? w.h : 0
+    }
+
+    function waveImpulse(col, row, amount) {
+        if (col < 0 || row < 0 || col >= columns || row >= rows || waveLive >= waveCap)
+            return
+        var i = row * columns + col
+        var w = wave[i]
+        if (!w) {
+            w = { h: 0, v: 0 }
+            wave[i] = w
+            waveLive++
+        }
+        w.v += amount
+    }
+
+    function waveOffset(col, row) {
+        var i = row * columns + col
+        var hL = col > 0 ? waveAt(i - 1) : 0
+        var hR = col < columns - 1 ? waveAt(i + 1) : 0
+        var hU = row > 0 ? waveAt(i - columns) : 0
+        var hD = row < rows - 1 ? waveAt(i + columns) : 0
+        return { x: (hR - hL) * 1.6, y: (hD - hU) * 1.6 }
+    }
+
+    function stepWave() {
+        if (Date.now() - lastInput < 160 && pointerX >= 0 && !overlayOnly && columns > 0) {
+            var gx = videoMode ? 0 : contentX
+            var gy = videoMode ? 0 : contentY
+            var gcw = videoMode ? width / Math.max(1, columns) : Math.max(0.001, cw)
+            var gch = videoMode ? height / Math.max(1, rows) : Math.max(0.001, ch)
+            waveImpulse(Math.floor((pointerX - gx) / gcw), Math.floor((pointerY - gy) / gch), 0.45)
+        }
+        if (waveLive <= 0)
+            return
+        var tension = 0.08
+        var damp = 0.86
+        var next = ({})
+        var nlive = 0
+        var cols = columns
+        for (var key in wave) {
+            var i = +key
+            var w = wave[key]
+            var col = i % cols
+            var row = (i / cols) | 0
+            var hL = col > 0 ? waveAt(i - 1) : w.h
+            var hR = col < cols - 1 ? waveAt(i + 1) : w.h
+            var hU = row > 0 ? waveAt(i - cols) : w.h
+            var hD = row < rows - 1 ? waveAt(i + cols) : w.h
+            var v = (w.v + (hL + hR + hU + hD - 4 * w.h) * tension) * damp
+            var h = w.h + v
+            if (Math.abs(h) + Math.abs(v) < 0.03 || nlive >= waveCap)
+                continue
+            next[i] = { h: h, v: v }
+            nlive++
+            if (Math.abs(h) > 0.08) {
+                var nbs = [i - 1, i + 1, i - cols, i + cols]
+                for (var n = 0; n < 4; ++n) {
+                    var ni = nbs[n]
+                    if (ni < 0 || ni >= cols * rows || next[ni] || nlive >= waveCap)
+                        continue
+                    if (n < 2 && ((ni / cols) | 0) !== row)
+                        continue
+                    next[ni] = wave[ni] ? { h: wave[ni].h, v: wave[ni].v } : { h: 0, v: 0 }
+                    nlive++
+                }
+            }
+        }
+        wave = next
+        waveLive = nlive
+    }
+
 
 
     Rectangle {
@@ -549,6 +637,23 @@ Item {
                 var gv = Math.round(128 + oy / scale * 127)
                 ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
                 ctx.fillRect(col, row, 1, 1)
+            }
+            for (var wkey in root.wave) {
+                var wi = +wkey
+                var wc = wi % root.columns
+                var wr = (wi / root.columns) | 0
+                if (wc < 0 || wr < 0 || wc >= width || wr >= height)
+                    continue
+                var off = root.waveOffset(wc, wr)
+                var wb = root.body[wi]
+                var bx = wb ? wb.x / pcw : 0
+                var by = wb ? wb.y / pch : 0
+                var wox = Math.max(-scale, Math.min(scale, bx + off.x))
+                var woy = Math.max(-scale, Math.min(scale, by + off.y))
+                var wrv = Math.round(128 + wox / scale * 127)
+                var wgv = Math.round(128 + woy / scale * 127)
+                ctx.fillStyle = "rgb(" + wrv + "," + wgv + ",255)"
+                ctx.fillRect(wc, wr, 1, 1)
             }
         }
     }
@@ -788,11 +893,14 @@ Item {
                     break
                 }
             }
+            if (root.waveLive > 0)
+                moving = true
             if (!moving && Date.now() - root.lastInput > 350) {
                 running = false
-                // clean idle: remove active cells and hide both overlays
                 root.body = ({})
                 root.live = 0
+                root.wave = ({})
+                root.waveLive = 0
                 overlay.visible = false
                 videoOverlay.visible = false
             }

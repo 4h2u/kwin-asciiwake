@@ -22,6 +22,8 @@ Item {
     property real gradeHue: 0
     property real gradeSaturation: 0
     property real gradeBrightness: 0
+    property real edgeBoost: 0.25
+    property real dither: 1
     property bool mosaicEnabled: false
     property var mosaicRects: []
     onMosaicRectsChanged: mosaicMask.requestPaint()
@@ -168,6 +170,8 @@ Item {
         property real atlasMode: root.atlasMode
         property real atlasLevels: root.atlasLevels
         property vector2d atlasSize: Qt.vector2d(atlas.sourceSize.width > 1 ? atlas.sourceSize.width : 320, atlas.sourceSize.height > 1 ? atlas.sourceSize.height : 32)
+        property real edgeBoost: root.edgeBoost
+        property real dither: root.dither
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }
