@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Window
 import "glyphcells.js" as Cells
 
-// ASCII-Physik: Cursor ist ein Repulsor. Basis ist ein einmal gerendertes PNG;
-// nur die bewegten Zeichen sind dynamische Text-Items (keine Fullscreen-Canvas).
+// Resting picture is one PNG. Moved glyphs are redrawn on a small canvas
+// around the cursor, not a fullscreen one uploaded every frame.
 Item {
     id: root
 
@@ -172,6 +172,62 @@ Item {
         live = 0
     }
 
+    function placeOverlay() {
+        var box = 512
+        var minX = pointerX
+        var minY = pointerY
+        var maxX = pointerX
+        var maxY = pointerY
+        for (var key in body) {
+            var b = body[key]
+            var i = +key
+            var col = i % columns
+            var row = (i / columns) | 0
+            var hx = contentX + col * cw
+            var hy = contentY + row * ch
+            var ex = hx + (b.x || 0)
+            var ey = hy + (b.y || 0)
+            minX = Math.min(minX, hx - 2, ex - 2)
+            minY = Math.min(minY, hy - 2, ey - 2)
+            maxX = Math.max(maxX, hx + cw + 4, ex + cw + 4)
+            maxY = Math.max(maxY, hy + ch + 4, ey + ch + 4)
+        }
+        if (burstLeft > 0 && burstR > 0) {
+            minX = Math.min(minX, burstX - burstR - 4)
+            minY = Math.min(minY, burstY - burstR - 4)
+            maxX = Math.max(maxX, burstX + burstR + 4)
+            maxY = Math.max(maxY, burstY + burstR + 4)
+        }
+        var w, h, x, y
+        if (maxX - minX <= box && maxY - minY <= box) {
+            w = Math.min(box, width)
+            h = Math.min(box, height)
+            x = pointerX - w / 2
+            y = pointerY - h / 2
+            if (minX < x)
+                x = minX
+            if (minY < y)
+                y = minY
+            if (maxX > x + w)
+                x = maxX - w
+            if (maxY > y + h)
+                y = maxY - h
+        } else {
+            x = minX
+            y = minY
+            w = maxX - minX
+            h = maxY - minY
+        }
+        x = Math.max(0, Math.min(Math.max(0, width - 1), Math.floor(x)))
+        y = Math.max(0, Math.min(Math.max(0, height - 1), Math.floor(y)))
+        w = Math.max(1, Math.min(width - x, Math.ceil(w)))
+        h = Math.max(1, Math.min(height - y, Math.ceil(h)))
+        overlay.x = x
+        overlay.y = y
+        overlay.width = w
+        overlay.height = h
+    }
+
     function paintItems() {
         if (partial) {
             overlay.visible = false
@@ -181,10 +237,11 @@ Item {
             overlay.visible = false
             return
         }
-        if (videoMode) {
+        if (videoMode || !overlayOnly) {
             overlay.visible = false
             return
         }
+        placeOverlay()
         overlay.visible = true
         overlay.requestPaint()
     }
@@ -362,7 +419,7 @@ Item {
             }
         }
         stepBurst()
-        if (videoMode)
+        if (videoMode || !overlayOnly)
             videoDisplace.requestPaint()
         paintItems()
     }
@@ -474,11 +531,11 @@ Item {
             var ctx = getContext("2d")
             ctx.fillStyle = "#808080"
             ctx.fillRect(0, 0, width, height)
-            if (!root.videoMode || root.width <= 0 || root.height <= 0)
+            if (root.width <= 0 || root.height <= 0 || root.overlayOnly)
                 return
             var scale = 3.0
-            var pcw = root.width / Math.max(1, root.columns)
-            var pch = root.height / Math.max(1, root.rows)
+            var pcw = root.videoMode ? root.width / Math.max(1, root.columns) : Math.max(0.001, root.cw)
+            var pch = root.videoMode ? root.height / Math.max(1, root.rows) : Math.max(0.001, root.ch)
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
@@ -530,14 +587,39 @@ Item {
         displaceScale: 3.0
     }
 
-    Image {
-        id: base
-        visible: !root.videoMode && !root.partial && !root.overlayOnly
+    VideoField {
+        id: stillBase
         x: root.contentX
         y: root.contentY
-        width: root.contentW
-        height: root.contentH
-        source: root.videoMode ? "" : "base.png"
+        width: Math.max(1, root.contentW)
+        height: Math.max(1, root.contentH)
+        visible: !root.videoMode && !root.partial && !root.overlayOnly && root.contentW > 1
+        colorSource: "cell-color.png"
+        lutSource: "static-lut.png"
+        nearestColor: true
+        maskSource: root.videoMaskSource
+        atlasSource: "density-atlas.png"
+        atlasMode: 1
+        atlasLevels: 10
+        columns: root.columns
+        rows: root.rows
+        fitMode: 1
+        effectHue: -1
+        gradeContrast: root.gradeContrast
+        gradeHue: root.gradeHue
+        gradeSaturation: root.gradeSaturation
+        gradeBrightness: root.gradeBrightness
+        paused: true
+        playing: false
+        mosaicEnabled: false
+        displaceSource: videoDisplaceTex
+        displaceScale: 3.0
+    }
+
+    Image {
+        id: base
+        visible: false
+        source: ""
         fillMode: Image.Stretch
         cache: true
         asynchronous: false
@@ -559,17 +641,19 @@ Item {
         colors = p.colors
         body = {}
         live = 0
-        base.cache = false
-        var url = Qt.resolvedUrl("base.png").toString().split("?")[0]
-        base.source = ""
-        base.source = url + "?t=" + p.reload
+        var cell = Qt.resolvedUrl("cell-color.png").toString().split("?")[0]
+        var lut = Qt.resolvedUrl("static-lut.png").toString().split("?")[0]
+        stillBase.colorSource = ""
+        stillBase.lutSource = ""
+        stillBase.colorSource = cell + "?t=" + p.reload
+        stillBase.lutSource = lut + "?t=" + p.reload
     }
 
     Canvas {
         id: overlay
-        anchors.fill: parent
+        width: 512
+        height: 512
         visible: false
-        
         renderStrategy: Canvas.Immediate
         onPaint: {
             var ctx = getContext("2d")
@@ -578,6 +662,8 @@ Item {
             ctx.font = size + "px '" + root.family + "'"
             ctx.textAlign = "left"
             ctx.textBaseline = "middle"
+            var ox = overlay.x
+            var oy = overlay.y
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
@@ -586,21 +672,21 @@ Item {
                     continue
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
-                var ex = root.contentX + col * root.cw
-                var ey = root.contentY + row * root.ch
-                if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
+                var lx = root.contentX + col * root.cw - ox
+                var ly = root.contentY + row * root.ch - oy
+                if (lx < -root.cw || ly < -root.ch || lx > width || ly > height)
                     continue
                 ctx.fillStyle = "#000000"
-                ctx.fillRect(ex - 1, ey - 1, root.cw + 2, root.ch + 2)
+                ctx.fillRect(lx - 1, ly - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = b.burst ? "#eaffff" : root.colors[i]
-                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+                ctx.fillText(glyph, lx + b.x, ly + b.y + root.ch * 0.55)
             }
             if (root.burstLeft > 0 && root.burstR > 0) {
                 ctx.strokeStyle = "#7ffcff"
                 ctx.lineWidth = Math.max(2, 3 * root.fit)
                 ctx.globalAlpha = Math.max(0.15, root.burstLeft / 80)
                 ctx.beginPath()
-                ctx.arc(root.burstX, root.burstY, root.burstR, 0, Math.PI * 2)
+                ctx.arc(root.burstX - ox, root.burstY - oy, root.burstR, 0, Math.PI * 2)
                 ctx.stroke()
                 ctx.globalAlpha = 1
             }
@@ -709,7 +795,6 @@ Item {
                 root.live = 0
                 overlay.visible = false
                 videoOverlay.visible = false
-                videoOverlay.requestPaint()
             }
         }
     }

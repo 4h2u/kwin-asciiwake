@@ -5,10 +5,11 @@ import QtQuick
 // Set atlasMode back to 0 to restore the fixed mask without reverting the branch.
 Item {
     id: root
-    anchors.fill: parent
     clip: true
 
     property url colorSource: ""
+    property url lutSource: "ramp-lut.png"
+    property bool nearestColor: false
     property url maskSource: ""
     property int columns: 300
     property int rows: 169
@@ -54,6 +55,7 @@ Item {
         anchors.fill: parent
         source: root.colorSource
         fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
+        smooth: !root.nearestColor
         playing: root.playing && !root.paused
         cache: false
         visible: false
@@ -127,7 +129,7 @@ Item {
         x: -4096
         width: 256
         height: 1
-        source: "ramp-lut.png"
+        source: root.lutSource
         fillMode: Image.Stretch
         smooth: false
         asynchronous: false

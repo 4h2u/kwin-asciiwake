@@ -16,6 +16,40 @@ from glyph_fit import fit_grid, ink_and_fill, source_size
 RAMP = " .:-=+*#%@"
 
 
+def write_still_textures(js_path: Path, cols: int, rows: int,
+                          rgbs: list[tuple[int, int, int]], lums: list[float]) -> None:
+    """Cell colours and a rank LUT so the static image can use the video shader."""
+    import struct
+    import zlib
+
+    def png(path: Path, w: int, h: int, rgb: bytes) -> None:
+        def chunk(tag: bytes, data: bytes) -> bytes:
+            return (struct.pack(">I", len(data)) + tag + data
+                    + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+        raw = b"".join(b"\x00" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h))
+        path.write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9))
+            + chunk(b"IEND", b""))
+
+    rgb = bytearray()
+    for r, g, b in rgbs:
+        rgb += bytes((r, g, b))
+    png(js_path.with_name("cell-color.png"), cols, rows, bytes(rgb))
+    hist = [0] * 256
+    for lum in lums:
+        hist[min(255, int(lum))] += 1
+    total = max(1, len(lums))
+    acc = 0
+    lut = bytearray()
+    for count in hist:
+        acc += count
+        rank = 0 if total < 2 else (acc - 1) / (total - 1)
+        v = max(0, min(255, round(rank * 255)))
+        lut += bytes((v, v, v))
+    png(js_path.with_name("static-lut.png"), 256, 1, bytes(lut))
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
@@ -77,6 +111,7 @@ def main() -> int:
         "var colors = [" + ",".join(f'"{c}"' for c in colors) + "];\n",
         encoding="utf-8",
     )
+    write_still_textures(out, cols, rows, rgbs, lums)
     print(f"{out}: {cols}x{rows} = {cols*rows} glyphs from {src_w}x{src_h}")
     return 0
 
