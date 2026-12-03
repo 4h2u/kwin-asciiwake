@@ -421,8 +421,10 @@ Item {
             }
         }
         stepBurst()
-        if (videoMode || !overlayOnly)
+        if (videoMode || !overlayOnly) {
             videoDisplace.requestPaint()
+            motionMask.requestPaint()
+        }
         paintItems()
     }
     property real burstX: -1
@@ -668,6 +670,64 @@ Item {
         smooth: false
     }
 
+    // Coarse 4x4-cell map of "something moves within three cells". The shader
+    // takes its 7x7 neighbour loop only where this map is set, and just its
+    // own cell everywhere else. A moved glyph can reach three cells, so every
+    // moved cell marks the blocks of [c-3 .. c+3].
+    Canvas {
+        id: motionMask
+        x: -8192
+        width: Math.max(1, Math.ceil(root.columns / 4))
+        height: Math.max(1, Math.ceil(root.rows / 4))
+        visible: true
+        opacity: 0.01
+        renderStrategy: Canvas.Immediate
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.fillStyle = "#000000"
+            ctx.fillRect(0, 0, width, height)
+            if (root.width <= 0 || root.height <= 0 || root.overlayOnly)
+                return
+            var pcw = root.videoMode ? root.width / Math.max(1, root.columns) : Math.max(0.001, root.cw)
+            var pch = root.videoMode ? root.height / Math.max(1, root.rows) : Math.max(0.001, root.ch)
+            ctx.fillStyle = "#ffffff"
+            function mark(col, row, ox, oy) {
+                if (Math.abs(ox) < 0.001 && Math.abs(oy) < 0.001)
+                    return
+                var c0 = Math.max(0, Math.floor((col - 3) / 4))
+                var c1 = Math.min(width - 1, Math.floor((col + 3) / 4))
+                var r0 = Math.max(0, Math.floor((row - 3) / 4))
+                var r1 = Math.min(height - 1, Math.floor((row + 3) / 4))
+                ctx.fillRect(c0, r0, c1 - c0 + 1, r1 - r0 + 1)
+            }
+            for (var key in root.body) {
+                var b = root.body[key]
+                var i = +key
+                mark(i % root.columns, (i / root.columns) | 0, b.x / pcw, b.y / pch)
+            }
+            for (var wkey in root.wave) {
+                var wi = +wkey
+                var wc = wi % root.columns
+                var wr = (wi / root.columns) | 0
+                var off = root.waveOffset(wc, wr)
+                var wb = root.body[wi]
+                var bx = wb ? wb.x / pcw : 0
+                var by = wb ? wb.y / pch : 0
+                mark(wc, wr, bx + off.x, by + off.y)
+            }
+        }
+    }
+    ShaderEffectSource {
+        id: motionMaskTex
+        sourceItem: motionMask
+        width: Math.max(1, Math.ceil(root.columns / 4))
+        height: Math.max(1, Math.ceil(root.rows / 4))
+        textureSize: Qt.size(Math.max(1, Math.ceil(root.columns / 4)), Math.max(1, Math.ceil(root.rows / 4)))
+        live: true
+        hideSource: true
+        smooth: false
+    }
+
     VideoField {
         id: videoBase
         anchors.fill: parent
@@ -690,6 +750,8 @@ Item {
         mosaicRects: root.videoMosaicRects
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
+        motionSource: motionMaskTex
+        motionEnabled: true
     }
 
     VideoField {
@@ -719,6 +781,8 @@ Item {
         mosaicEnabled: false
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
+        motionSource: motionMaskTex
+        motionEnabled: true
     }
 
     Image {
