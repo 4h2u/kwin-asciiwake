@@ -58,3 +58,37 @@ Risiko und einen kurzen Code-Sketch. Prüfe besonders, ob die 7x7-Schleife
 verkürzt werden kann (displaceScale=3.0, Zellgröße ~6.4 px) und ob nicht
 verschobene Nachbarzellen übersprungen werden dürfen."
 ```
+
+
+## Review vom 2026-12-03 (Gemini)
+
+**Neon nicht erreichbar.** `gemini-4-neon` läuft sowohl über den DSH-Subagenten
+als auch direkt gegen `generativelanguage.googleapis.com` in einen Timeout
+(> 2 min, auch mit `streamGenerateContent`). `gemini-4-carbon` und
+`gemini-4-hydrogen` antworten in 2–10 s. Die DSH-Modellauswahl wurde dafür
+aktiviert (`subagent-model-selection-settings`, Routen `google/gemini-4-*` und
+`deepseek-official/deepseek-flash`).
+
+**Carbon-Befund, gegengeprüft:**
+
+1. **Radius ±3 ist exakt richtig.** Mit `home = floor(pix)`, `f = pix - home`
+   in `[0,1)` und `off` in `[-3,3]` folgt aus `0 <= f - idx - off < 1`:
+   `idx >= -3` und `idx <= 3`. ±4 wäre unnötig. (Carbon widersprach sich:
+   erste Antwort ±4, zweite ±3 – die Rechnung entscheidet.)
+2. **`!moved`-Skip ist *nicht* verlustfrei**, wenn `moved` mit
+   `dot(off,off) > 0.01` geprüft wird: Verschiebungen bis 0.1 Zellen ragen in
+   die Nachbarzelle. Bei exakt `off == 0` verwirft der `local`-Test die
+   Nachbarn ohnehin schon.
+3. **Größter Hebel: grobe Bewegungsmaske.** Ein Max-/Mip-Kanal der
+   300×101-Displacement-Textur sagt pro Region, ob überhaupt etwas verschoben
+   ist. In Ruhebereichen schrumpft die Schleife von 49 auf 1 Iteration, ohne
+   Bildänderung.
+4. **`graded()` nur einmal** auf den Gewinner anwenden, `luma` roh pro
+   Kandidat. Spart 48 Grading-Durchläufe pro Pixel.
+5. **`texelFetch` + Clamp** statt Branch im inneren Loop (klein).
+
+**Reihenfolge nach Wirkung:** (3) Grobmaske → (4) Grading hoisten →
+Bridge-Rate 8→16 ms → Ticker auf 60 Hz → `stepWave` ohne Allokationen.
+
+**Baseline (idle, statisches Wallpaper):** plasmashell 44 Ticks/5 s (~8.8 %),
+kwin_wayland 58 Ticks/5 s (~11.6 %).
