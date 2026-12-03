@@ -30,6 +30,11 @@ vec3 hueRotate(vec3 c, float deg) {
     vec3 k = vec3(0.57735026919);
     return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
 }
+// Fully saturated hue: the neon palette for moved glyphs.
+vec3 neonHue(float deg) {
+    float h = mod(deg, 360.0) / 60.0;
+    return clamp(abs(mod(h + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+}
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -79,20 +84,34 @@ void main() {
     float luma = dot(gradedVideo, vec3(0.299, 0.587, 0.114));
     float coverage = max(mask.r, max(mask.g, mask.b));
     vec3 inkColor = gradedVideo;
+    vec3 halo = vec3(0.0);
     if (atlasMode > 0.5) {
         vec2 pix = qt_TexCoord0 * grid;
         vec2 home = floor(pix);
         float best = 0.0;
         vec3 bestColor = gradedVideo;
+        vec3 neon = effectHue >= 0.0 ? neonHue(effectHue) : vec3(0.0);
+        float glow = 0.0;
         for (int j = -3; j <= 3; ++j) {
             for (int i = -3; i <= 3; ++i) {
                 vec2 src = home + vec2(float(i), float(j));
                 if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
                     continue;
-                vec2 local = pix - src - cellOffset(src);
+                vec2 off = cellOffset(src);
+                bool moved = effectHue >= 0.0 && dot(off, off) > 0.01;
+                if (moved)
+                    glow += exp(-0.45 * float(i * i + j * j));
+                vec2 local = pix - src - off;
                 if (local.x < 0.0 || local.y < 0.0 || local.x >= 1.0 || local.y >= 1.0)
                     continue;
                 vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
+                // Only glyphs the pointer actually moves turn neon. A resting
+                // cell has a zero offset, so the glow clears itself.
+                if (moved) {
+                    float movedLuma = dot(col, vec3(0.299, 0.587, 0.114));
+                    float core = pow(clamp(movedLuma, 0.0, 1.0), 2.0);
+                    col = neon * (0.55 + 0.45 * movedLuma) + vec3(0.55) * core;
+                }
                 float inkLuma = dot(col, vec3(0.299, 0.587, 0.114));
                 if (i == 0 && j == 0 && edgeBoost > 0.001) {
                     float e = abs(cellLuma(src + vec2(1.0, 0.0)) - cellLuma(src + vec2(-1.0, 0.0)));
@@ -109,10 +128,10 @@ void main() {
         coverage = best;
         inkColor = bestColor;
         luma = dot(bestColor, vec3(0.299, 0.587, 0.114));
+        if (effectHue >= 0.0)
+            halo = neon * min(glow, 2.0) * 0.30;
     }
-    vec3 ascii = inkColor * coverage;
-    if (effectHue >= 0.0)
-        ascii = hueRotate(vec3(0.85, 0.25, 0.15), effectHue) * (0.12 + 0.88 * luma) * coverage;
+    vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;

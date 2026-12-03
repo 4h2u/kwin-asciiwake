@@ -680,7 +680,7 @@ Item {
         columns: root.columns
         rows: root.rows
         fitMode: root.fitMode
-        effectHue: -1
+        effectHue: root.effectHue
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
@@ -709,7 +709,7 @@ Item {
         columns: root.columns
         rows: root.rows
         fitMode: 1
-        effectHue: -1
+        effectHue: root.effectHue
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
