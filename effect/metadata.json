@@ -1,6 +1,5 @@
 {
   "KPlugin": {
-    "Id": "asciiwakeclick",
     "Name": "ASCII Wake Click",
     "Description": "Forwards desktop clicks to ASCII Wake.",
     "Category": "Appearance",

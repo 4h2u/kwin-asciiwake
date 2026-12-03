@@ -112,7 +112,7 @@ class Cursor(ServiceInterface):
 
     @signal()
     def Paused(self, paused: "b") -> "b":
-        return [bool(paused)]
+        return bool(paused)
 
     @method()
     def SetPaused(self, paused: "b") -> "s":

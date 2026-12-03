@@ -202,12 +202,17 @@ WallpaperItem {
         onTextMessageReceived: (message) => {
             try {
                 var p = JSON.parse(message)
+                // KWin reports global cursor coordinates. Without the
+                // screen offset a pointer on the second monitor maps outside
+                // the grid and the effect never fires there.
+                var vx = Screen.virtualX !== undefined ? Screen.virtualX : 0
+                var vy = Screen.virtualY !== undefined ? Screen.virtualY : 0
+                var lx = (p.x - vx) * field.width / Math.max(1, Screen.width)
+                var ly = (p.y - vy) * field.height / Math.max(1, Screen.height)
                 if (p.click && p.x !== undefined) {
-                    field.click(p.x * field.width / Math.max(1, Screen.width),
-                               p.y * field.height / Math.max(1, Screen.height))
+                    field.click(lx, ly)
                 } else if (p.x !== undefined) {
-                    field.note(p.x * field.width / Math.max(1, Screen.width),
-                               p.y * field.height / Math.max(1, Screen.height))
+                    field.note(lx, ly)
                 }
                 if (p.converted === false)
                     root.lastConvertRequest = "\u0000"

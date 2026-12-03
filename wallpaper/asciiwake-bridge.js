@@ -50,6 +50,10 @@ function asciiwakePoll() {
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", full);
     }
 }
+// KWin scripting keeps the global object across a script reload. Without
+// this guard the old timer keeps running and every DBus call happens twice.
+if (typeof asciiwakeTimer !== "undefined" && asciiwakeTimer)
+    asciiwakeTimer.stop();
 var asciiwakeTimer = new QTimer();
 asciiwakeTimer.interval = 8;
 asciiwakeTimer.timeout.connect(asciiwakePoll);
