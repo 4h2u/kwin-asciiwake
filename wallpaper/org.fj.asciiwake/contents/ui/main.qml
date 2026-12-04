@@ -105,8 +105,10 @@ WallpaperItem {
         mouseMode: {
             root.configEpoch
             var m = root.configuration.Mouse
+            // A settings Apply can drop the key entirely; Wave is the
+            // configured default for this wallpaper, Repel is an explicit 0.
             if (m === undefined || m === null)
-                return 0
+                return 7
             return Math.max(0, Math.min(7, Math.round(m)))
         }
         effectHue: {

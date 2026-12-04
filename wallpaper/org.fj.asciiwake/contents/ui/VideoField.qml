@@ -38,6 +38,7 @@ Item {
         id: mask
         anchors.fill: parent
         source: root.maskSource
+        onStatusChanged: if (status === Image.Ready) maskTexture.scheduleUpdate()
         fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
         asynchronous: false
         cache: false
@@ -48,7 +49,9 @@ Item {
         id: maskTexture
         sourceItem: mask
         anchors.fill: parent
-        live: true
+        // Not live: the mask is a full-screen texture. It updates on demand
+        // when the source image finishes loading.
+        live: false
         hideSource: true
     }
 
