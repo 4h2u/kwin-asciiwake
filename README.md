@@ -22,7 +22,13 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Hue | −180–180 degrees | 0, unchanged |
 | Saturation | −100–100 | 0, unchanged |
 | Fit | Keep aspect or Stretched | Keep aspect |
-| Effect color | None, or a hue 0–359 | None, photo color |
+| Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave | Wave |
+| Click shockwave | on or off | on |
+| Effect color | None, or a neon hue 0–359 | None, photo color |
+
+Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
+
+While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery it runs at half the refresh rate.
 
 Contrast, hue, saturation, and detail rebuild the ASCII image only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color. Scale paints them all in the chosen hue. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
 

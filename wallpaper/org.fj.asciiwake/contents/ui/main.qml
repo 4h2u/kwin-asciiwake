@@ -71,6 +71,7 @@ WallpaperItem {
     property var maskRects: []
     // A set VideoLoop always wins: never leave the old base image underneath.
     property bool videoPaused: false
+    property bool onBattery: false
 
     readonly property bool videoMode: {
         root.configEpoch
@@ -121,6 +122,7 @@ WallpaperItem {
         videoMode: root.videoMode
         videoLoop: { root.configEpoch; return String(root.configuration.VideoLoop || "") }
         videoPaused: root.videoPaused
+        battery: root.onBattery
         gradeContrast: { root.configEpoch; return Number(root.configuration.Contrast || 0) }
         gradeHue: { root.configEpoch; return Number(root.configuration.Hue || 0) }
         gradeSaturation: { root.configEpoch; return Number(root.configuration.Saturation || 0) }
@@ -235,6 +237,8 @@ WallpaperItem {
                 }
                 if (p.converted === false)
                     root.lastConvertRequest = "\u0000"
+                if (p.battery !== undefined)
+                    root.onBattery = p.battery
                 if (p.paused !== undefined)
                     root.videoPaused = p.paused
                 if (p.videoMask) {

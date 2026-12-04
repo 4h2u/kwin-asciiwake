@@ -29,7 +29,21 @@ Item {
     property url videoLoop: ""
     property url videoMaskSource: Qt.resolvedUrl("video-mask.png")
     property bool videoPaused: false
+    property bool battery: false
+    property int batteryFrame: 0
     onVideoLoopChanged: videoPaused = false
+    // A fullscreen window covers the desktop. Stop the simulation instead of
+    // running physics nobody can see.
+    onVideoPausedChanged: {
+        if (!videoPaused)
+            return
+        ticker.running = false
+        body = ({})
+        live = 0
+        wave = ({})
+        waveLive = 0
+        burstLeft = 0
+    }
     property real gradeContrast: 0
     property real gradeHue: 0
     property real gradeSaturation: 0
@@ -126,6 +140,8 @@ Item {
     readonly property int activePool: overlayOnly ? 20 : poolSize
 
     function note(px, py) {
+        if (videoPaused)
+            return
         if (partial) {
             pointerX = px
             pointerY = py
@@ -438,6 +454,8 @@ Item {
     property int burstLeft: 0
 
     function click(x, y) {
+        if (videoPaused)
+            return
         pointerX = x
         pointerY = y
         aimX = x
@@ -898,6 +916,12 @@ Item {
         id: ticker
         running: false
         onTriggered: {
+            // On battery run the simulation at half the refresh rate.
+            if (root.battery) {
+                root.batteryFrame = root.batteryFrame ^ 1
+                if (root.batteryFrame)
+                    return
+            }
             physics()
             var moving = false
             for (var k in root.body) {

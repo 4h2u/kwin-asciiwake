@@ -29,6 +29,7 @@ def read_cells(path: Path) -> dict:
     return {"cols": cols, "rows": rows, "chars": chars, "colors": colors, "reload": time.time()}
 
 import websockets
+from dbus_next import Message
 from dbus_next.aio import MessageBus
 from dbus_next.service import ServiceInterface, method, signal
 
@@ -52,6 +53,36 @@ CONVERT_LOCK = asyncio.Lock()
 POLL_MIN, POLL_MAX, POLL_DEFAULT = 16, 33, 16
 POLL_MS = POLL_DEFAULT
 _LAST_CURSOR = 0.0
+ON_BATTERY: bool | None = None
+BATTERY_POLL_S = 30.0
+
+
+async def read_on_battery(bus: MessageBus) -> bool | None:
+    """UPower's OnBattery flag, or None when UPower is absent."""
+    try:
+        reply = await asyncio.wait_for(bus.call(Message(
+            destination="org.freedesktop.UPower",
+            path="/org/freedesktop/UPower",
+            interface="org.freedesktop.DBus.Properties",
+            member="Get",
+            signature="ss",
+            body=["org.freedesktop.UPower", "OnBattery"])), timeout=3)
+        if reply.message_type.name == "ERROR" or not reply.body:
+            return None
+        return bool(reply.body[0].value)
+    except Exception:
+        return None
+
+
+async def battery_loop(bus: MessageBus) -> None:
+    global ON_BATTERY
+    while True:
+        value = await read_on_battery(bus)
+        if value is not None and value != ON_BATTERY:
+            ON_BATTERY = value
+            print(f"asciiwake-bridge: on_battery={value}", flush=True)
+            await broadcast({"battery": value})
+        await asyncio.sleep(BATTERY_POLL_S)
 
 
 def clamp_poll(value) -> int:
@@ -381,6 +412,8 @@ async def ws_handler(ws) -> None:
         await ws.send(json.dumps({"partial": "partial.png", "mask": mask}))
     except Exception:
         pass
+    if ON_BATTERY is not None:
+        await ws.send(json.dumps({"battery": ON_BATTERY}))
     try:
         async for raw in ws:
             try:
@@ -414,9 +447,17 @@ async def ws_handler(ws) -> None:
 
 async def main() -> None:
     bus = await MessageBus().connect()
+    try:
+        system_bus = await MessageBus(
+            bus_address=os.environ.get("DBUS_SYSTEM_BUS_ADDRESS",
+                                       "unix:path=/var/run/dbus/system_bus_socket")).connect()
+    except Exception:
+        system_bus = None
     bus.export(PATH, Cursor())
     await bus.request_name(NAME)
     print(f"asciiwake-bridge: {NAME} + ws://127.0.0.1:{WS_PORT}", flush=True)
+    if system_bus is not None:
+        asyncio.get_running_loop().create_task(battery_loop(system_bus))
     async with websockets.serve(ws_handler, "127.0.0.1", WS_PORT, max_size=4_000_000):
         await asyncio.Future()
 
