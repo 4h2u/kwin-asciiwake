@@ -155,16 +155,19 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: smoothBox
+        Component.onCompleted: currentIndex = root.cfg_Smooth
         Kirigami.FormData.label: "Smoothness:"
         model: ["Fewer glyphs", "Thinner stroke"]
     }
     ComboBox {
         id: fitBox
+        Component.onCompleted: currentIndex = root.cfg_Fit
         Kirigami.FormData.label: "Fit:"
         model: ["Keep aspect", "Stretched"]
     }
     ComboBox {
         id: conversionBox
+        Component.onCompleted: currentIndex = root.cfg_Conversion
         Kirigami.FormData.label: "Conversion:"
         model: ["Full image", "Partial (random mosaic)"]
     }
@@ -189,6 +192,7 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: mouseBox
+        Component.onCompleted: currentIndex = root.cfg_Mouse
         Kirigami.FormData.label: "Mouse:"
         model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave"]
     }
