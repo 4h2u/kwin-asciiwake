@@ -269,14 +269,17 @@ Item {
     }
 
     function physics() {
-        if (pointerX < 0 || pointerY < 0)
+        var hasPointer = pointerX >= 0 && pointerY >= 0
+        if (!hasPointer && live <= 0 && waveLive <= 0 && burstLeft <= 0)
             return
         var x0 = pointerX
         var y0 = pointerY
         var x1 = aimX >= 0 ? aimX : pointerX
         var y1 = aimY >= 0 ? aimY : pointerY
-        pointerX = x1
-        pointerY = y1
+        if (hasPointer) {
+            pointerX = x1
+            pointerY = y1
+        }
         var nowMs = Date.now()
         var dt = lastTick > 0 ? Math.max(8, Math.min(34, nowMs - lastTick)) : 8
         lastTick = nowMs
@@ -286,7 +289,7 @@ Item {
             R = 16
         var now = Date.now()
         var damp = Math.pow(0.84, step)
-        var pushing = now - lastInput < 160
+        var pushing = hasPointer && (now - lastInput < 160)
         var gx = videoMode ? 0 : contentX
         var gy = videoMode ? 0 : contentY
         var gcw = videoMode ? width / Math.max(1, columns) : cw
@@ -299,7 +302,7 @@ Item {
             var row = (i2 / columns) | 0
             var px = gx + col * gcw + gcw / 2
             var py = gy + row * gch + gch / 2
-            var hit = nearest(px, py, x0, y0, x1, y1)
+            var hit = hasPointer ? nearest(px, py, x0, y0, x1, y1) : { dx: 0, dy: 0, d: 1e9 }
             var d = hit.d
             var spring = 0.085
             var cap = 8 * fit
@@ -393,30 +396,32 @@ Item {
         if (live < 0)
             live = 0
 
-        var minX = Math.min(x0, x1) - R
-        var maxX = Math.max(x0, x1) + R
-        var minY = Math.min(y0, y1) - R
-        var maxY = Math.max(y0, y1) + R
-        var c0 = Math.max(0, Math.floor((minX - gx) / gcw))
-        var c1 = Math.min(columns - 1, Math.floor((maxX - gx) / gcw))
-        var r0 = Math.max(0, Math.floor((minY - gy) / gch))
-        var r1 = Math.min(rows - 1, Math.floor((maxY - gy) / gch))
-        for (var r = r0; r <= r1; ++r) {
-            for (var c = c0; c <= c1; ++c) {
-                if (smoothMode === 0 && ((c + r) & 1))
-                    continue
-                if (live >= activePool)
-                    break
-                var i = r * columns + c
-                if (body[i])
-                    continue
-                var cx = gx + c * gcw + gcw / 2
-                var cy = gy + r * gch + gch / 2
-                if (!cellAllowed(cx, cy))
-                    continue
-                if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
-                    body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
-                    live++
+        if (hasPointer) {
+            var minX = Math.min(x0, x1) - R
+            var maxX = Math.max(x0, x1) + R
+            var minY = Math.min(y0, y1) - R
+            var maxY = Math.max(y0, y1) + R
+            var c0 = Math.max(0, Math.floor((minX - gx) / gcw))
+            var c1 = Math.min(columns - 1, Math.floor((maxX - gx) / gcw))
+            var r0 = Math.max(0, Math.floor((minY - gy) / gch))
+            var r1 = Math.min(rows - 1, Math.floor((maxY - gy) / gch))
+            for (var r = r0; r <= r1; ++r) {
+                for (var c = c0; c <= c1; ++c) {
+                    if (smoothMode === 0 && ((c + r) & 1))
+                        continue
+                    if (live >= activePool)
+                        break
+                    var i = r * columns + c
+                    if (body[i])
+                        continue
+                    var cx = gx + c * gcw + gcw / 2
+                    var cy = gy + r * gch + gch / 2
+                    if (!cellAllowed(cx, cy))
+                        continue
+                    if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
+                        body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
+                        live++
+                    }
                 }
             }
         }
@@ -501,7 +506,7 @@ Item {
                 var impulse = (16 + 12 * away) * fit * (1 + burstR / Math.max(1, burstLimit))
                 body[i].vx += nx * impulse
                 body[i].vy += ny * impulse
-                if (mouseMode === 7)
+                if (mouseMode === 7 && waveLive < waveCap - 128)
                     waveImpulse(c, r, 1.6)
                 kicked++
             }
@@ -519,11 +524,13 @@ Item {
     }
 
     function waveImpulse(col, row, amount) {
-        if (col < 0 || row < 0 || col >= columns || row >= rows || waveLive >= waveCap)
+        if (col < 0 || row < 0 || col >= columns || row >= rows)
             return
         var i = row * columns + col
         var w = wave[i]
         if (!w) {
+            if (waveLive >= waveCap)
+                return
             w = { h: 0, v: 0 }
             wave[i] = w
             waveLive++
@@ -555,32 +562,38 @@ Item {
         var next = ({})
         var nlive = 0
         var cols = columns
+        var expand = []
         for (var key in wave) {
             var i = +key
             var w = wave[key]
             var col = i % cols
             var row = (i / cols) | 0
-            var hL = col > 0 ? waveAt(i - 1) : w.h
-            var hR = col < cols - 1 ? waveAt(i + 1) : w.h
-            var hU = row > 0 ? waveAt(i - cols) : w.h
-            var hD = row < rows - 1 ? waveAt(i + cols) : w.h
+            var hL = col > 0 ? waveAt(i - 1) : 0
+            var hR = col < cols - 1 ? waveAt(i + 1) : 0
+            var hU = row > 0 ? waveAt(i - cols) : 0
+            var hD = row < rows - 1 ? waveAt(i + cols) : 0
             var v = (w.v + (hL + hR + hU + hD - 4 * w.h) * tension) * damp
-            var h = w.h + v
-            if (Math.abs(h) + Math.abs(v) < 0.03 || nlive >= waveCap)
+            var h = (w.h + v) * 0.985
+            if (Math.abs(h) + Math.abs(v) < 0.03)
                 continue
             next[i] = { h: h, v: v }
             nlive++
-            if (Math.abs(h) > 0.08) {
-                var nbs = [i - 1, i + 1, i - cols, i + cols]
-                for (var n = 0; n < 4; ++n) {
-                    var ni = nbs[n]
-                    if (ni < 0 || ni >= cols * rows || next[ni] || nlive >= waveCap)
-                        continue
-                    if (n < 2 && ((ni / cols) | 0) !== row)
-                        continue
-                    next[ni] = wave[ni] ? { h: wave[ni].h, v: wave[ni].v } : { h: 0, v: 0 }
-                    nlive++
-                }
+            if (Math.abs(h) > 0.08)
+                expand.push(i)
+        }
+        var expandCap = waveCap - 16
+        for (var e = 0; e < expand.length && nlive < expandCap; ++e) {
+            var ei = expand[e]
+            var erow = (ei / cols) | 0
+            var nbs = [ei - 1, ei + 1, ei - cols, ei + cols]
+            for (var n = 0; n < 4 && nlive < expandCap; ++n) {
+                var ni = nbs[n]
+                if (ni < 0 || ni >= cols * rows || next[ni])
+                    continue
+                if (n < 2 && ((ni / cols) | 0) !== erow)
+                    continue
+                next[ni] = { h: 0, v: 0 }
+                nlive++
             }
         }
         wave = next
@@ -746,6 +759,8 @@ Item {
         colors = p.colors
         body = {}
         live = 0
+        wave = ({})
+        waveLive = 0
         var cell = Qt.resolvedUrl("cell-color.png").toString().split("?")[0]
         var lut = Qt.resolvedUrl("static-lut.png").toString().split("?")[0]
         stillBase.colorSource = ""
@@ -893,7 +908,7 @@ Item {
                     break
                 }
             }
-            if (root.waveLive > 0)
+            if (root.waveLive > 0 || root.burstLeft > 0)
                 moving = true
             if (!moving && Date.now() - root.lastInput > 350) {
                 running = false
@@ -901,6 +916,8 @@ Item {
                 root.live = 0
                 root.wave = ({})
                 root.waveLive = 0
+                if (root.videoMode || !root.overlayOnly)
+                    videoDisplace.requestPaint()
                 overlay.visible = false
                 videoOverlay.visible = false
             }
