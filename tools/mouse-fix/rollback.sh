@@ -10,7 +10,7 @@
 set -euo pipefail
 
 REPO="${REPO:-/home/fj/Schreibtisch/kwin-alpha-patch}"
-BASE="${BASE:-stable-187a263}"
+BASE="${BASE:-stable}"
 WALL="${WALL:-$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake}"
 BRIDGE="${BRIDGE:-$HOME/.local/share/camoufox-mcp/tools/asciiwake_bridge.py}"
 JS="${JS:-$HOME/.local/share/kwin/scripts/asciiwake-bridge.js}"
