@@ -94,7 +94,16 @@ Bridge-Rate 8→16 ms → Ticker auf 60 Hz → `stepWave` ohne Allokationen.
 kwin_wayland 58 Ticks/5 s (~11.6 %).
 
 
-## Umgesetzt: grobe Bewegungsmaske (`fc42c7a`)
+## Zurückgerollt: grobe Bewegungsmaske (`fc42c7a` -> Revert `be1d7b8`)
+
+Die Maske hat den Maus-Effekt komplett verschluckt: der Skip-Pfad griff
+offenbar überall, auch in bewegten Zellen. Ein Burst-Test zeigt das direkt –
+mit Maske ~29 Pixel Differenz, ohne Maske ~54.800 Pixel. Die Idee bleibt
+richtig, die Umsetzung braucht eine Verifikation mit echter Mausbewegung,
+bevor sie wieder auf `main` darf. Der Zwischenstand (Maske pro Zelle) liegt
+als Stash (`git stash list`).
+
+Ursprünglicher Stand:
 
 - `GlyphField.qml`: zweites Canvas `motionMask` (Zellen/4) markiert jeden
   4×4-Block, der eine verschobene Zelle innerhalb ±3 Zellen enthält;
