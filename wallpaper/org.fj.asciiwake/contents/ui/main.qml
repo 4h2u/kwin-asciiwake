@@ -33,7 +33,10 @@ WallpaperItem {
         xhr.send()
     }
 
-    Component.onCompleted: loadMask()
+    Component.onCompleted: {
+        loadMask()
+        configLateSync.restart()
+    }
 
     function reloadPartial() {
         partialImage.source = ""
@@ -60,12 +63,21 @@ WallpaperItem {
         return Math.max(8, Math.min(32, n))
     }
 
+    // Bumped whenever the wallpaper config map changes. Every binding that
+    // reads configuration.* references it, so a late config load (or a
+    // settings reload) re-evaluates instead of latching the initial 0.
+    property int configEpoch: 0
+
     property var maskRects: []
     // A set VideoLoop always wins: never leave the old base image underneath.
     property bool videoPaused: false
 
-    readonly property bool videoMode: root.configuration.VideoEnabled === true && String(root.configuration.VideoLoop || "").length > 0
+    readonly property bool videoMode: {
+        root.configEpoch
+        return root.configuration.VideoEnabled === true && String(root.configuration.VideoLoop || "").length > 0
+    }
     readonly property int conversion: {
+        root.configEpoch
         var c = Number(root.configuration.Conversion)
         return isFinite(c) ? c : 0
     }
@@ -87,29 +99,31 @@ WallpaperItem {
         videoRows: root.videoMode ? 188 : 0
         overlayOnly: root.videoMode ? false : root.conversion === 1
         asciiRects: root.videoMode ? [] : (root.conversion === 1 ? root.maskRects : [])
-        radiusSetting: root.clampRadius(root.configuration.Radius)
-        smoothMode: root.configuration.Smooth === 1 ? 1 : 0
-        fitMode: root.configuration.Fit === 1 ? 1 : 0
+        radiusSetting: { root.configEpoch; return root.clampRadius(root.configuration.Radius) }
+        smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
+        fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
         mouseMode: {
+            root.configEpoch
             var m = root.configuration.Mouse
             if (m === undefined || m === null)
                 return 0
             return Math.max(0, Math.min(7, Math.round(m)))
         }
         effectHue: {
+            root.configEpoch
             var h = root.configuration.EffectHue
             if (h === undefined || h === null || h < 0)
                 return -1
             return Math.max(0, Math.min(359, Math.round(h)))
         }
         videoMode: root.videoMode
-        videoLoop: String(root.configuration.VideoLoop || "")
+        videoLoop: { root.configEpoch; return String(root.configuration.VideoLoop || "") }
         videoPaused: root.videoPaused
-        gradeContrast: Number(root.configuration.Contrast || 0)
-        gradeHue: Number(root.configuration.Hue || 0)
-        gradeSaturation: Number(root.configuration.Saturation || 0)
-        gradeBrightness: Number(root.configuration.Brightness || 0)
-        clickBurst: root.configuration.ClickBurst !== false
+        gradeContrast: { root.configEpoch; return Number(root.configuration.Contrast || 0) }
+        gradeHue: { root.configEpoch; return Number(root.configuration.Hue || 0) }
+        gradeSaturation: { root.configEpoch; return Number(root.configuration.Saturation || 0) }
+        gradeBrightness: { root.configEpoch; return Number(root.configuration.Brightness || 0) }
+        clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
     }
@@ -277,4 +291,21 @@ WallpaperItem {
         }
     }
 
+
+    Connections {
+        target: root.configuration
+        function onValueChanged(key, value) {
+            root.configEpoch = root.configEpoch + 1
+        }
+    }
+
+    // One late re-read covers the case where the config map is populated after
+    // Component.onCompleted without emitting valueChanged for the first load.
+    Timer {
+        id: configLateSync
+        interval: 700
+        repeat: false
+        onTriggered: root.configEpoch = root.configEpoch + 1
+    }
 }
+
