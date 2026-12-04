@@ -1,12 +1,12 @@
+
+full stable and working but still not release ready few things need to get added and a few things still need to get fixxed
+
+
 # ASCII Wake
 
 Colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin patch so a QML effect can composite with alpha. It does not replace `kwin`. It never writes to `/usr`. License: GPL-2.0-or-later.
 
 Tested on Arch and EndeavourOS. Plasma 6 itself is not tied to those two.
-
-Here is a little video showcasing everything
-
-https://youtu.be/z9flYOuA0cg
 
 ## What it does
 
