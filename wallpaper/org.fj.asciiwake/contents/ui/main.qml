@@ -149,7 +149,8 @@ WallpaperItem {
             root.clampGrade(root.configuration.Brightness, -100, 100),
             root.clampGrade(root.configuration.PartialRects, 4, 60),
             root.clampGrade(root.configuration.PartialReal, 0, 100),
-            Number(root.configuration.PartialNonce) || 0
+            Number(root.configuration.PartialNonce) || 0,
+            root.clampDetail(root.configuration.Columns)
         ].join("\u001f")
     }
 
@@ -177,7 +178,8 @@ WallpaperItem {
             brightness: Number(parts[4]),
             rects: Number(parts[5]),
             real: Number(parts[6]),
-            nonce: Number(parts[7])
+            nonce: Number(parts[7]),
+            cols: Number(parts[8])
         }))
     }
 
@@ -197,7 +199,8 @@ WallpaperItem {
             brightness: Number(parts[4]),
             rects: Number(parts[5]),
             real: Number(parts[6]),
-            nonce: Number(parts[7])
+            nonce: Number(parts[7]),
+            cols: Number(parts[8])
         }))
     }
 
@@ -296,6 +299,7 @@ WallpaperItem {
         target: root.configuration
         function onValueChanged(key, value) {
             root.configEpoch = root.configEpoch + 1
+            Qt.callLater(root.tryConvert)
         }
     }
 
@@ -308,4 +312,3 @@ WallpaperItem {
         onTriggered: root.configEpoch = root.configEpoch + 1
     }
 }
-

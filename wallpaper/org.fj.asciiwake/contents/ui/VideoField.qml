@@ -48,14 +48,14 @@ Item {
         id: maskTexture
         sourceItem: mask
         anchors.fill: parent
-        live: false
+        live: true
         hideSource: true
     }
 
     AnimatedImage {
         id: colourLoop
         anchors.fill: parent
-        source: root.colorSource
+        source: root.playing ? root.colorSource : ""
         fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
         smooth: !root.nearestColor
         playing: root.playing && !root.paused
@@ -63,9 +63,20 @@ Item {
         visible: false
     }
 
+    Image {
+        id: stillColour
+        anchors.fill: parent
+        source: root.playing ? "" : root.colorSource
+        fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
+        smooth: !root.nearestColor
+        asynchronous: false
+        cache: false
+        visible: false
+    }
+
     ShaderEffectSource {
         id: colourTexture
-        sourceItem: colourLoop
+        sourceItem: root.playing ? colourLoop : stillColour
         anchors.fill: parent
         live: true
         hideSource: true
@@ -135,7 +146,7 @@ Item {
         fillMode: Image.Stretch
         smooth: false
         asynchronous: false
-        cache: true
+        cache: false
         visible: true
         opacity: 0
     }
@@ -146,7 +157,7 @@ Item {
         width: 256
         height: 1
         textureSize: Qt.size(256, 1)
-        live: false
+        live: true
         smooth: false
         hideSource: true
     }
