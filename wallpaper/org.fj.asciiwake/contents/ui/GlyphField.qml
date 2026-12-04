@@ -690,6 +690,8 @@ Item {
     }
     ShaderEffectSource {
         id: videoDisplaceTex
+        x: -4096
+        opacity: 0.01
         sourceItem: videoDisplace
         width: Math.max(1, root.columns)
         height: Math.max(1, root.rows)
