@@ -17,8 +17,6 @@ layout(std140, binding = 0) uniform buf {
     float displaceScale;
     float edgeBoost;
     float dither;
-    float useMotion;
-    vec2 motionGrid;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -26,7 +24,6 @@ layout(binding = 3) uniform sampler2D mosaicTexture;
 layout(binding = 4) uniform sampler2D atlasTexture;
 layout(binding = 5) uniform sampler2D displaceTexture;
 layout(binding = 6) uniform sampler2D lutTexture;
-layout(binding = 7) uniform sampler2D motionTexture;
 
 vec3 hueRotate(vec3 c, float deg) {
     float a = radians(deg);
@@ -91,20 +88,12 @@ void main() {
     if (atlasMode > 0.5) {
         vec2 pix = qt_TexCoord0 * grid;
         vec2 home = floor(pix);
-        // The 7x7 neighbourhood only matters where a glyph is displaced. The
-        // coarse mask marks every block with movement within three cells, so
-        // resting blocks evaluate just their own cell.
-        vec2 mgrid = max(motionGrid, vec2(1.0));
-        bool coarse = useMotion > 0.5
-            && texture(motionTexture, (floor(home / 4.0) + 0.5) / mgrid).r < 0.5;
-        int lo = coarse ? 0 : -3;
-        int hi = coarse ? 0 : 3;
         float best = 0.0;
         vec3 bestColor = gradedVideo;
         vec3 neon = effectHue >= 0.0 ? neonHue(effectHue) : vec3(0.0);
         float glow = 0.0;
-        for (int j = lo; j <= hi; ++j) {
-            for (int i = lo; i <= hi; ++i) {
+        for (int j = -3; j <= 3; ++j) {
+            for (int i = -3; i <= 3; ++i) {
                 vec2 src = home + vec2(float(i), float(j));
                 if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
                     continue;

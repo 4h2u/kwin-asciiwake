@@ -33,9 +33,6 @@ Item {
     property var videoTexture: colourTexture
     property var displaceSource: null
     property real displaceScale: 3.0
-    property var motionSource: null
-    property bool motionEnabled: false
-    property vector2d motionGrid: Qt.vector2d(Math.max(1, Math.ceil(root.columns / 4)), Math.max(1, Math.ceil(root.rows / 4)))
 
     Image {
         id: mask
@@ -163,9 +160,6 @@ Item {
         property variant lutTexture: lutTexture
         property variant displaceTexture: root.displaceSource
         property real displaceScale: root.displaceScale
-        property variant motionTexture: root.motionSource
-        property real useMotion: root.motionEnabled ? 1.0 : 0.0
-        property vector2d motionGrid: root.motionGrid
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
