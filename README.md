@@ -24,6 +24,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Fit | Keep aspect or Stretched | Keep aspect |
 | Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave | Wave |
 | Click shockwave | on or off | on |
+| On battery | Full, 3/4, half, paused | half |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.

@@ -125,6 +125,11 @@ WallpaperItem {
         videoPaused: root.videoPaused
         battery: root.onBattery
         covered: root.covered
+        batteryRate: {
+            root.configEpoch
+            var b = Number(root.configuration.BatteryRate)
+            return isFinite(b) ? Math.max(0, Math.min(100, Math.round(b))) : 50
+        }
         gradeContrast: { root.configEpoch; return Number(root.configuration.Contrast || 0) }
         gradeHue: { root.configEpoch; return Number(root.configuration.Hue || 0) }
         gradeSaturation: { root.configEpoch; return Number(root.configuration.Saturation || 0) }

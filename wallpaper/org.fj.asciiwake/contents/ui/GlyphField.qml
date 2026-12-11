@@ -31,7 +31,8 @@ Item {
     property bool videoPaused: false
     property bool battery: false
     property bool covered: false
-    property int batteryFrame: 0
+    property int batteryRate: 50
+    property real batteryAccum: 0
     onVideoLoopChanged: videoPaused = false
     // A fullscreen window covers the desktop. Stop the simulation instead of
     // running physics nobody can see.
@@ -920,11 +921,18 @@ Item {
         id: ticker
         running: false
         onTriggered: {
-            // On battery run the simulation at half the refresh rate.
+            // On battery run the simulation at the configured share of frames.
             if (root.battery) {
-                root.batteryFrame = root.batteryFrame ^ 1
-                if (root.batteryFrame)
+                if (root.batteryRate <= 0) {
+                    ticker.running = false
                     return
+                }
+                root.batteryAccum += root.batteryRate / 100.0
+                if (root.batteryAccum < 1.0)
+                    return
+                root.batteryAccum -= 1.0
+            } else if (root.batteryAccum !== 0) {
+                root.batteryAccum = 0
             }
             physics()
             var moving = false

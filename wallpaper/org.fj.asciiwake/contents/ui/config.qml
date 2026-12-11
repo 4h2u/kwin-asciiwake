@@ -27,6 +27,7 @@ Kirigami.FormLayout {
     property alias cfg_Saturation: saturationSpin.value
     property alias cfg_Brightness: brightnessSpin.value
     property int cfg_EffectHue: -1
+    property int cfg_BatteryRate: 50
     property alias cfg_ImageTint: imageTintBox.checked
     property alias cfg_ImageTintHue: imageTintHueSlider.value
     property string seenImage: ""
@@ -189,6 +190,16 @@ Kirigami.FormLayout {
     Button {
         text: "New random layout"
         onClicked: root.cfg_PartialNonce = root.cfg_PartialNonce + 1
+    }
+    function batteryIndex(value) {
+        return value >= 100 ? 0 : value >= 75 ? 1 : value >= 50 ? 2 : 3
+    }
+    ComboBox {
+        id: batteryBox
+        Kirigami.FormData.label: "On battery:"
+        model: ["Full speed", "3/4 speed", "Half speed", "Paused"]
+        Component.onCompleted: currentIndex = root.batteryIndex(root.cfg_BatteryRate)
+        onActivated: root.cfg_BatteryRate = [100, 75, 50, 0][currentIndex]
     }
     ComboBox {
         id: mouseBox

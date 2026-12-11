@@ -77,6 +77,10 @@
       <label>Mouse effect tint hue</label>
       <default>200</default>
     </entry>
+    <entry name="BatteryRate" type="Int">
+      <label>Simulation rate on battery in percent, 0 pauses</label>
+      <default>50</default>
+    </entry>
     <entry name="EffectHue" type="Int">
       <label>Effect hue, -1 keeps the photo color</label>
       <default>-1</default>
