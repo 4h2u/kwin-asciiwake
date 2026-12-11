@@ -28,7 +28,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
 
-While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery it runs at half the refresh rate.
+The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery it runs at half the refresh rate.
 
 Contrast, hue, saturation, and detail rebuild the ASCII image only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
 

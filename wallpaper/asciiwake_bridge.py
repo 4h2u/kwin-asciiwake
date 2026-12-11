@@ -52,6 +52,7 @@ CLIENTS: set = set()
 CONVERT_LOCK = asyncio.Lock()
 POLL_MIN, POLL_MAX, POLL_DEFAULT = 16, 33, 16
 POLL_MS = POLL_DEFAULT
+COVERED = False
 _LAST_CURSOR = 0.0
 ON_BATTERY: bool | None = None
 BATTERY_POLL_S = 30.0
@@ -157,6 +158,17 @@ class Cursor(ServiceInterface):
         self.Click(int(x), int(y))
         asyncio.get_running_loop().create_task(broadcast({
             "click": True, "x": int(x), "y": int(y)}))
+        return ""
+
+    @method()
+    def SetCovered(self, covered: "b") -> "s":
+        global COVERED
+        value = bool(covered)
+        if value == COVERED:
+            return ""
+        COVERED = value
+        print(f"asciiwake-bridge: covered={value}", flush=True)
+        asyncio.get_running_loop().create_task(broadcast({"covered": value}))
         return ""
 
     @method()
@@ -414,6 +426,8 @@ async def ws_handler(ws) -> None:
         pass
     if ON_BATTERY is not None:
         await ws.send(json.dumps({"battery": ON_BATTERY}))
+    if COVERED:
+        await ws.send(json.dumps({"covered": True}))
     try:
         async for raw in ws:
             try:

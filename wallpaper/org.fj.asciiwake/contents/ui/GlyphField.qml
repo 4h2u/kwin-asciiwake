@@ -30,13 +30,12 @@ Item {
     property url videoMaskSource: Qt.resolvedUrl("video-mask.png")
     property bool videoPaused: false
     property bool battery: false
+    property bool covered: false
     property int batteryFrame: 0
     onVideoLoopChanged: videoPaused = false
     // A fullscreen window covers the desktop. Stop the simulation instead of
     // running physics nobody can see.
-    onVideoPausedChanged: {
-        if (!videoPaused)
-            return
+    function suspendMotion() {
         ticker.running = false
         body = ({})
         live = 0
@@ -44,6 +43,9 @@ Item {
         waveLive = 0
         burstLeft = 0
     }
+    onVideoPausedChanged: if (videoPaused) suspendMotion()
+    // The pointer is over a window, not the desktop. Stop reacting there.
+    onCoveredChanged: if (covered) suspendMotion()
     property real gradeContrast: 0
     property real gradeHue: 0
     property real gradeSaturation: 0
@@ -140,7 +142,7 @@ Item {
     readonly property int activePool: overlayOnly ? 20 : poolSize
 
     function note(px, py) {
-        if (videoPaused)
+        if (videoPaused || covered)
             return
         if (partial) {
             pointerX = px
@@ -454,7 +456,7 @@ Item {
     property int burstLeft: 0
 
     function click(x, y) {
-        if (videoPaused)
+        if (videoPaused || covered)
             return
         pointerX = x
         pointerY = y
