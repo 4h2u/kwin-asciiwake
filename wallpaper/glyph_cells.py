@@ -107,9 +107,22 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     style_js = ""
     if args.style == 1:
-        from glyph_edges import as_text, convert_image, write_atlas, write_index
+        from glyph_edges import EdgeGrid, as_text, atlas_image, convert_image, rasterize, write_atlas, write_index
 
-        grid = convert_image(src, cols, rows)
+        # glyph_png.py already ran the same analysis moments ago and wrote the
+        # ids next to its base image. Reuse them instead of recomputing.
+        cached = out.with_name("glyph-index.png")
+        if cached.is_file() and cached.stat().st_mtime >= src.stat().st_mtime:
+            from PIL import Image as _Image
+            import numpy as _np
+            ids = _np.asarray(_Image.open(cached).convert("L"), dtype=_np.uint8)
+            if ids.shape == (rows, cols):
+                glyphs, bitmaps = rasterize()
+                grid = EdgeGrid(cols, rows, ids, glyphs, atlas_image(bitmaps), int((ids > 0).sum()))
+            else:
+                grid = convert_image(src, cols, rows)
+        else:
+            grid = convert_image(src, cols, rows)
         chars = [grid.glyphs[int(i)] for i in grid.ids.reshape(-1)]
         write_index(out.with_name("glyph-index.png"), grid.ids)
         write_atlas(out.with_name("edge-atlas.png"), grid.atlas)

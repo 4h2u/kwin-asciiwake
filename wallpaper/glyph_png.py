@@ -85,9 +85,13 @@ def main() -> int:
     cw = png_w / cols
     ch = png_h / rows
     if args.style == 1:
-        from glyph_edges import convert_image, render_png
+        from glyph_edges import convert_image, render_png, write_atlas, write_index
 
         grid = convert_image(args.image, cols, rows)
+        # Hand the analysis to glyph_cells.py, which runs right after this
+        # and would otherwise repeat the same 6-10 s of work.
+        write_index(Path(args.out).with_name("glyph-index.png"), grid.ids)
+        write_atlas(Path(args.out).with_name("edge-atlas.png"), grid.atlas)
         img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
     else:
         font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.2)))

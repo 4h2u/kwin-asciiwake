@@ -227,8 +227,15 @@ def convert_array(
         dtype=np.uint8,
     )
     k = max(2, min(8, int(colors)))
-    labels, palette = quantize(work, k)
-    labels = denoise(labels, palette, denoise_radius)
+    # Denoise is the expensive step (PIL mode filter over the full 8x16 grid).
+    # Run it on half resolution and expand the labels again; edges land within
+    # one 2 px block, which an 8x16 glyph cell does not notice.
+    small = np.asarray(Image.fromarray(work, "RGB").resize(
+        (max(1, work.shape[1] // 2), max(1, work.shape[0] // 2)), Image.Resampling.BOX), dtype=np.uint8)
+    small_labels, palette = quantize(small, k)
+    small_labels = denoise(small_labels, palette, denoise_radius)
+    labels = np.repeat(np.repeat(small_labels, 2, axis=0), 2, axis=1)
+    labels = labels[:work.shape[0], :work.shape[1]]
     # Glyph maps exclude the blank. A claimed cell stores that index plus one.
     glyph_dist = manhattan(bitmaps[1:].astype(bool))
     ids = np.zeros((rows, cols), dtype=np.uint8)
