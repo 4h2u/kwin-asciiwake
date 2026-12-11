@@ -63,8 +63,12 @@ def main() -> int:
                     help="0..1, lift colors toward white (readability)")
     ap.add_argument("--no-quantile", action="store_true",
                     help="linear brightness instead of quantiles (less glyph variety)")
-    ap.add_argument("--style", type=int, default=0, choices=(0, 1),
-                    help="0 shaded ramp (default), 1 edge glyphs")
+    ap.add_argument("--style", type=int, default=0, choices=(0, 1, 2),
+                    help="0 shaded ramp (default), 1 edge glyphs, 2 edges plus shading")
+    ap.add_argument("--edge-threshold", type=int, default=None,
+                    help="edge pixels a cell needs (1-12); omitted keeps the converter default")
+    ap.add_argument("--edge-colors", type=int, default=None,
+                    help="k-means colours (2-8); omitted keeps the converter default")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -106,33 +110,44 @@ def main() -> int:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     style_js = ""
-    if args.style == 1:
-        from glyph_edges import EdgeGrid, as_text, atlas_image, convert_image, rasterize, write_atlas, write_index
+    if args.style in (1, 2):
+        from glyph_edges import (
+            EdgeGrid, as_text, atlas_image, convert_image, edge_overrides,
+            extend_atlas, index_stamp, rasterize, shade_grid, write_atlas, write_index,
+        )
 
         # glyph_png.py already ran the same analysis moments ago and wrote the
         # ids next to its base image. Reuse them instead of recomputing.
+        kw = edge_overrides(args.edge_threshold, args.edge_colors)
         cached = out.with_name("glyph-index.png")
         stamp = out.with_name("edge-glyph-count.txt")
         glyphs, bitmaps = rasterize()
-        stamp_ok = stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == str(len(glyphs))
+        if args.style == 2:
+            glyphs, bitmaps, _ramp_index = extend_atlas(glyphs, bitmaps, args.ramp)
+        expected = index_stamp(
+            args.style, len(glyphs), args.edge_threshold, args.edge_colors).strip()
+        stamp_ok = stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == expected
+        grid = None
         if cached.is_file() and stamp_ok and cached.stat().st_mtime >= src.stat().st_mtime:
             from PIL import Image as _Image
             import numpy as _np
             ids = _np.asarray(_Image.open(cached).convert("L"), dtype=_np.uint8)
             if ids.shape == (rows, cols) and int(ids.max()) < len(glyphs):
                 grid = EdgeGrid(cols, rows, ids, glyphs, atlas_image(bitmaps), int((ids > 0).sum()))
-            else:
-                grid = convert_image(src, cols, rows)
-        else:
-            grid = convert_image(src, cols, rows)
+        if grid is None:
+            grid = convert_image(src, cols, rows, **kw)
+            if args.style == 2:
+                grid = shade_grid(grid, chars, args.ramp)
         chars = [grid.glyphs[int(i)] for i in grid.ids.reshape(-1)]
         write_index(out.with_name("glyph-index.png"), grid.ids)
         write_atlas(out.with_name("edge-atlas.png"), grid.atlas)
         out.with_name("edge-glyph-count.txt").write_text(
-            f"{len(grid.glyphs)}\n", encoding="utf-8")
+            index_stamp(args.style, len(grid.glyphs),
+                        args.edge_threshold, args.edge_colors),
+            encoding="utf-8")
         text_path = out.with_name("edge-glyphs.txt")
         text_path.write_text(as_text(grid) + "\n", encoding="utf-8")
-        style_js = f"var style = 1;\nvar glyphCount = {len(grid.glyphs)};\n"
+        style_js = f"var style = {args.style};\nvar glyphCount = {len(grid.glyphs)};\n"
         used = sorted({grid.glyphs[int(i)] for i in grid.ids.ravel() if i})
         print(f"edges: filled={grid.filled} atlas={len(grid.glyphs)} used={''.join(used)}")
 

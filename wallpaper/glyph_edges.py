@@ -9,7 +9,9 @@ Each colour boundary is drawn once: the edge matrix is the set of label
 changes, and the higher label owns that one pixel, so the two sides of a
 border cannot both claim a stroke. Weak source steps (skin, sky bands) are
 dropped. Thin strokes are marked before denoise and put back if quantize
-missed them. Style 0 does not call this module. Video is not converted here.
+missed them. Style 0 does not call this module. Style 2 calls convert_image
+and then shade_grid, which fills cells without an edge from the brightness
+ramp. Video is not converted here.
 """
 from __future__ import annotations
 
@@ -39,6 +41,9 @@ GLYPHS = (
     "╸", "╹", "╺", "╻",
 )
 CELL = 16
+# Same characters as the shaded wallpaper. Style 2 appends these to the edge
+# atlas; the blank stays at index 0.
+RAMP = " .:-=+*#%@"
 DEFAULT_COLORS = 4
 DEFAULT_THRESHOLD = 3
 DEFAULT_INK_BIAS = 0
@@ -747,6 +752,117 @@ def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
     return convert_array(np.asarray(img, dtype=np.uint8), cols, rows, **kwargs)
 
 
+def edge_overrides(threshold: int | None = None, colors: int | None = None) -> dict:
+    """Keyword args for convert_image. None keeps that converter default."""
+    kw: dict = {}
+    if threshold is not None:
+        kw["threshold"] = max(1, min(12, int(threshold)))
+    if colors is not None:
+        kw["colors"] = max(2, min(8, int(colors)))
+    return kw
+
+
+def index_stamp(style: int, glyph_count: int,
+                threshold: int | None = None, colors: int | None = None) -> str:
+    """Style 1 with no overrides keeps the old one-line count.
+
+    A cached index from before this branch still pairs with the edge atlas.
+    Any other style, or an explicit threshold/colours, names both so a hybrid
+    index is not reused as edges-only.
+    """
+    if style == 1 and threshold is None and colors is None:
+        return f"{glyph_count}\n"
+    th = "-" if threshold is None else str(max(1, min(12, int(threshold))))
+    co = "-" if colors is None else str(max(2, min(8, int(colors))))
+    return f"{style}:{glyph_count}:{th}:{co}\n"
+
+
+def _draw_char(ch: str, cell: int = CELL) -> np.ndarray:
+    font, advance, ascent, height = _font_cell(128)
+    img = Image.new("L", (advance, height), 0)
+    if ch != " ":
+        ImageDraw.Draw(img).text((0, ascent), ch, font=font, fill=255, anchor="ls")
+    small = np.asarray(img.resize((cell, cell), Image.Resampling.BOX))
+    return (small >= _INK_CUTOFF).astype(np.uint8)
+
+
+def extend_atlas(
+    glyphs: tuple[str, ...],
+    bitmaps: np.ndarray,
+    extra: str = RAMP,
+) -> tuple[tuple[str, ...], np.ndarray, dict[str, int]]:
+    """Append glyphs that are not already in the strip.
+
+    Index 0 stays the blank. A blank, or a character whose bitmap matches one
+    already kept (SAD <= 8), reuses that index. Edge indices do not move:
+    new glyphs are only appended.
+    """
+    if not glyphs or glyphs[0] != " ":
+        raise SystemExit("edge glyph set has no blank cell")
+    kept = list(glyphs)
+    bms = [bitmaps[i] for i in range(len(kept))]
+    flats = [bm.astype(np.int16).ravel() for bm in bms]
+    index = {ch: i for i, ch in enumerate(kept)}
+    cell = int(bitmaps.shape[1])
+    for ch in extra:
+        if ch in index:
+            continue
+        ink = _draw_char(ch, cell)
+        if int(ink.sum()) == 0:
+            index[ch] = 0
+            continue
+        flat = ink.astype(np.int16).ravel()
+        dup = None
+        for i, old in enumerate(flats):
+            if int(np.abs(flat - old).sum()) <= _DEDUP_SAD:
+                dup = i
+                break
+        if dup is not None:
+            index[ch] = dup
+            continue
+        index[ch] = len(kept)
+        kept.append(ch)
+        bms.append(ink)
+        flats.append(flat)
+    return tuple(kept), np.stack(bms), index
+
+
+def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP) -> EdgeGrid:
+    """Keep an edge glyph where one was chosen. Fill the rest from `chars`.
+
+    `chars` is the style 0 ramp assignment (one character per cell). Cells
+    that already have an edge id are not touched, so the contour stays the
+    distance-map match.
+    """
+    glyphs, bitmaps = rasterize()
+    if glyphs != grid.glyphs:
+        cell = int(grid.atlas.shape[0])
+        bitmaps = np.stack([
+            (grid.atlas[:, i * cell:(i + 1) * cell] >= 128).astype(np.uint8)
+            for i in range(len(grid.glyphs))
+        ])
+        glyphs = grid.glyphs
+    combined, bitmaps, index = extend_atlas(glyphs, bitmaps, ramp)
+    ids = np.array(grid.ids, copy=True)
+    flat = ids.reshape(-1)
+    empty = np.flatnonzero(flat == 0)
+    if empty.size:
+        repl = np.fromiter(
+            (index.get(chars[int(i)] if int(i) < len(chars) else " ", 0) for i in empty),
+            dtype=np.uint8,
+            count=int(empty.size),
+        )
+        flat[empty] = repl
+    return EdgeGrid(
+        cols=grid.cols,
+        rows=grid.rows,
+        ids=ids,
+        glyphs=combined,
+        atlas=atlas_image(bitmaps),
+        filled=int((ids > 0).sum()),
+    )
+
+
 def as_text(grid: EdgeGrid) -> str:
     return "\n".join("".join(grid.glyphs[int(i)] for i in row) for row in grid.ids)
 
@@ -769,32 +885,54 @@ def render_png(
     png_w: int,
     png_h: int,
 ) -> Image.Image:
-    """Black plate, each chosen bitmap tinted with that cell's ink colour."""
+    """Black plate, each chosen bitmap tinted with that cell's ink colour.
+
+    Same placement as a per-cell paste: scale 2, nearest resize into the
+    rounded cell box, then nearest back to the PNG. Glyph sizes repeat, so
+    each bitmap is resized once per box size instead of once per cell.
+    """
     rows, cols = grid.ids.shape
-    cell = grid.atlas.shape[0]
+    cell = int(grid.atlas.shape[0])
     scale = 2
-    big = Image.new("RGB", (png_w * scale, png_h * scale), (0, 0, 0))
     cw = png_w / cols
     ch = png_h / rows
+    x0 = [round(c * cw * scale) for c in range(cols)]
+    x1 = [round((c + 1) * cw * scale) for c in range(cols)]
+    y0 = [round(r * ch * scale) for r in range(rows)]
+    y1 = [round((r + 1) * ch * scale) for r in range(rows)]
+    atlas = grid.atlas
+    cache: dict[tuple[int, int, int], np.ndarray] = {}
+    big = np.zeros((png_h * scale, png_w * scale, 3), dtype=np.uint8)
+    ink = np.asarray(colors, dtype=np.float32)
+    ids = grid.ids
     for r in range(rows):
+        ya, yb = y0[r], y1[r]
+        if yb <= ya:
+            continue
+        height = yb - ya
+        row_ids = ids[r]
         for c in range(cols):
-            gid = int(grid.ids[r, c])
+            gid = int(row_ids[c])
             if gid <= 0:
                 continue
-            x0 = int(round(c * cw * scale))
-            y0 = int(round(r * ch * scale))
-            x1 = int(round((c + 1) * cw * scale))
-            y1 = int(round((r + 1) * ch * scale))
-            if x1 <= x0 or y1 <= y0:
+            xa, xb = x0[c], x1[c]
+            if xb <= xa:
                 continue
-            bm = grid.atlas[:, gid * cell:(gid + 1) * cell]
-            glyph = Image.fromarray(bm, "L").resize((x1 - x0, y1 - y0), Image.Resampling.NEAREST)
-            tint = (np.asarray(glyph).astype(np.float32) / 255.0)[..., None]
-            rgb = (tint * np.asarray(colors[r * cols + c], dtype=np.float32)).astype(np.uint8)
-            big.paste(Image.fromarray(rgb, "RGB"), (x0, y0))
+            width = xb - xa
+            key = (gid, width, height)
+            glyph = cache.get(key)
+            if glyph is None:
+                bm = atlas[:, gid * cell:(gid + 1) * cell]
+                glyph = np.asarray(
+                    Image.fromarray(bm, "L").resize((width, height), Image.Resampling.NEAREST)
+                )
+                cache[key] = glyph
+            tint = (glyph.astype(np.float32) * (1.0 / 255.0))[..., None]
+            big[ya:yb, xa:xb] = (tint * ink[r * cols + c]).astype(np.uint8)
+    img = Image.fromarray(big, "RGB")
     if scale > 1:
-        big = big.resize((png_w, png_h), Image.Resampling.NEAREST)
-    return big
+        img = img.resize((png_w, png_h), Image.Resampling.NEAREST)
+    return img
 
 
 def main() -> int:

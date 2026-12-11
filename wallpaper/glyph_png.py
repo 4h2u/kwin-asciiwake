@@ -44,8 +44,12 @@ def main() -> int:
                     help="probability that a rectangle stays the real photo")
     ap.add_argument("--partial-seed", type=int, default=-1,
                     help="seed for the random layout; -1 = new random layout each run")
-    ap.add_argument("--style", type=int, default=0, choices=(0, 1),
-                    help="0 shaded ramp (default), 1 edge glyphs")
+    ap.add_argument("--style", type=int, default=0, choices=(0, 1, 2),
+                    help="0 shaded ramp (default), 1 edge glyphs, 2 edges plus shading")
+    ap.add_argument("--edge-threshold", type=int, default=None,
+                    help="edge pixels a cell needs (1-12); omitted keeps the converter default")
+    ap.add_argument("--edge-colors", type=int, default=None,
+                    help="k-means colours (2-8); omitted keeps the converter default")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -84,18 +88,29 @@ def main() -> int:
     scale = max(1, args.scale)
     cw = png_w / cols
     ch = png_h / rows
-    if args.style == 1:
-        from glyph_edges import convert_image, render_png, write_atlas, write_index
+    if args.style in (1, 2):
+        from glyph_edges import (
+            convert_image, edge_overrides, index_stamp, render_png, shade_grid,
+            write_atlas, write_index,
+        )
 
-        grid = convert_image(args.image, cols, rows)
+        kw = edge_overrides(args.edge_threshold, args.edge_colors)
+        grid = convert_image(args.image, cols, rows, **kw)
+        if args.style == 2:
+            # chars is the style 0 ramp. Empty edge cells take that glyph;
+            # a cell that already matched an edge glyph keeps it.
+            grid = shade_grid(grid, chars, args.ramp)
         # Hand the analysis to glyph_cells.py, which runs right after this
         # and would otherwise repeat the same 6-10 s of work.
         write_index(Path(args.out).with_name("glyph-index.png"), grid.ids)
         write_atlas(Path(args.out).with_name("edge-atlas.png"), grid.atlas)
         # glyph_cells.py reuses the index. The stamp stops an older 17-glyph
-        # index being paired with this atlas.
+        # index being paired with this atlas. Style 1 with no overrides keeps
+        # the old one-line count.
         Path(args.out).with_name("edge-glyph-count.txt").write_text(
-            f"{len(grid.glyphs)}\n", encoding="utf-8")
+            index_stamp(args.style, len(grid.glyphs),
+                        args.edge_threshold, args.edge_colors),
+            encoding="utf-8")
         img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
     else:
         font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.2)))
