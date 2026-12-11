@@ -61,6 +61,13 @@ WallpaperItem {
         return n === 1 || n === 2 ? n : 0
     }
 
+    function clampRows(v) {
+        var n = Math.round(Number(v))
+        if (!isFinite(n))
+            return 0
+        return Math.max(0, Math.min(300, n))
+    }
+
     function clampEdgeThreshold(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -193,7 +200,8 @@ WallpaperItem {
             root.clampGrade(root.configuration.PartialReal, 0, 100),
             Number(root.configuration.PartialNonce) || 0,
             root.clampDetail(root.configuration.Columns),
-            style
+            style,
+            root.clampRows(root.configuration.Rows)
         ]
         if (style > 0) {
             parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
@@ -214,11 +222,12 @@ WallpaperItem {
             nonce: Number(parts[7]),
             cols: Number(parts[8]),
             style: Number(parts[9]),
+            rows: Number(parts[10]),
             seq: (root.convertSeq += 1)
         }
-        if (parts.length > 11) {
-            body.edgeThreshold = Number(parts[10])
-            body.edgeColors = Number(parts[11])
+        if (parts.length > 12) {
+            body.edgeThreshold = Number(parts[11])
+            body.edgeColors = Number(parts[12])
         }
         return body
     }

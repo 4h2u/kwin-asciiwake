@@ -69,6 +69,10 @@
       <label>Change to roll a new random layout</label>
       <default>0</default>
     </entry>
+    <entry name="Rows" type="Int">
+      <label>Row anchor, 0 follows the photo aspect</label>
+      <default>0</default>
+    </entry>
     <entry name="AspectScale" type="Int">
       <label>Keep-aspect downscale in percent</label>
       <default>100</default>

@@ -239,6 +239,14 @@ def clamp_cols(value) -> int:
     return max(24, min(300, n))
 
 
+def clamp_rows(value) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(300, n))
+
+
 def clamp_style(value) -> int:
     try:
         n = int(value)
@@ -265,15 +273,15 @@ def clamp_edge_colors(value) -> int:
 
 def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
-               nonce: int = 0, style: int = 0, edge_threshold: int = 3,
-               edge_colors: int = 8) -> str:
+               nonce: int = 0, style: int = 0, rows: int = 0,
+               edge_threshold: int = 3, edge_colors: int = 8) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
         mtime = 0
     cols = clamp_cols(cols)
     style = clamp_style(style)
-    base = f"{image}:{mtime}:{cols}:fit:{rects}:{real}:{nonce}"
+    base = f"{image}:{mtime}:{cols}:rows:{clamp_rows(rows)}:fit:{rects}:{real}:{nonce}"
     # Style 0 keeps the old hash so an unchanged shaded image is not rebuilt.
     # Edge sliders are part of the hash only when an edge style is selected.
     if style:
@@ -290,7 +298,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
 
 def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                      brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
-                     nonce: int = 0, style: int = 0, edge_threshold: int = 3,
+                     nonce: int = 0, style: int = 0, rows: int = 0,
+                     edge_threshold: int = 3,
                      edge_colors: int = 8) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
@@ -305,8 +314,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     src = Path(image)
     if not src.is_file():
         return False, f"Bild fehlt: {image}"
-    digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce, style,
-                        edge_threshold, edge_colors)
+    digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
+                        style, rows, edge_threshold, edge_colors)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -327,7 +336,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     png = PLUGIN / "base.png"
     partial = PLUGIN / "partial.png"
     cells = PLUGIN / "glyphcells.js"
-    common = ["--cols", str(clamp_cols(cols)), "--rows", str(ROWS), "--lift", str(LIFT)]
+    common = ["--cols", str(clamp_cols(cols)), "--rows", str(clamp_rows(rows)), "--lift", str(LIFT)]
     for script, out in ((TOOLS / "glyph_png.py", png),
                         (TOOLS / "glyph_cells.py", cells)):
         args = [str(VENV), str(script), str(work), *common]
@@ -392,7 +401,8 @@ def restart_plasmashell() -> None:
 async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                          saturation: int = 0, brightness: int = 0, cols: int = 300,
                          rects: int = 18, real: int = 50, nonce: int = 0,
-                         style: int = 0, seq: int = 0, edge_threshold: int = 3,
+                         style: int = 0, rows: int = 0, seq: int = 0,
+                         edge_threshold: int = 3,
                          edge_colors: int = 8) -> None:
     global LATEST_CONVERT
     if seq:
@@ -413,7 +423,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         await broadcast({"converting": True, "image": image})
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
-            rects, real, nonce, style, edge_threshold, edge_colors)
+            rects, real, nonce, style, rows, edge_threshold, edge_colors)
         payload = {"converted": ok, "message": message, "image": image, "seq": seq}
         if ok and message == "konvertiert":
             try:
@@ -513,6 +523,7 @@ async def ws_handler(ws) -> None:
                     max(0, min(100, int(data.get("real", 50)))),
                     int(data.get("nonce", 0)),
                     clamp_style(data.get("style", 0)),
+                    clamp_rows(data.get("rows", 0)),
                     int(data.get("seq", 0) or 0),
                     clamp_edge_threshold(data.get("edgeThreshold", 3)),
                     clamp_edge_colors(data.get("edgeColors", 8))))

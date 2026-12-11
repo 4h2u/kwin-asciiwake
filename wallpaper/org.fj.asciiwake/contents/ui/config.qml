@@ -25,6 +25,7 @@ Kirigami.FormLayout {
     property int cfg_Style: 0
     property alias cfg_EdgeThreshold: edgeThresholdSpin.value
     property alias cfg_EdgeColors: edgeColorsSpin.value
+    property alias cfg_Rows: rowsSpin.value
     property alias cfg_PartialRects: partialRectsSpin.value
     property alias cfg_PartialReal: partialRealSpin.value
     property int cfg_PartialNonce: 0
@@ -144,6 +145,15 @@ Kirigami.FormLayout {
         from: 24
         to: 300
         stepSize: 4
+    }
+
+    SpinBox {
+        id: rowsSpin
+        Kirigami.FormData.label: "Rows:"
+        from: 0
+        to: 300
+        stepSize: 4
+        textFromValue: function(value) { return value === 0 ? "Auto" : value }
     }
 
     SpinBox {

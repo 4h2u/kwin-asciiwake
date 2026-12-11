@@ -74,7 +74,7 @@ def main() -> int:
 
     src = Path(args.image)
     src_w, src_h = source_size(src)
-    cols, rows, _, _ = fit_grid(src_w, src_h, max(8, args.cols))
+    cols, rows, _, _ = fit_grid(src_w, src_h, max(8, args.cols), 1920, max(0, args.rows))
     cmd = ["convert", str(src), "-colorspace", "sRGB",
            "-resize", f"{cols}x{rows}!"]
     if args.gamma != 1.0:

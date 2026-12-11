@@ -27,7 +27,7 @@ def main() -> int:
     ap.add_argument("--cols", type=int, default=300,
                     help="cell count of the long side")
     ap.add_argument("--rows", type=int, default=0,
-                    help="ignored; the ratio comes from the photo")
+                    help="row count anchor (0 = follow the photo aspect)")
     ap.add_argument("--width", type=int, default=1920,
                     help="pixel length of the long side")
     ap.add_argument("--height", type=int, default=0,
@@ -55,7 +55,7 @@ def main() -> int:
 
     src_w, src_h = source_size(Path(args.image))
     cols, rows, png_w, png_h = fit_grid(
-        src_w, src_h, max(8, args.cols), max(64, args.width))
+        src_w, src_h, max(8, args.cols), max(64, args.width), max(0, args.rows))
     raw = subprocess.run(
         ["convert", str(args.image), "-colorspace", "sRGB",
          "-resize", f"{cols}x{rows}!", "-depth", "8", "rgb:-"],
