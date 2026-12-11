@@ -1,29 +1,149 @@
-# ASCII Wake (Glyph-Renderer + KWin-Bridge)
 
-Echte Zeichen statt Quads:
+full stable and working but still not release ready few things need to get added and a few things still need to get fixxed
 
-```bash
-python3 ~/.local/share/camoufox-mcp/tools/glyph_cells.py BILD \
-  --cols 200 --rows 68 --lift 0.35 \
-  --out ~/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/glyphcells.js
-systemctl --user restart plasma-plasmashell.service
+
+# ASCII Wake
+
+Colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin patch so a QML effect can composite with alpha. It does not replace `kwin`. It never writes to `/usr`. License: GPL-2.0-or-later.
+
+Tested on Arch and EndeavourOS. Plasma 6 itself is not tied to those two.
+
+## What it does
+
+Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallpaper types. Point it at an image. The desktop becomes colored ASCII of that image. When the pointer crosses a cell, that cell reacts. Icons and right-click stay with Plasma. The settings preview shows the image only, not the pointer.
+
+| Setting | Range | Default |
+|---|---|---|
+| Detail | 24–300 cells on the longer side | 300 |
+| Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
+| Sample rate | 16–33 ms | 16 |
+| Smoothness | Fewer glyphs or Thinner stroke | Fewer glyphs |
+| Contrast | −100–100 | 0, unchanged |
+| Hue | −180–180 degrees | 0, unchanged |
+| Saturation | −100–100 | 0, unchanged |
+| Fit | Keep aspect or Stretched | Keep aspect |
+| Downscale | 20–100 %, only with Keep aspect | 100 % |
+| Rows | 4–300, or auto | auto |
+| Style | Shaded, Edges only, or Edges + shading | Shaded |
+| Edge threshold | 1–12 edge pixels before a cell takes an edge glyph | 3 |
+| Edge colours | 2–8 flat colours the edges are taken from | 8 |
+| Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave | Wave |
+| Click shockwave | on or off | on |
+| On battery | Full, 3/4, half, paused | half |
+| Effect color | None, or a neon hue 0–359 | None, photo color |
+| Image tint | on/off plus a hue 0–359 | off |
+
+Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
+
+The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery the simulation follows the **On battery** setting: full speed, 3/4, half (default) or paused.
+
+### Glyph styles
+
+- **Shaded** (default) – the brightness ramp. Every cell picks a glyph by luminance, so photos and gradients stay recognisable.
+- **Edges only** – quantises the picture to a few flat colours and draws only the borders between them with box-drawing glyphs. Made for line art, comics, logos and cel shading; a photo becomes a contour map.
+- **Edges + shading** – the border cells keep their edge glyph, every other cell falls back to the brightness ramp. Best of both: sharp outlines and a recognisable photo.
+
+Edge threshold controls how much edge a cell needs before it takes an edge glyph; Edge colours sets how many flat colours the borders come from (more colours = more detail, more lines, slower). Both only apply to the two edge styles and are static-image only; video stays on the brightness ramp.
+
+Contrast, hue, saturation, detail, Rows, and Style rebuild the ASCII image only after Apply or OK, and only if one of those changed. Shaded is the default. Edges only draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp. Edges + shading keeps those outlines and fills every other cell from the same ramp, so a photo stays recognisable. Edge threshold and Edge colours apply to both edge styles and also rebuild after Apply. Video stays on the brightness ramp. Detail is the cell count of the longer side, not the screen width; 24 gives large glyphs with the aspect kept, 300 the finest raster. Rows anchors the grid to a fixed row count instead: leave it on Auto to follow Detail, or set it so the columns follow the photo ratio and the glyphs get bigger. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Image tint washes the whole static picture in a hue at half strength while the background stays black; it applies after Apply and does not rebuild the texture. Keep aspect is the current letterbox; the Downscale slider shrinks that letterboxed picture around its centre, so the glyphs get smaller without changing the aspect. Stretched fills the screen and distorts the picture.
+
+## Why the KWin patch
+
+`QuickSceneEffect` builds its offscreen view with alpha off:
+
+```
+src/effect/quickeffect.cpp
+-    : OffscreenQuickView(ExportMode::Texture, false)
++    : OffscreenQuickView(ExportMode::Texture, true)
 ```
 
-- `--cols/--rows`: Raster; `rows ≈ 0.6 * cols * H/W`, damit Monospace-Zellen passen.
-- `--lift 0..1`: hebt die Bildfarben Richtung Weiß (Lesbarkeit auf Schwarz).
-- Maus: Zeichen unter dem Cursor wachsen, leuchten cyan und verglühen; Nachbarn
-  reagieren schwächer. Cursor kommt von der KWin-Bridge (kein Layer-Input).
+`false` means the view is opaque. A QML effect then paints a solid sheet over the desktop, usually black. `true` keeps the alpha channel, so glyphs can sit on top of the desktop instead of covering it.
 
-Bridge:
-- `asciiwake-bridge.service` (DBus + WebSocket 127.0.0.1:8765)
-- `~/.local/share/kwin/scripts/asciiwake-bridge.js`
-- `~/.config/autostart/asciiwake-kwin-bridge.desktop`
+That one flag is the whole patch. The rest of the repo is the installer, the wallpaper plugin, and the guards that keep the patched library away from the login screen.
 
-## Automatische Umwandlung
+## Why it stays out of `/usr`
 
-Beim Auswählen des Wallpaper-Typs **ASCII Wake** (oder wenn `Image` in den
-Einstellungen geändert wird) schickt das Plugin `{"convert": "<pfad>"}` an die
-Bridge. Ist der Pfad leer, wird das aktuelle `org.kde.image`-Wallpaper genommen
-(mit Fallback auf `~/Schreibtisch/wallpaper/`). Die Bridge rendert
-`base.png` + `glyphcells.js` und startet plasmashell einmal neu (2–3 s).
-Danach sendet das Plugin erneut; ein Hash verhindert die Endlosschleife.
+The login greeter loads `libkwin` and effect plugins from `/usr`. A patched library or an effect plugin there leaves the greeter black. A package that `provides` or `conflicts` with `kwin` does the same thing: it replaces the system library the greeter needs.
+
+This installer refuses root and refuses a prefix of `/usr` or `/usr/local`. It writes only under `~/.local` and a user systemd drop-in. `install.sh` does not restart KWin. The greeter keeps the distro library.
+
+That is also what makes updates safe. Pacman replaces `/usr/lib/libkwin.so.*` as usual. The patched copy is not in that path, so the update does not overwrite it and the greeter does not pick it up.
+
+On the next KWin start, `kwin-alpha-launch` compares the installed KWin version with `~/.local/share/kwin-alpha/version`:
+
+- Same version: the session loads the patched library and the effect.
+- Different version: the session falls back to the system library and does not load the effect. No ABI crash. A notification says the patch is stale.
+
+The effect also checks the mapped library. It loads only if that path contains `kwin-alpha` and the SHA-256 matches `~/.local/share/kwin-alpha/lib.sha256`. A system library, even a patched one dropped into `/usr`, does not pass that check.
+
+## Requirements
+
+Plasma 6. The wallpaper plugin needs a Plasma 6 session. The installer prefers `pacman -Q kwin` and, if that is missing, reads `/usr/lib/libkwin.so.6`. It will not run as root.
+
+Already part of that session: `kwin`, plasmashell, and a user systemd instance.
+
+Build, once:
+
+```bash
+sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf \
+  plasma-wayland-protocols wayland-protocols vulkan-headers
+```
+
+The KWin headers come with the `kwin` package. `vulkan-headers` is required by the KWin CMake build even though this patch does not use Vulkan.
+
+Runtime, for the wallpaper and the pointer bridge:
+
+```bash
+sudo pacman -S --needed qt6-websockets qt6-tools \
+  python-dbus-next python-websockets python-pillow imagemagick
+```
+
+`qt6-websockets` is the QML `WebSocket` the wallpaper uses. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick.
+
+## Install
+
+As your user, not as root:
+
+```bash
+./install.sh
+./verify.sh
+```
+
+`verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
+The first run clones the KWin tag that matches `pacman -Q kwin` and compiles it. That takes several minutes and needs a network. It does not restart the running session.
+
+Log out and back in so the patched KWin loads. Restart plasmashell once if **ASCII Wake** is not in the wallpaper list yet. KWin itself is not restarted by the installer.
+
+## Where the files go
+
+| Path | What |
+|---|---|
+| `~/.local/lib/kwin-alpha/libkwin.so.<ver>` | patched library |
+| `~/.local/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so` | effect |
+| `~/.local/share/plasma/wallpapers/org.fj.asciiwake/` | wallpaper plugin |
+| `~/.local/share/kwin-alpha/bridge/` | cursor bridge |
+| `~/.local/bin/kwin-alpha-launch` | version-checked launcher |
+| `~/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf` | session drop-in |
+| `~/.local/share/kwin-alpha/lib.sha256` | hash the effect requires |
+
+## Updates
+
+`kwin-alpha-check.timer` only notifies. It does not pull and it does not restart anything. Every 6 hours, and once after boot, it checks two things: whether pacman `kwin` still matches `~/.local/share/kwin-alpha/version`, and whether the git checkout has new commits.
+
+Apply an update yourself:
+
+```bash
+kwin-asciiwake-update
+```
+
+A wallpaper, script, or effect-QML change is copied and plasmashell restarts, so the screen goes black briefly. KWin stays up. A library change, or a new KWin version, runs `install.sh` and waits for the next login. The command refuses a dirty checkout and never force-pulls.
+
+A package install has no git history. After `pacman -Syu`, run `kwin-asciiwake-update`. That applies the files pacman already installed. It still does not restart KWin.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+This removes the drop-in, the timer, the plugin, the library, and the hash marker under `~/.local`. It does not touch `/usr`. The next login uses the system library. The effect is not loaded.
