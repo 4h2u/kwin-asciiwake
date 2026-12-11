@@ -337,7 +337,7 @@ WallpaperItem {
     // An Apply writes several keys at once; one debounced convert is enough.
     Timer {
         id: convertDebounce
-        interval: 300
+        interval: 650
         repeat: false
         onTriggered: root.tryConvert()
     }

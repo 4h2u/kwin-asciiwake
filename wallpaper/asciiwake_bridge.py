@@ -424,6 +424,12 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
             rects, real, nonce, style, rows, edge_threshold, edge_colors)
+        # A newer request arrived while this one ran. Its files are on disk,
+        # but showing them would flash an intermediate state; the newer run
+        # overwrites them right after.
+        if seq and seq != LATEST_CONVERT:
+            print(f"asciiwake-bridge: convert seq={seq} finished late, dropped", flush=True)
+            return
         payload = {"converted": ok, "message": message, "image": image, "seq": seq}
         if ok and message == "konvertiert":
             try:
