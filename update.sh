@@ -164,6 +164,7 @@ fi
 install -Dm755 "$SOURCE/wallpaper/asciiwake_bridge.py" "$SHARE/bridge/asciiwake_bridge.py"
 install -Dm755 "$SOURCE/wallpaper/glyph_cells.py" "$SHARE/bridge/glyph_cells.py"
 install -Dm755 "$SOURCE/wallpaper/glyph_png.py" "$SHARE/bridge/glyph_png.py"
+install -Dm755 "$SOURCE/wallpaper/glyph_edges.py" "$SHARE/bridge/glyph_edges.py"
 install -Dm755 "$SOURCE/wallpaper/glyph_fit.py" "$SHARE/bridge/glyph_fit.py"
 install -Dm755 "$SOURCE/wallpaper/grade.py" "$SHARE/bridge/grade.py"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
