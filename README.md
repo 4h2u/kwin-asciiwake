@@ -22,6 +22,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Hue | −180–180 degrees | 0, unchanged |
 | Saturation | −100–100 | 0, unchanged |
 | Fit | Keep aspect or Stretched | Keep aspect |
+| Style | Shaded, or Edge glyphs (line art) | Shaded |
 | Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave | Wave |
 | Click shockwave | on or off | on |
 | On battery | Full, 3/4, half, paused | half |
@@ -31,7 +32,7 @@ Every glyph the pointer moves takes the chosen effect color as a fully saturated
 
 The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery it runs at half the refresh rate.
 
-Contrast, hue, saturation, and detail rebuild the ASCII image only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
+Contrast, hue, saturation, detail, and Edge glyphs rebuild the ASCII image only after Apply or OK, and only if one of those changed. Edge glyphs is off by default. It draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp, and only for a static image. Video stays on the brightness ramp. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
 
 ## Why the KWin patch
 

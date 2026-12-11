@@ -45,6 +45,10 @@
       <label>Full image or random real/ASCII mosaic</label>
       <default>0</default>
     </entry>
+    <entry name="Style" type="Int">
+      <label>Glyph style, 0 shaded, 1 edge glyphs</label>
+      <default>0</default>
+    </entry>
     <entry name="PartialRects" type="Int">
       <label>Number of random rectangles</label>
       <default>18</default>

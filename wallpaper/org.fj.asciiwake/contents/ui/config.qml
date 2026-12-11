@@ -19,6 +19,7 @@ Kirigami.FormLayout {
     property alias cfg_Fit: fitBox.currentIndex
     property alias cfg_Mouse: mouseBox.currentIndex
     property alias cfg_Conversion: conversionBox.currentIndex
+    property int cfg_Style: 0
     property alias cfg_PartialRects: partialRectsSpin.value
     property alias cfg_PartialReal: partialRealSpin.value
     property int cfg_PartialNonce: 0
@@ -171,6 +172,13 @@ Kirigami.FormLayout {
         Component.onCompleted: currentIndex = root.cfg_Conversion
         Kirigami.FormData.label: "Conversion:"
         model: ["Full image", "Partial (random mosaic)"]
+    }
+    CheckBox {
+        id: edgeGlyphsBox
+        Kirigami.FormData.label: "Style:"
+        text: "Edge glyphs (line art)"
+        Component.onCompleted: checked = root.cfg_Style === 1
+        onToggled: root.cfg_Style = checked ? 1 : 0
     }
     SpinBox {
         id: partialRectsSpin
@@ -411,7 +419,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, and detail rebuild only after Apply or OK, and only if one of those changed. Detail is the cell count of the longer side, 80–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, and Edge glyphs rebuild only after Apply or OK, and only if one of those changed. Edge glyphs is off by default: outlines of flat colours instead of the brightness ramp, static images only. Detail is the cell count of the longer side, 80–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

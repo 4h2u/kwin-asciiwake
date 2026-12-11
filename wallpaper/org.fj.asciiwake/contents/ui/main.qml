@@ -56,6 +56,10 @@ WallpaperItem {
         return isFinite(n) ? Math.max(80, Math.min(300, n)) : 300
     }
 
+    function clampStyle(v) {
+        return Number(v) === 1 ? 1 : 0
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -161,7 +165,8 @@ WallpaperItem {
             root.clampGrade(root.configuration.PartialRects, 4, 60),
             root.clampGrade(root.configuration.PartialReal, 0, 100),
             Number(root.configuration.PartialNonce) || 0,
-            root.clampDetail(root.configuration.Columns)
+            root.clampDetail(root.configuration.Columns),
+            root.clampStyle(root.configuration.Style)
         ].join("\u001f")
     }
 
@@ -190,7 +195,8 @@ WallpaperItem {
             rects: Number(parts[5]),
             real: Number(parts[6]),
             nonce: Number(parts[7]),
-            cols: Number(parts[8])
+            cols: Number(parts[8]),
+            style: Number(parts[9])
         }))
     }
 
@@ -211,7 +217,8 @@ WallpaperItem {
             rects: Number(parts[5]),
             real: Number(parts[6]),
             nonce: Number(parts[7]),
-            cols: Number(parts[8])
+            cols: Number(parts[8]),
+            style: Number(parts[9])
         }))
     }
 
