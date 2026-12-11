@@ -92,6 +92,10 @@ def main() -> int:
         # and would otherwise repeat the same 6-10 s of work.
         write_index(Path(args.out).with_name("glyph-index.png"), grid.ids)
         write_atlas(Path(args.out).with_name("edge-atlas.png"), grid.atlas)
+        # glyph_cells.py reuses the index. The stamp stops an older 17-glyph
+        # index being paired with this atlas.
+        Path(args.out).with_name("edge-glyph-count.txt").write_text(
+            f"{len(grid.glyphs)}\n", encoding="utf-8")
         img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
     else:
         font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.2)))

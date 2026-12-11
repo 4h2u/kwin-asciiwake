@@ -112,12 +112,14 @@ def main() -> int:
         # glyph_png.py already ran the same analysis moments ago and wrote the
         # ids next to its base image. Reuse them instead of recomputing.
         cached = out.with_name("glyph-index.png")
-        if cached.is_file() and cached.stat().st_mtime >= src.stat().st_mtime:
+        stamp = out.with_name("edge-glyph-count.txt")
+        glyphs, bitmaps = rasterize()
+        stamp_ok = stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == str(len(glyphs))
+        if cached.is_file() and stamp_ok and cached.stat().st_mtime >= src.stat().st_mtime:
             from PIL import Image as _Image
             import numpy as _np
             ids = _np.asarray(_Image.open(cached).convert("L"), dtype=_np.uint8)
-            if ids.shape == (rows, cols):
-                glyphs, bitmaps = rasterize()
+            if ids.shape == (rows, cols) and int(ids.max()) < len(glyphs):
                 grid = EdgeGrid(cols, rows, ids, glyphs, atlas_image(bitmaps), int((ids > 0).sum()))
             else:
                 grid = convert_image(src, cols, rows)
@@ -126,6 +128,8 @@ def main() -> int:
         chars = [grid.glyphs[int(i)] for i in grid.ids.reshape(-1)]
         write_index(out.with_name("glyph-index.png"), grid.ids)
         write_atlas(out.with_name("edge-atlas.png"), grid.atlas)
+        out.with_name("edge-glyph-count.txt").write_text(
+            f"{len(grid.glyphs)}\n", encoding="utf-8")
         text_path = out.with_name("edge-glyphs.txt")
         text_path.write_text(as_text(grid) + "\n", encoding="utf-8")
         style_js = f"var style = 1;\nvar glyphCount = {len(grid.glyphs)};\n"
