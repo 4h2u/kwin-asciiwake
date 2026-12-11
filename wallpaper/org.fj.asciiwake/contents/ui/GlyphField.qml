@@ -9,6 +9,9 @@ Item {
 
     property int videoColumns: 0
     property int videoRows: 0
+    // 1 only after an edge conversion wrote glyph ids. 0 is the luma ramp.
+    property int renderedStyle: (typeof Cells.style === "number" && Cells.style === 1) ? 1 : 0
+    property int edgeGlyphs: (typeof Cells.glyphCount === "number" && Cells.glyphCount > 1) ? Cells.glyphCount : 17
     property int columns: videoColumns > 0 ? videoColumns : Cells.cols
     property int rows: videoRows > 0 ? videoRows : Cells.rows
     property string chars: Cells.chars
@@ -713,6 +716,7 @@ Item {
         atlasSource: "density-atlas.png"
         atlasMode: 1
         atlasLevels: 10
+        glyphMode: 0
         columns: root.columns
         rows: root.rows
         fitMode: root.fitMode
@@ -739,9 +743,11 @@ Item {
         lutSource: "static-lut.png"
         nearestColor: true
         maskSource: root.videoMaskSource
-        atlasSource: "density-atlas.png"
+        atlasSource: root.renderedStyle === 1 ? "edge-atlas.png" : "density-atlas.png"
         atlasMode: 1
-        atlasLevels: 10
+        atlasLevels: root.renderedStyle === 1 ? Math.max(2, root.edgeGlyphs) : 10
+        glyphMode: root.renderedStyle === 1 ? 1 : 0
+        glyphIndexSource: root.renderedStyle === 1 ? "glyph-index.png" : ""
         columns: root.columns
         rows: root.rows
         fitMode: 1
@@ -780,6 +786,9 @@ Item {
         rows = p.rows
         chars = p.chars
         colors = p.colors
+        renderedStyle = p.style === 1 ? 1 : 0
+        if (p.glyphCount > 1)
+            edgeGlyphs = p.glyphCount
         body = {}
         live = 0
         wave = ({})
@@ -790,6 +799,21 @@ Item {
         stillBase.lutSource = ""
         stillBase.colorSource = cell + "?t=" + p.reload
         stillBase.lutSource = lut + "?t=" + p.reload
+        if (renderedStyle === 1) {
+            var atlas = Qt.resolvedUrl("edge-atlas.png").toString().split("?")[0]
+            var index = Qt.resolvedUrl("glyph-index.png").toString().split("?")[0]
+            stillBase.atlasSource = ""
+            stillBase.glyphIndexSource = ""
+            stillBase.atlasLevels = edgeGlyphs
+            stillBase.glyphMode = 1
+            stillBase.atlasSource = atlas + "?t=" + p.reload
+            stillBase.glyphIndexSource = index + "?t=" + p.reload
+        } else {
+            stillBase.glyphMode = 0
+            stillBase.atlasLevels = 10
+            stillBase.atlasSource = "density-atlas.png"
+            stillBase.glyphIndexSource = ""
+        }
     }
 
     Canvas {

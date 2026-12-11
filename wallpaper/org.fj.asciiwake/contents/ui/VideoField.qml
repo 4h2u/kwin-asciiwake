@@ -30,6 +30,10 @@ Item {
     property url atlasSource: ""
     property real atlasMode: 0
     property real atlasLevels: 10
+    // 0 keeps the luma ramp. 1 reads a glyph id from glyphIndexSource.
+    // Video leaves this at 0.
+    property real glyphMode: 0
+    property url glyphIndexSource: ""
     property var videoTexture: colourTexture
     property var displaceSource: null
     property real displaceScale: 3.0
@@ -118,8 +122,10 @@ Item {
     Image {
         id: atlas
         x: -4096
-        width: 320
-        height: 32
+        // Style 0 is the 320x32 density ramp. Edge atlases are a different
+        // size, so only that mode follows the file or the glyphs squash.
+        width: root.glyphMode > 0.5 ? Math.max(1, sourceSize.width) : 320
+        height: root.glyphMode > 0.5 ? Math.max(1, sourceSize.height) : 32
         source: root.atlasSource
         fillMode: Image.Stretch
         smooth: false
@@ -132,9 +138,10 @@ Item {
     ShaderEffectSource {
         id: atlasTexture
         sourceItem: atlas
-        width: 320
-        height: 32
-        textureSize: Qt.size(320, 32)
+        width: root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.width) : 320
+        height: root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.height) : 32
+        textureSize: Qt.size(root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.width) : 320,
+                              root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.height) : 32)
         live: true
         smooth: false
         hideSource: true
@@ -165,6 +172,32 @@ Item {
         hideSource: true
     }
 
+    Image {
+        id: glyphIndex
+        x: -4096
+        width: Math.max(1, sourceSize.width)
+        height: Math.max(1, sourceSize.height)
+        source: root.glyphIndexSource
+        fillMode: Image.Stretch
+        smooth: false
+        asynchronous: false
+        cache: false
+        visible: true
+        opacity: 0
+    }
+
+    ShaderEffectSource {
+        id: glyphIndexTex
+        sourceItem: glyphIndex
+        width: Math.max(1, glyphIndex.sourceSize.width)
+        height: Math.max(1, glyphIndex.sourceSize.height)
+        textureSize: Qt.size(Math.max(1, glyphIndex.sourceSize.width),
+                              Math.max(1, glyphIndex.sourceSize.height))
+        live: true
+        smooth: false
+        hideSource: true
+    }
+
     ShaderEffect {
         anchors.fill: parent
         property variant maskTexture: maskTexture
@@ -172,6 +205,7 @@ Item {
         property variant mosaicTexture: mosaicTexture
         property variant atlasTexture: atlasTexture
         property variant lutTexture: lutTexture
+        property variant glyphIndexTexture: glyphIndex.status === Image.Ready ? glyphIndexTex : lutTexture
         property variant displaceTexture: root.displaceSource
         property real displaceScale: root.displaceScale
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
@@ -186,6 +220,7 @@ Item {
         property vector2d atlasSize: Qt.vector2d(atlas.sourceSize.width > 1 ? atlas.sourceSize.width : 320, atlas.sourceSize.height > 1 ? atlas.sourceSize.height : 32)
         property real edgeBoost: root.edgeBoost
         property real dither: root.dither
+        property real glyphMode: root.glyphMode
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }

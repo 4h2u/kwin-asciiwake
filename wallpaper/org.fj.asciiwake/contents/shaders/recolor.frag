@@ -17,6 +17,7 @@ layout(std140, binding = 0) uniform buf {
     float displaceScale;
     float edgeBoost;
     float dither;
+    float glyphMode;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -24,6 +25,7 @@ layout(binding = 3) uniform sampler2D mosaicTexture;
 layout(binding = 4) uniform sampler2D atlasTexture;
 layout(binding = 5) uniform sampler2D displaceTexture;
 layout(binding = 6) uniform sampler2D lutTexture;
+layout(binding = 7) uniform sampler2D glyphIndexTexture;
 
 vec3 hueRotate(vec3 c, float deg) {
     float a = radians(deg);
@@ -64,6 +66,18 @@ float atlasInkLocal(vec2 local, float luma, vec2 src) {
         rank += (bayer4(src) - 0.5) * dither / (levels - 1.0);
     rank = clamp(rank, 0.0, 1.0);
     float g = clamp(floor(rank * (levels - 1.0) + 0.5), 0.0, levels - 1.0);
+    vec2 cellPx = vec2(atlasSize.x / levels, atlasSize.y);
+    vec2 localPx = clamp(local, vec2(0.0), vec2(1.0)) * cellPx;
+    localPx = clamp(localPx, vec2(0.5), cellPx - vec2(0.5));
+    vec2 auv = (vec2(g * cellPx.x, 0.0) + localPx) / atlasSize;
+    return texture(atlasTexture, auv).r;
+}
+// Style 1: the cell's glyph id is a byte in glyphIndexTexture, not a luma rank.
+// glyphMode 0 does not use this. The id is the PNG byte, same as the LUT path.
+float atlasInkIndexed(vec2 local, vec2 src) {
+    float levels = max(atlasLevels, 2.0);
+    float id = texture(glyphIndexTexture, (src + 0.5) / grid).r;
+    float g = clamp(floor(id * 255.0 + 0.5), 0.0, levels - 1.0);
     vec2 cellPx = vec2(atlasSize.x / levels, atlasSize.y);
     vec2 localPx = clamp(local, vec2(0.0), vec2(1.0)) * cellPx;
     localPx = clamp(localPx, vec2(0.5), cellPx - vec2(0.5));
@@ -118,7 +132,12 @@ void main() {
                     e += abs(cellLuma(src + vec2(0.0, 1.0)) - cellLuma(src + vec2(0.0, -1.0)));
                     inkLuma = clamp(inkLuma + min(e * edgeBoost, 0.35), 0.0, 1.0);
                 }
-                float ink = atlasInkLocal(local, inkLuma, src);
+                // Uniform branch: style 0 must not sample the index texture.
+                float ink;
+                if (glyphMode > 0.5)
+                    ink = atlasInkIndexed(local, src);
+                else
+                    ink = atlasInkLocal(local, inkLuma, src);
                 if (ink > best) {
                     best = ink;
                     bestColor = col;
