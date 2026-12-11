@@ -758,6 +758,9 @@ Item {
         rows: root.rows
         fitMode: 1
         effectHue: root.effectHue
+        // Static image only. Video keeps tintHue at -1; the dialog writes
+        // ImageTint on Apply, and this binding is what the shader samples.
+        tintHue: root.imageTintHue
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
