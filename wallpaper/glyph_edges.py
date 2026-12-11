@@ -3,11 +3,13 @@
 
 Glyphomania (MIT, definitely-me/glyphomania) picks a glyph by how well its
 shape covers the border between flat colours, not by brightness. This is that
-idea for the wallpaper's square cells: quantize, keep each colour's outline,
-build a distance map per cell, and take the DejaVu Sans Mono bitmap with the
-smallest sum of absolute differences.
+idea for the wallpaper's square cells.
 
-Style 0 does not call this module. Video is not converted here.
+Each colour boundary is drawn once: the edge matrix is the set of label
+changes, and the higher label owns that one pixel, so the two sides of a
+border cannot both claim a stroke. Weak source steps (skin, sky bands) are
+dropped. Thin strokes are marked before denoise and put back if quantize
+missed them. Style 0 does not call this module. Video is not converted here.
 """
 from __future__ import annotations
 
@@ -16,26 +18,40 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
-# Blank is index 0 and is never chosen by the matcher. The rest are lines,
-# corners, junctions, crossings and diagonals. Rasterized from the font cell
-# so a stroke that spans the em box reaches the cell edge and tiles.
+# Blank is index 0 and is never chosen by the matcher. Light box-drawing is
+# listed before the heavy twin so an exact SAD tie stays on the thinner stroke.
+# DejaVu Sans Mono draws every braille codepoint as the same blob, so partial
+# strokes are the light and heavy stubs. Eighth-bars match a rim pixel exactly
+# and then vanish at cell size, so the matcher sees a centred skeleton instead.
 GLYPHS = (
     " ",
     "─", "│",
     "┌", "┐", "└", "┘",
     "├", "┤", "┬", "┴", "┼",
-    "╱", "╲", "╳",
     "━", "┃",
+    "┏", "┓", "┗", "┛",
+    "┣", "┫", "┳", "┻", "╋",
+    "╱", "╲", "╳",
+    "╴", "╵", "╶", "╷",
+    "╸", "╹", "╺", "╻",
 )
 CELL = 16
 DEFAULT_COLORS = 4
-DEFAULT_THRESHOLD = 4
+DEFAULT_THRESHOLD = 3
 DEFAULT_INK_BIAS = 0
 DEFAULT_DENOISE = 3
+# Source RGB distance below this is a quantize band, not a drawn edge.
+MIN_CONTRAST = 48
+# Luma delta for a 1 px ridge, and for a 2 px ridge (anti-aliased strokes).
+# High enough that rock grain is not a stroke; a drawn wire still clears it.
+RIDGE_DELTA = 52
+RIDGE_DELTA_WIDE = 70
 _INK_CUTOFF = 28
+_DEDUP_SAD = 8
+_RASTER_CACHE: dict[tuple, tuple[tuple[str, ...], np.ndarray]] = {}
 
 
 @dataclass
@@ -56,10 +72,19 @@ def _font_cell(px: int) -> tuple[ImageFont.FreeTypeFont, int, int, int]:
 
 
 def rasterize(glyphs: tuple[str, ...] = GLYPHS, cell: int = CELL) -> tuple[tuple[str, ...], np.ndarray]:
-    """Binary cell bitmaps. Empty glyphs other than space are dropped."""
+    """Binary cell bitmaps. Empty glyphs other than space are dropped.
+
+    A glyph whose ink matches one already kept (SAD <= 8) is dropped too, so
+    the matcher does not spend time on a twin the 16 px cell cannot tell apart.
+    """
+    key = (glyphs, cell)
+    cached = _RASTER_CACHE.get(key)
+    if cached is not None:
+        return cached
     font, advance, ascent, height = _font_cell(128)
     kept: list[str] = []
     bitmaps: list[np.ndarray] = []
+    flats: list[np.ndarray] = []
     for ch in glyphs:
         img = Image.new("L", (advance, height), 0)
         if ch != " ":
@@ -68,11 +93,17 @@ def rasterize(glyphs: tuple[str, ...] = GLYPHS, cell: int = CELL) -> tuple[tuple
         ink = (small >= _INK_CUTOFF).astype(np.uint8)
         if ch != " " and int(ink.sum()) == 0:
             continue
+        flat = ink.astype(np.int16).ravel()
+        if ch != " " and any(int(np.abs(flat - old).sum()) <= _DEDUP_SAD for old in flats):
+            continue
         kept.append(ch)
         bitmaps.append(ink)
+        flats.append(flat)
     if not kept or kept[0] != " ":
         raise SystemExit("edge glyph set has no blank cell")
-    return tuple(kept), np.stack(bitmaps)
+    result = (tuple(kept), np.stack(bitmaps))
+    _RASTER_CACHE[key] = result
+    return result
 
 
 def atlas_image(bitmaps: np.ndarray) -> np.ndarray:
@@ -131,12 +162,12 @@ def quantize(rgb: np.ndarray, k: int, iterations: int = 8) -> tuple[np.ndarray, 
             sel = sample[lab == i]
             if sel.shape[0]:
                 centers[i] = sel.mean(axis=0)
-    labels = np.empty(pixels.shape[0], dtype=np.uint8)
-    flat = pixels.astype(np.float32)
-    for i in range(0, flat.shape[0], 250000):
-        part = flat[i:i + 250000]
-        dist = np.sum((part[:, None, :] - centers[None, :, :]) ** 2, axis=2)
-        labels[i:i + 250000] = dist.argmin(axis=1).astype(np.uint8)
+    # ||p - c||^2 = ||p||^2 + ||c||^2 - 2 p·c. One matmul, not a (N, k, 3) broadcast.
+    flat = pixels.astype(np.float32, copy=False)
+    centers32 = centers.astype(np.float32, copy=False)
+    px2 = np.sum(flat * flat, axis=1, keepdims=True)
+    c2 = np.sum(centers32 * centers32, axis=1)
+    labels = np.argmin(px2 + c2 - 2.0 * (flat @ centers32.T), axis=1).astype(np.uint8)
     counts = np.bincount(labels, minlength=k)
     order = np.argsort(-counts)
     remap = np.empty(k, dtype=np.uint8)
@@ -146,16 +177,106 @@ def quantize(rgb: np.ndarray, k: int, iterations: int = 8) -> tuple[np.ndarray, 
     return labels, palette
 
 
-def denoise(labels: np.ndarray, palette: np.ndarray, radius: int) -> np.ndarray:
+def _same_count(labels: np.ndarray) -> np.ndarray:
+    """How many of the 8 neighbours share this pixel's label. Border uses a sentinel."""
+    pad = np.pad(labels, 1, constant_values=np.uint8(255))
+    h, w = labels.shape
+    center = pad[1:-1, 1:-1]
+    same = np.zeros((h, w), dtype=np.uint8)
+    for dy in range(3):
+        for dx in range(3):
+            if dy == 1 and dx == 1:
+                continue
+            same += pad[dy:dy + h, dx:dx + w] == center
+    return same
+
+
+def _line_pixels(labels: np.ndarray) -> np.ndarray:
+    """1 px strokes and their endpoints. Isolated specks and pairs are not lines."""
+    same = _same_count(labels)
+    body = same >= 2
+    pad_l = np.pad(labels, 1, constant_values=np.uint8(255))
+    pad_s = np.pad(same, 1, constant_values=np.uint8(0))
+    h, w = labels.shape
+    center = pad_l[1:-1, 1:-1]
+    endpoint = np.zeros((h, w), dtype=bool)
+    one = same == 1
+    if one.any():
+        for dy in range(3):
+            for dx in range(3):
+                if dy == 1 and dx == 1:
+                    continue
+                nb = pad_l[dy:dy + h, dx:dx + w]
+                ns = pad_s[dy:dy + h, dx:dx + w]
+                endpoint |= one & (nb == center) & (ns >= 2)
+    return body | endpoint
+
+
+def _fill_from_neighbors(labels: np.ndarray, kill: np.ndarray) -> np.ndarray:
+    """Replace killed pixels with the most common neighbour label (0..7)."""
+    if not kill.any():
+        return labels
+    pad = np.pad(labels, 1, constant_values=np.uint8(255))
+    h, w = labels.shape
+    best = np.zeros((h, w), dtype=np.uint8)
+    mode = np.zeros((h, w), dtype=np.uint8)
+    for lab in range(8):
+        cnt = np.zeros((h, w), dtype=np.uint8)
+        for dy in range(3):
+            for dx in range(3):
+                if dy == 1 and dx == 1:
+                    continue
+                cnt += (pad[dy:dy + h, dx:dx + w] == lab).astype(np.uint8)
+        take = kill & (cnt > best)
+        mode[take] = np.uint8(lab)
+        best = np.maximum(best, cnt)
+    out = labels.copy()
+    out[kill] = mode[kill]
+    return out
+
+
+def denoise(labels: np.ndarray, palette: np.ndarray, radius: int,
+            protect: np.ndarray | None = None) -> np.ndarray:
+    """Drop isolated specks. A 1-2 px line has neighbours along itself and stays.
+
+    `palette` is unused; it stays in the signature so older callers still work.
+    `protect` forces those pixels back to the pre-denoise label.
+    """
+    del palette
     if radius <= 1:
         return labels
-    side = radius if radius % 2 else radius + 1
-    rgb = palette[labels]
-    filtered = np.asarray(Image.fromarray(rgb, "RGB").filter(ImageFilter.ModeFilter(side)))
-    flat = filtered.reshape(-1, 3).astype(np.int16)
-    pal = palette.astype(np.int16)
-    dist = np.sum((flat[:, None, :] - pal[None, :, :]) ** 2, axis=2)
-    return dist.argmin(axis=1).astype(np.uint8).reshape(labels.shape)
+    original = labels
+    out = labels.copy()
+    passes = 1 if radius < 5 else 2
+    for _ in range(passes):
+        same = _same_count(out)
+        kill = same == 0
+        if radius >= 3:
+            # Mutual pairs: each has one match, and that match is also a speck.
+            pad_l = np.pad(out, 1, constant_values=np.uint8(255))
+            pad_s = np.pad(same, 1, constant_values=np.uint8(0))
+            h, w = out.shape
+            center = pad_l[1:-1, 1:-1]
+            pair = np.zeros((h, w), dtype=bool)
+            one = same == 1
+            if one.any():
+                for dy in range(3):
+                    for dx in range(3):
+                        if dy == 1 and dx == 1:
+                            continue
+                        nb = pad_l[dy:dy + h, dx:dx + w]
+                        ns = pad_s[dy:dy + h, dx:dx + w]
+                        pair |= one & (nb == center) & (ns == 1)
+            kill |= pair
+        if protect is not None:
+            kill &= ~protect
+        if not kill.any():
+            break
+        out = _fill_from_neighbors(out, kill)
+    if protect is not None and protect.any():
+        out = out.copy()
+        out[protect] = original[protect]
+    return out
 
 
 def mask_edges(mask: np.ndarray) -> np.ndarray:
@@ -166,6 +287,204 @@ def mask_edges(mask: np.ndarray) -> np.ndarray:
     edges[:, 1:] |= mask[:, 1:] & ~mask[:, :-1]
     edges[:, :-1] |= mask[:, :-1] & ~mask[:, 1:]
     return edges
+
+
+def _pair_strong(src: np.ndarray, ys: np.ndarray, xs: np.ndarray, axis: int,
+                 limit: float, wide_limit: float) -> np.ndarray:
+    """Squared source distance for the listed neighbour pairs only."""
+    height, width = src.shape[:2]
+    if axis == 1:
+        dist2 = np.sum((src[ys, xs + 1].astype(np.int32) - src[ys, xs].astype(np.int32)) ** 2, axis=1)
+        ok = dist2 >= limit
+        miss = np.flatnonzero(~ok)
+        if miss.size and width >= 3:
+            x = xs[miss]
+            left = x >= 1
+            if left.any():
+                i = miss[left]
+                d = src[ys[i], xs[i] + 1].astype(np.int32) - src[ys[i], xs[i] - 1].astype(np.int32)
+                ok[i] |= np.sum(d * d, axis=1) >= wide_limit
+            right = x + 2 < width
+            if right.any():
+                i = miss[right]
+                d = src[ys[i], xs[i] + 2].astype(np.int32) - src[ys[i], xs[i]].astype(np.int32)
+                ok[i] |= np.sum(d * d, axis=1) >= wide_limit
+        return ok
+    dist2 = np.sum((src[ys + 1, xs].astype(np.int32) - src[ys, xs].astype(np.int32)) ** 2, axis=1)
+    ok = dist2 >= limit
+    miss = np.flatnonzero(~ok)
+    if miss.size and height >= 3:
+        y = ys[miss]
+        up = y >= 1
+        if up.any():
+            i = miss[up]
+            d = src[ys[i] + 1, xs[i]].astype(np.int32) - src[ys[i] - 1, xs[i]].astype(np.int32)
+            ok[i] |= np.sum(d * d, axis=1) >= wide_limit
+        down = y + 2 < height
+        if down.any():
+            i = miss[down]
+            d = src[ys[i] + 2, xs[i]].astype(np.int32) - src[ys[i], xs[i]].astype(np.int32)
+            ok[i] |= np.sum(d * d, axis=1) >= wide_limit
+    return ok
+
+
+def label_edges(labels: np.ndarray, rgb: np.ndarray, min_dist: float) -> np.ndarray:
+    """One pixel per strong label boundary. The higher label owns the pixel.
+
+    A thin stroke and a region border both become a single line. The image
+    border is not an edge. Pairs whose source colours barely differ are
+    quantize bands (skin, sky) and are left out. Distance is only computed
+    where the labels already differ.
+    """
+    src = np.asarray(rgb)
+    limit = float(min_dist) * float(min_dist)
+    wide = limit / 0.5184
+    edges = np.zeros(labels.shape, dtype=bool)
+    ys, xs = np.nonzero(labels[:, :-1] != labels[:, 1:])
+    if ys.size:
+        ok = _pair_strong(src, ys, xs, 1, limit, wide)
+        right_owns = labels[ys, xs + 1] > labels[ys, xs]
+        take = ok & right_owns
+        edges[ys[take], xs[take] + 1] = True
+        take = ok & ~right_owns
+        edges[ys[take], xs[take]] = True
+    ys, xs = np.nonzero(labels[:-1, :] != labels[1:, :])
+    if ys.size:
+        ok = _pair_strong(src, ys, xs, 0, limit, wide)
+        down_owns = labels[ys + 1, xs] > labels[ys, xs]
+        take = ok & down_owns
+        edges[ys[take] + 1, xs[take]] = True
+        take = ok & ~down_owns
+        edges[ys[take], xs[take]] = True
+    return edges
+
+
+def _luma(rgb: np.ndarray) -> np.ndarray:
+    x = rgb.astype(np.float32)
+    return x[..., 0] * 0.299 + x[..., 1] * 0.587 + x[..., 2] * 0.114
+
+
+def _ridges_at(luma: np.ndarray, delta: float, wide: float) -> np.ndarray:
+    """Local extrema thinner than 3 px. A ramp is not a ridge, so region borders stay out."""
+    v = np.zeros(luma.shape, dtype=bool)
+    h = np.zeros(luma.shape, dtype=bool)
+    if luma.shape[1] >= 3:
+        mid, left, right = luma[:, 1:-1], luma[:, :-2], luma[:, 2:]
+        v[:, 1:-1] = (np.abs(mid - left) >= delta) & (np.abs(mid - right) >= delta) & ((mid - left) * (mid - right) > 0)
+    if luma.shape[1] >= 4:
+        a, b, c, d = luma[:, :-3], luma[:, 1:-2], luma[:, 2:-1], luma[:, 3:]
+        pair = (np.abs(b - c) <= wide * 0.55) & (np.abs(b - a) >= wide) & (np.abs(c - d) >= wide)
+        pair &= (b - a) * (c - d) > 0
+        v[:, 1:-2] |= pair
+        v[:, 2:-1] |= pair
+    if luma.shape[0] >= 3:
+        mid, up, down = luma[1:-1, :], luma[:-2, :], luma[2:, :]
+        h[1:-1, :] = (np.abs(mid - up) >= delta) & (np.abs(mid - down) >= delta) & ((mid - up) * (mid - down) > 0)
+    if luma.shape[0] >= 4:
+        a, b, c, d = luma[:-3, :], luma[1:-2, :], luma[2:-1, :], luma[3:, :]
+        pair = (np.abs(b - c) <= wide * 0.55) & (np.abs(b - a) >= wide) & (np.abs(c - d) >= wide)
+        pair &= (b - a) * (c - d) > 0
+        h[1:-2, :] |= pair
+        h[2:-1, :] |= pair
+    raw = v | h
+    if not raw.any():
+        return raw
+    pad = np.pad(raw, 1)
+    height, width = raw.shape
+    neigh = np.zeros_like(raw)
+    for dy in range(3):
+        for dx in range(3):
+            if dy == 1 and dx == 1:
+                continue
+            neigh |= pad[dy:dy + height, dx:dx + width]
+    return raw & neigh
+
+
+def thin_ridges(rgb: np.ndarray, delta: float = RIDGE_DELTA,
+                wide: float = RIDGE_DELTA_WIDE) -> np.ndarray:
+    """1-2 px strokes. If the mask is dense it is texture, so the bar rises."""
+    luma = _luma(rgb)
+    mask = _ridges_at(luma, delta, wide)
+    if mask.mean() > 0.018:
+        mask = _ridges_at(luma, delta + 22, wide + 18)
+    return mask
+
+
+def transfer_mask(mask: np.ndarray, out_h: int, out_w: int) -> np.ndarray:
+    """Max-pool a binary mask onto another grid. A thin line is not averaged away."""
+    if mask.shape == (out_h, out_w):
+        return mask
+    out = np.zeros((out_h, out_w), dtype=bool)
+    ys, xs = np.nonzero(mask)
+    if ys.size == 0:
+        return out
+    oy = np.minimum(out_h - 1, (ys.astype(np.int64) * out_h // mask.shape[0]).astype(np.int32))
+    ox = np.minimum(out_w - 1, (xs.astype(np.int64) * out_w // mask.shape[1]).astype(np.int32))
+    out[oy, ox] = True
+    return out
+
+
+def _dilate(mask: np.ndarray) -> np.ndarray:
+    pad = np.pad(mask, 1)
+    h, w = mask.shape
+    out = mask.copy()
+    for dy in range(3):
+        for dx in range(3):
+            out |= pad[dy:dy + h, dx:dx + w]
+    return out
+
+
+def collapse_parallel(mask: np.ndarray, gap: int = 5) -> np.ndarray:
+    """One line when a stroke's two borders landed a few pixels apart."""
+    if not mask.any():
+        return mask
+    out = mask.copy()
+    hcont = np.zeros_like(out)
+    hcont[:, 1:] |= out[:, 1:] & out[:, :-1]
+    hcont[:, :-1] |= out[:, :-1] & out[:, 1:]
+    vcont = np.zeros_like(out)
+    vcont[1:] |= out[1:] & out[:-1]
+    vcont[:-1] |= out[:-1] & out[1:]
+    for d in range(1, gap + 1):
+        both = out[:-d] & out[d:]
+        kill = both & hcont[:-d] & hcont[d:] & ~vcont[d:]
+        out[d:] &= ~kill
+        both = out[:, :-d] & out[:, d:]
+        kill = both & vcont[:, :-d] & vcont[:, d:] & ~hcont[:, d:]
+        out[:, d:] &= ~kill
+    return out
+
+
+def thin_width(mask: np.ndarray) -> np.ndarray:
+    """Collapse a 2 px stroke to one pixel. Length is kept; only the width goes."""
+    if not mask.any():
+        return mask
+    vcont = np.zeros_like(mask)
+    vcont[1:] |= mask[1:] & mask[:-1]
+    vcont[:-1] |= mask[:-1] & mask[1:]
+    hcont = np.zeros_like(mask)
+    hcont[:, 1:] |= mask[:, 1:] & mask[:, :-1]
+    hcont[:, :-1] |= mask[:, :-1] & mask[:, 1:]
+    out = mask.copy()
+    wide_v = mask[:, :-1] & mask[:, 1:] & vcont[:, :-1] & vcont[:, 1:]
+    out[:, 1:] &= ~wide_v
+    wide_h = out[:-1, :] & out[1:, :] & hcont[:-1, :] & hcont[1:, :]
+    out[1:, :] &= ~wide_h
+    return out
+
+
+def merge_ridges(edges: np.ndarray, ridges: np.ndarray) -> np.ndarray:
+    """A thin stroke is its centreline, not both borders.
+
+    Label edges own region borders. A ridge replaces those edges within two
+    pixels, so a 1-2 px line cannot land in two cells.
+    """
+    if ridges is None or not ridges.any():
+        return edges
+    if ridges.shape != edges.shape:
+        ridges = transfer_mask(ridges, edges.shape[0], edges.shape[1])
+    near = _dilate(_dilate(ridges))
+    return (edges & ~near) | ridges
 
 
 def _cells(mask: np.ndarray, cols: int, rows: int, cell: int) -> np.ndarray:
@@ -192,19 +511,178 @@ def manhattan(ink: np.ndarray) -> np.ndarray:
     return dist
 
 
-def _match(cells: np.ndarray, glyph_dist: np.ndarray, ink_bias: int) -> np.ndarray:
+def _match(cells: np.ndarray, glyph_dist: np.ndarray, ink_bias: int,
+           center: float = 0.0) -> np.ndarray:
     """cells (N, H, W) bool edge pixels. Returns glyph index into glyph_dist."""
     dist = manhattan(cells)
     if ink_bias:
         dist = np.clip(dist.astype(np.int16) + np.int16(ink_bias), 0, 255).astype(np.int16)
     flat = dist.reshape(dist.shape[0], -1).astype(np.int32)
     glyphs = glyph_dist.reshape(glyph_dist.shape[0], -1).astype(np.int32)
+    weight = None
+    if center:
+        cell = dist.shape[1]
+        yy, xx = np.ogrid[0:cell, 0:cell]
+        cy = (cell - 1) / 2.0
+        rad = np.maximum(np.abs(yy - cy), np.abs(xx - cy)) / max(cy, 1.0)
+        weight = (1.0 + float(center) * (1.0 - rad)).astype(np.float32).ravel()
     best = np.empty(flat.shape[0], dtype=np.int32)
-    for i in range(0, flat.shape[0], 400):
-        part = flat[i:i + 400]
-        sad = np.abs(part[:, None, :] - glyphs[None, :, :]).sum(axis=2)
-        best[i:i + part.shape[0]] = sad.argmin(axis=1)
+    for i in range(0, flat.shape[0], 280):
+        part = flat[i:i + 280]
+        sad = np.abs(part[:, None, :] - glyphs[None, :, :])
+        if weight is not None:
+            sad = sad * weight
+        best[i:i + part.shape[0]] = sad.sum(axis=2).argmin(axis=1)
     return best
+
+
+def _paint_span(out: np.ndarray, axis: str, a0: int, a1: int, thick: bool) -> None:
+    """Paint a centred stroke. Light sits on pixels 7-8, heavy on 6-9."""
+    cell = out.shape[0]
+    c0, c1 = (6, 10) if thick else (7, 9)
+    a0 = max(0, min(cell, a0))
+    a1 = max(a0, min(cell, a1))
+    if axis == "v":
+        out[a0:a1, c0:c1] = True
+    else:
+        out[c0:c1, a0:a1] = True
+
+
+def _extend(span: int, cell: int, lo: int, hi: int) -> tuple[int, int]:
+    if hi - lo >= int(cell * 0.72):
+        return 0, cell
+    return lo, hi
+
+
+def _corner_name(ys: np.ndarray, xs: np.ndarray) -> str | None:
+    y0, y1 = int(ys.min()), int(ys.max())
+    x0, x1 = int(xs.min()), int(xs.max())
+    if y1 - y0 < 5 or x1 - x0 < 5:
+        return None
+    best_name, best = None, 0.0
+    for name, vy, vx in (("tl", y0, x0), ("tr", y0, x1), ("bl", y1, x0), ("br", y1, x1)):
+        on = (np.abs(ys - vy) <= 2) | (np.abs(xs - vx) <= 2)
+        score = float(on.mean())
+        if score > best:
+            best, best_name = score, name
+    return best_name if best >= 0.68 else None
+
+
+def _junction_arms(ys: np.ndarray, xs: np.ndarray) -> str | None:
+    cy, cx = float(np.median(ys)), float(np.median(xs))
+    up = int((ys < cy - 2).sum()) >= 3
+    down = int((ys > cy + 2).sum()) >= 3
+    left = int((xs < cx - 2).sum()) >= 3
+    right = int((xs > cx + 2).sum()) >= 3
+    if (up + down + left + right) < 3:
+        return None
+    on = (np.abs(ys - cy) <= 2) | (np.abs(xs - cx) <= 2)
+    if float(on.mean()) < 0.62:
+        return None
+    return ("u" if up else "") + ("d" if down else "") + ("l" if left else "") + ("r" if right else "")
+
+
+def _paint_arms(out: np.ndarray, arms: str, thick: bool) -> None:
+    # Arms run from the centre (pixels 7-8) to the named side, matching DejaVu.
+    cell = out.shape[0]
+    mid = 8
+    if "d" in arms:
+        _paint_span(out, "v", mid - (2 if thick else 1), cell, thick)
+    if "u" in arms:
+        _paint_span(out, "v", 0, mid + (2 if thick else 1), thick)
+    if "r" in arms:
+        _paint_span(out, "h", mid - (2 if thick else 1), cell, thick)
+    if "l" in arms:
+        _paint_span(out, "h", 0, mid + (2 if thick else 1), thick)
+
+
+def _paint_diag(out: np.ndarray, positive: bool) -> None:
+    cell = out.shape[0]
+    for y in range(cell):
+        x = y if positive else cell - 1 - y
+        x0 = max(0, x - 1)
+        out[y, x0:min(cell, x + 2)] = True
+
+
+def idealize_cell(mask: np.ndarray) -> np.ndarray | None:
+    """Pull a structured edge onto the box-drawing axes. Noise returns None."""
+    ys, xs = np.nonzero(mask)
+    n = int(ys.size)
+    cell = mask.shape[0]
+    if n < 4:
+        return None
+    y0, y1 = int(ys.min()), int(ys.max())
+    x0, x1 = int(xs.min()), int(xs.max())
+    hspan, wspan = y1 - y0 + 1, x1 - x0 + 1
+    thick = min(hspan, wspan) >= 3 and n >= 26
+    out = np.zeros_like(mask)
+    if hspan >= 8 and wspan * 1.6 <= hspan:
+        lo, hi = _extend(hspan, cell, y0, y1 + 1)
+        _paint_span(out, "v", lo, hi, thick and wspan >= 3)
+        return out
+    if wspan >= 8 and hspan * 1.6 <= wspan:
+        lo, hi = _extend(wspan, cell, x0, x1 + 1)
+        _paint_span(out, "h", lo, hi, thick and hspan >= 3)
+        return out
+    if hspan >= 6 and wspan >= 6:
+        corr = float(np.corrcoef(ys.astype(np.float32), xs.astype(np.float32))[0, 1])
+        if abs(corr) >= 0.62:
+            _paint_diag(out, corr > 0)
+            return out
+        corner = _corner_name(ys, xs)
+        if corner == "tl":
+            _paint_arms(out, "rd", thick)
+            return out
+        if corner == "tr":
+            _paint_arms(out, "ld", thick)
+            return out
+        if corner == "bl":
+            _paint_arms(out, "ru", thick)
+            return out
+        if corner == "br":
+            _paint_arms(out, "lu", thick)
+            return out
+        arms = _junction_arms(ys, xs)
+        if arms:
+            _paint_arms(out, arms, thick)
+            return out
+    if max(hspan, wspan) >= 6 and min(hspan, wspan) <= 3:
+        if hspan >= wspan:
+            _paint_span(out, "v", y0, y1 + 1, False)
+        else:
+            _paint_span(out, "h", x0, x1 + 1, False)
+        return out
+    return None
+
+
+def idealize_cells(cells: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """cells (N, H, W) -> (ideal, keep). keep is false for unstructured noise."""
+    ideal = np.zeros_like(cells)
+    keep = np.zeros(cells.shape[0], dtype=bool)
+    for i in range(cells.shape[0]):
+        painted = idealize_cell(cells[i])
+        if painted is not None and painted.any():
+            ideal[i] = painted
+            keep[i] = True
+    return ideal, keep
+
+
+def drop_isolates(ids: np.ndarray) -> np.ndarray:
+    """Clear a filled cell with no 8-neighbour. Diagonal strokes stay; specks go."""
+    filled = ids > 0
+    if not filled.any():
+        return ids
+    pad = np.pad(filled, 1, constant_values=False)
+    h, w = filled.shape
+    neigh = np.zeros_like(filled)
+    for dy in range(3):
+        for dx in range(3):
+            if dy == 1 and dx == 1:
+                continue
+            neigh |= pad[dy:dy + h, dx:dx + w]
+    out = ids.copy()
+    out[filled & ~neigh] = 0
+    return out
 
 
 def convert_array(
@@ -222,42 +700,45 @@ def convert_array(
     if glyphs is None or bitmaps is None:
         glyphs, bitmaps = rasterize()
     cell = int(bitmaps.shape[1])
+    src = rgb if rgb.dtype == np.uint8 else np.asarray(rgb, dtype=np.uint8)
     work = np.asarray(
-        Image.fromarray(rgb, "RGB").resize((cols * cell, rows * cell), Image.Resampling.BOX),
+        Image.fromarray(src, "RGB").resize((cols * cell, rows * cell), Image.Resampling.BOX),
         dtype=np.uint8,
     )
     k = max(2, min(8, int(colors)))
-    # Denoise is the expensive step (PIL mode filter over the full 8x16 grid).
-    # Run it on half resolution and expand the labels again; edges land within
-    # one 2 px block, which an 8x16 glyph cell does not notice.
-    small = np.asarray(Image.fromarray(work, "RGB").resize(
-        (max(1, work.shape[1] // 2), max(1, work.shape[0] // 2)), Image.Resampling.BOX), dtype=np.uint8)
-    small_labels, palette = quantize(small, k)
-    small_labels = denoise(small_labels, palette, denoise_radius)
-    labels = np.repeat(np.repeat(small_labels, 2, axis=0), 2, axis=1)
-    labels = labels[:work.shape[0], :work.shape[1]]
+    # Full grid, not half resolution: a 1-2 px stroke has to survive quantize.
+    # Denoise is a speckle pass, not a mode filter, so it does not eat that stroke.
+    labels, _palette = quantize(work, k)
+    ridges = transfer_mask(thin_ridges(src), work.shape[0], work.shape[1])
+    protect = _line_pixels(labels) | ridges
+    labels = denoise(labels, _palette, denoise_radius, protect=protect)
+    edges = label_edges(labels, work, MIN_CONTRAST)
+    edges = merge_ridges(edges, thin_width(ridges))
+    edges = collapse_parallel(thin_width(edges))
     # Glyph maps exclude the blank. A claimed cell stores that index plus one.
     glyph_dist = manhattan(bitmaps[1:].astype(bool))
+    cells = _cells(edges, cols, rows, cell)
+    counts = cells.sum(axis=(2, 3))
+    need = counts >= max(1, int(threshold))
     ids = np.zeros((rows, cols), dtype=np.uint8)
-    claimed = np.zeros((rows, cols), dtype=bool)
-    counts = np.bincount(labels.ravel(), minlength=k)
-    for color in np.argsort(-counts):
-        if counts[color] == 0:
-            continue
-        edges = _cells(mask_edges(labels == color), cols, rows, cell)
-        need = (~claimed) & (edges.sum(axis=(2, 3)) >= threshold)
-        if not need.any():
-            continue
-        chosen = _match(edges[need], glyph_dist, ink_bias)
-        ids[need] = chosen.astype(np.uint8) + 1
-        claimed[need] = True
+    if need.any():
+        # Raw rim pixels match an eighth-bar and disappear. A centred skeleton
+        # matches the box-drawing stroke that actually tiles. Unstructured
+        # cells (photo grain) are left blank instead of becoming a cross.
+        ideal, keep = idealize_cells(cells[need])
+        if keep.any():
+            chosen = _match(ideal[keep], glyph_dist, ink_bias)
+            flat = np.zeros(int(need.sum()), dtype=np.uint8)
+            flat[keep] = chosen.astype(np.uint8) + 1
+            ids[need] = flat
+    ids = drop_isolates(ids)
     return EdgeGrid(
         cols=cols,
         rows=rows,
         ids=ids,
         glyphs=glyphs,
         atlas=atlas_image(bitmaps),
-        filled=int(claimed.sum()),
+        filled=int((ids > 0).sum()),
     )
 
 
