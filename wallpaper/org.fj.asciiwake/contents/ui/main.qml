@@ -127,6 +127,11 @@ WallpaperItem {
         radiusSetting: { root.configEpoch; return root.clampRadius(root.configuration.Radius) }
         smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
+        aspectScale: {
+            root.configEpoch
+            var s = Number(root.configuration.AspectScale)
+            return isFinite(s) ? Math.max(20, Math.min(100, s)) / 100 : 1
+        }
         mouseMode: {
             root.configEpoch
             var m = root.configuration.Mouse

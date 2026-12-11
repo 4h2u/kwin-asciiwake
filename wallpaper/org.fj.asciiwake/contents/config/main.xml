@@ -69,6 +69,10 @@
       <label>Change to roll a new random layout</label>
       <default>0</default>
     </entry>
+    <entry name="AspectScale" type="Int">
+      <label>Keep-aspect downscale in percent</label>
+      <default>100</default>
+    </entry>
     <entry name="Mouse" type="Int">
       <label>Pointer effect</label>
       <default>7</default>

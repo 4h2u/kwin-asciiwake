@@ -34,6 +34,7 @@ Kirigami.FormLayout {
     property alias cfg_Brightness: brightnessSpin.value
     property int cfg_EffectHue: -1
     property int cfg_BatteryRate: 50
+    property int cfg_AspectScale: 100
     property alias cfg_ImageTint: imageTintBox.checked
     property alias cfg_ImageTintHue: imageTintHueSlider.value
     property string seenImage: ""
@@ -173,6 +174,17 @@ Kirigami.FormLayout {
         onActivated: root.cfg_Fit = currentIndex
         Kirigami.FormData.label: "Fit:"
         model: ["Keep aspect", "Stretched"]
+    }
+    Slider {
+        id: aspectScaleSlider
+        Kirigami.FormData.label: "Downscale:"
+        visible: root.cfg_Fit === 0
+        from: 20
+        to: 100
+        stepSize: 5
+        Layout.fillWidth: true
+        Component.onCompleted: value = root.cfg_AspectScale
+        onMoved: root.cfg_AspectScale = Math.round(value)
     }
     ComboBox {
         id: conversionBox

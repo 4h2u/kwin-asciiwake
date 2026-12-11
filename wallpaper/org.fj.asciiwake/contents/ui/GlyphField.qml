@@ -102,6 +102,7 @@ Item {
         }
         return "#" + hex(r) + hex(g) + hex(b)
     }
+    property real aspectScale: 1.0
     property real lastTick: 0
     property real lastInput: 0
 
@@ -112,7 +113,7 @@ Item {
             return width
         var grid = columns / rows
         var view = width / height
-        return view > grid ? height * grid : width
+        return (view > grid ? height * grid : width) * aspectScale
     }
     readonly property real contentH: {
         if (width <= 0 || height <= 0 || columns < 1 || rows < 1)
@@ -121,7 +122,7 @@ Item {
             return height
         var grid = columns / rows
         var view = width / height
-        return view > grid ? height : width / grid
+        return (view > grid ? height : width / grid) * aspectScale
     }
     readonly property real contentX: (width - contentW) / 2
     readonly property real contentY: (height - contentH) / 2
