@@ -53,7 +53,7 @@ WallpaperItem {
 
     function clampDetail(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(80, Math.min(300, n)) : 300
+        return isFinite(n) ? Math.max(24, Math.min(300, n)) : 300
     }
 
     function clampStyle(v) {

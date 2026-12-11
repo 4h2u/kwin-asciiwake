@@ -236,7 +236,7 @@ def clamp_cols(value) -> int:
         n = int(value)
     except (TypeError, ValueError):
         return 300
-    return max(80, min(300, n))
+    return max(24, min(300, n))
 
 
 def clamp_style(value) -> int:

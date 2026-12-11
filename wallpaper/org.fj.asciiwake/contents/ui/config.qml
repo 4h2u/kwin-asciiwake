@@ -140,9 +140,9 @@ Kirigami.FormLayout {
     SpinBox {
         id: colsSpin
         Kirigami.FormData.label: "Detail:"
-        from: 80
+        from: 24
         to: 300
-        stepSize: 20
+        stepSize: 4
     }
 
     SpinBox {
@@ -453,7 +453,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, and Style rebuild only after Apply or OK, and only if one of those changed. Shaded is the brightness ramp. Edges only draws outlines of flat colours. Edges + shading keeps those outlines and fills the other cells from the same ramp. Edge threshold and Edge colours apply to both edge styles, static images only, and also rebuild after Apply. Detail is the cell count of the longer side, 80–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, and Style rebuild only after Apply or OK, and only if one of those changed. Shaded is the brightness ramp. Edges only draws outlines of flat colours. Edges + shading keeps those outlines and fills the other cells from the same ramp. Edge threshold and Edge colours apply to both edge styles, static images only, and also rebuild after Apply. Detail is the cell count of the longer side, 24–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
