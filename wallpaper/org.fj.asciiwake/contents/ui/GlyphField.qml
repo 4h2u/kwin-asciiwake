@@ -9,8 +9,13 @@ Item {
 
     property int videoColumns: 0
     property int videoRows: 0
-    // 1 only after an edge conversion wrote glyph ids. 0 is the luma ramp.
-    property int renderedStyle: (typeof Cells.style === "number" && Cells.style === 1) ? 1 : 0
+    // 1 edges only, 2 edges plus shading, after a conversion wrote glyph ids.
+    // 0 is the luma ramp. Both edge styles sample the index texture.
+    property int renderedStyle: {
+        var s = (typeof Cells.style === "number") ? Cells.style : 0
+        return (s === 1 || s === 2) ? s : 0
+    }
+    property bool glyphIndexed: renderedStyle === 1 || renderedStyle === 2
     property int edgeGlyphs: (typeof Cells.glyphCount === "number" && Cells.glyphCount > 1) ? Cells.glyphCount : 17
     property int columns: videoColumns > 0 ? videoColumns : Cells.cols
     property int rows: videoRows > 0 ? videoRows : Cells.rows
@@ -743,11 +748,11 @@ Item {
         lutSource: "static-lut.png"
         nearestColor: true
         maskSource: root.videoMaskSource
-        atlasSource: root.renderedStyle === 1 ? "edge-atlas.png" : "density-atlas.png"
+        atlasSource: root.glyphIndexed ? "edge-atlas.png" : "density-atlas.png"
         atlasMode: 1
-        atlasLevels: root.renderedStyle === 1 ? Math.max(2, root.edgeGlyphs) : 10
-        glyphMode: root.renderedStyle === 1 ? 1 : 0
-        glyphIndexSource: root.renderedStyle === 1 ? "glyph-index.png" : ""
+        atlasLevels: root.glyphIndexed ? Math.max(2, root.edgeGlyphs) : 10
+        glyphMode: root.glyphIndexed ? 1 : 0
+        glyphIndexSource: root.glyphIndexed ? "glyph-index.png" : ""
         columns: root.columns
         rows: root.rows
         fitMode: 1
@@ -786,7 +791,7 @@ Item {
         rows = p.rows
         chars = p.chars
         colors = p.colors
-        renderedStyle = p.style === 1 ? 1 : 0
+        renderedStyle = (p.style === 1 || p.style === 2) ? p.style : 0
         if (p.glyphCount > 1)
             edgeGlyphs = p.glyphCount
         body = {}
@@ -799,7 +804,7 @@ Item {
         stillBase.lutSource = ""
         stillBase.colorSource = cell + "?t=" + p.reload
         stillBase.lutSource = lut + "?t=" + p.reload
-        if (renderedStyle === 1) {
+        if (renderedStyle === 1 || renderedStyle === 2) {
             var atlas = Qt.resolvedUrl("edge-atlas.png").toString().split("?")[0]
             var index = Qt.resolvedUrl("glyph-index.png").toString().split("?")[0]
             stillBase.atlasSource = ""

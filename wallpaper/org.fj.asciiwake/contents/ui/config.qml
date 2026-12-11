@@ -23,6 +23,8 @@ Kirigami.FormLayout {
     property int cfg_Mouse: 0
     property int cfg_Conversion: 0
     property int cfg_Style: 0
+    property alias cfg_EdgeThreshold: edgeThresholdSpin.value
+    property alias cfg_EdgeColors: edgeColorsSpin.value
     property alias cfg_PartialRects: partialRectsSpin.value
     property alias cfg_PartialReal: partialRealSpin.value
     property int cfg_PartialNonce: 0
@@ -179,12 +181,37 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Conversion:"
         model: ["Full image", "Partial (random mosaic)"]
     }
-    CheckBox {
-        id: edgeGlyphsBox
+    ComboBox {
+        id: styleBox
         Kirigami.FormData.label: "Style:"
-        text: "Edge glyphs (line art)"
-        Component.onCompleted: checked = root.cfg_Style === 1
-        onToggled: root.cfg_Style = checked ? 1 : 0
+        model: ["Shaded", "Edges only", "Edges + shading"]
+        // One-way, like the other combos. An alias plus a bare assignment
+        // raced with the config load and could write 0 back. onCompleted
+        // sets the index, then restores the binding so a late load still lands.
+        currentIndex: root.cfg_Style
+        Component.onCompleted: {
+            currentIndex = root.cfg_Style
+            currentIndex = Qt.binding(function() { return root.cfg_Style })
+        }
+        onActivated: root.cfg_Style = currentIndex
+    }
+    SpinBox {
+        id: edgeThresholdSpin
+        Kirigami.FormData.label: "Edge threshold:"
+        from: 1
+        to: 12
+        stepSize: 1
+        value: 3
+        enabled: root.cfg_Style > 0
+    }
+    SpinBox {
+        id: edgeColorsSpin
+        Kirigami.FormData.label: "Edge colours:"
+        from: 2
+        to: 8
+        stepSize: 1
+        value: 8
+        enabled: root.cfg_Style > 0
     }
     SpinBox {
         id: partialRectsSpin
@@ -426,7 +453,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, and Edge glyphs rebuild only after Apply or OK, and only if one of those changed. Edge glyphs is off by default: outlines of flat colours instead of the brightness ramp, static images only. Detail is the cell count of the longer side, 80–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, and Style rebuild only after Apply or OK, and only if one of those changed. Shaded is the brightness ramp. Edges only draws outlines of flat colours. Edges + shading keeps those outlines and fills the other cells from the same ramp. Edge threshold and Edge colours apply to both edge styles, static images only, and also rebuild after Apply. Detail is the cell count of the longer side, 80–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

@@ -46,8 +46,16 @@
       <default>0</default>
     </entry>
     <entry name="Style" type="Int">
-      <label>Glyph style, 0 shaded, 1 edge glyphs</label>
+      <label>Glyph style, 0 shaded, 1 edges only, 2 edges plus shading</label>
       <default>0</default>
+    </entry>
+    <entry name="EdgeThreshold" type="Int">
+      <label>Edge pixels a cell needs before it takes an edge glyph</label>
+      <default>3</default>
+    </entry>
+    <entry name="EdgeColors" type="Int">
+      <label>Flat colours used to find edges</label>
+      <default>8</default>
     </entry>
     <entry name="PartialRects" type="Int">
       <label>Number of random rectangles</label>

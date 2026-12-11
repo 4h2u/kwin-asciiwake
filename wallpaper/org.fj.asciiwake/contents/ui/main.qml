@@ -57,7 +57,22 @@ WallpaperItem {
     }
 
     function clampStyle(v) {
-        return Number(v) === 1 ? 1 : 0
+        var n = Number(v)
+        return n === 1 || n === 2 ? n : 0
+    }
+
+    function clampEdgeThreshold(v) {
+        var n = Math.round(Number(v))
+        if (!isFinite(n))
+            return 3
+        return Math.max(1, Math.min(12, n))
+    }
+
+    function clampEdgeColors(v) {
+        var n = Math.round(Number(v))
+        if (!isFinite(n))
+            return 8
+        return Math.max(2, Math.min(8, n))
     }
 
     function clampRadius(v) {
@@ -160,7 +175,10 @@ WallpaperItem {
 
     function convertKey() {
         var img = root.configuration.Image || ""
-        return [
+        var style = root.clampStyle(root.configuration.Style)
+        // Edge sliders stay out of the style 0 key, so an unchanged shaded
+        // image still matches and is not rebuilt.
+        var parts = [
             img,
             root.clampGrade(root.configuration.Contrast, -100, 100),
             root.clampGrade(root.configuration.Hue, -180, 180),
@@ -170,8 +188,34 @@ WallpaperItem {
             root.clampGrade(root.configuration.PartialReal, 0, 100),
             Number(root.configuration.PartialNonce) || 0,
             root.clampDetail(root.configuration.Columns),
-            root.clampStyle(root.configuration.Style)
-        ].join("\u001f")
+            style
+        ]
+        if (style > 0) {
+            parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
+            parts.push(root.clampEdgeColors(root.configuration.EdgeColors))
+        }
+        return parts.join("\u001f")
+    }
+
+    function convertBody(parts) {
+        var body = {
+            convert: parts[0],
+            contrast: Number(parts[1]),
+            hue: Number(parts[2]),
+            saturation: Number(parts[3]),
+            brightness: Number(parts[4]),
+            rects: Number(parts[5]),
+            real: Number(parts[6]),
+            nonce: Number(parts[7]),
+            cols: Number(parts[8]),
+            style: Number(parts[9]),
+            seq: (root.convertSeq += 1)
+        }
+        if (parts.length > 11) {
+            body.edgeThreshold = Number(parts[10])
+            body.edgeColors = Number(parts[11])
+        }
+        return body
     }
 
     function maybeConvert() {
@@ -190,19 +234,7 @@ WallpaperItem {
             return
         var parts = key.split("\u001f")
         lastConvertRequest = key
-        bridge.sendTextMessage(JSON.stringify({
-            convert: parts[0],
-            contrast: Number(parts[1]),
-            hue: Number(parts[2]),
-            saturation: Number(parts[3]),
-            brightness: Number(parts[4]),
-            rects: Number(parts[5]),
-            real: Number(parts[6]),
-            nonce: Number(parts[7]),
-            cols: Number(parts[8]),
-            style: Number(parts[9]),
-            seq: (root.convertSeq += 1)
-        }))
+        bridge.sendTextMessage(JSON.stringify(root.convertBody(parts)))
     }
 
     function sendConvert() {
@@ -213,19 +245,7 @@ WallpaperItem {
             return
         var parts = key.split("\u001f")
         lastConvertRequest = key
-        bridge.sendTextMessage(JSON.stringify({
-            convert: parts[0],
-            contrast: Number(parts[1]),
-            hue: Number(parts[2]),
-            saturation: Number(parts[3]),
-            brightness: Number(parts[4]),
-            rects: Number(parts[5]),
-            real: Number(parts[6]),
-            nonce: Number(parts[7]),
-            cols: Number(parts[8]),
-            style: Number(parts[9]),
-            seq: (root.convertSeq += 1)
-        }))
+        bridge.sendTextMessage(JSON.stringify(root.convertBody(parts)))
     }
 
     WebSocket {
