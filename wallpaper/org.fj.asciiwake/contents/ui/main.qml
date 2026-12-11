@@ -77,6 +77,10 @@ WallpaperItem {
     property bool videoPaused: false
     property bool onBattery: false
     property bool covered: false
+    // Monotonic id per convert request. The bridge echoes it and drops
+    // requests overtaken by a newer Apply, so the last state always wins.
+    property int convertSeq: 0
+    property int appliedSeq: 0
 
     readonly property bool videoMode: {
         root.configEpoch
@@ -196,7 +200,8 @@ WallpaperItem {
             real: Number(parts[6]),
             nonce: Number(parts[7]),
             cols: Number(parts[8]),
-            style: Number(parts[9])
+            style: Number(parts[9]),
+            seq: (root.convertSeq += 1)
         }))
     }
 
@@ -218,7 +223,8 @@ WallpaperItem {
             real: Number(parts[6]),
             nonce: Number(parts[7]),
             cols: Number(parts[8]),
-            style: Number(parts[9])
+            style: Number(parts[9]),
+            seq: (root.convertSeq += 1)
         }))
     }
 
@@ -237,6 +243,8 @@ WallpaperItem {
         onTextMessageReceived: (message) => {
             try {
                 var p = JSON.parse(message)
+                if (p.seq !== undefined && p.seq > 0 && p.seq < root.appliedSeq)
+                    return
                 // KWin reports global cursor coordinates. Without the
                 // screen offset a pointer on the second monitor maps outside
                 // the grid and the effect never fires there.
@@ -267,11 +275,22 @@ WallpaperItem {
                     partialImage.source = p.partial
                 else if (p.converted)
                     root.reloadPartial()
-                if (p.chars)
+                if (p.chars) {
+                    if (p.seq !== undefined && p.seq > 0)
+                        root.appliedSeq = Math.max(root.appliedSeq, p.seq)
                     field.applyCells(p)
+                }
             } catch (e) {
             }
         }
+    }
+
+    // An Apply writes several keys at once; one debounced convert is enough.
+    Timer {
+        id: convertDebounce
+        interval: 300
+        repeat: false
+        onTriggered: root.tryConvert()
     }
 
     Timer {
@@ -321,7 +340,7 @@ WallpaperItem {
         target: root.configuration
         function onValueChanged(key, value) {
             root.configEpoch = root.configEpoch + 1
-            Qt.callLater(root.tryConvert)
+            convertDebounce.restart()
         }
     }
 

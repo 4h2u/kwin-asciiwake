@@ -57,6 +57,9 @@ CLIENTS: set = set()
 CONVERT_LOCK = asyncio.Lock()
 POLL_MIN, POLL_MAX, POLL_DEFAULT = 16, 33, 16
 POLL_MS = POLL_DEFAULT
+# Newest convert request seen. A request that was overtaken while it waited
+# for the lock is dropped, so an Apply burst converts the final state once.
+LATEST_CONVERT = 0
 COVERED = False
 _LAST_CURSOR = 0.0
 ON_BATTERY: bool | None = None
@@ -361,8 +364,16 @@ def restart_plasmashell() -> None:
 async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                          saturation: int = 0, brightness: int = 0, cols: int = 300,
                          rects: int = 18, real: int = 50, nonce: int = 0,
-                         style: int = 0) -> None:
+                         style: int = 0, seq: int = 0) -> None:
+    global LATEST_CONVERT
+    if seq:
+        LATEST_CONVERT = seq
+    await broadcast({"converting": True, "image": requested, "seq": seq})
     async with CONVERT_LOCK:
+        # A newer Apply overtook this one while it waited.
+        if seq and seq != LATEST_CONVERT:
+            print(f"asciiwake-bridge: convert seq={seq} superseded by {LATEST_CONVERT}", flush=True)
+            return
         image = requested.strip()
         if image.startswith("file://"):
             image = image[7:]
@@ -374,7 +385,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
             rects, real, nonce, style)
-        payload = {"converted": ok, "message": message, "image": image}
+        payload = {"converted": ok, "message": message, "image": image, "seq": seq}
         if ok and message == "konvertiert":
             try:
                 h = json.loads(STATE.read_text()).get("hash", "")[:12]
@@ -472,7 +483,8 @@ async def ws_handler(ws) -> None:
                     max(2, min(60, int(data.get("rects", 18)))),
                     max(0, min(100, int(data.get("real", 50)))),
                     int(data.get("nonce", 0)),
-                    clamp_style(data.get("style", 0))))
+                    clamp_style(data.get("style", 0)),
+                    int(data.get("seq", 0) or 0)))
     except Exception:
         pass
     finally:
