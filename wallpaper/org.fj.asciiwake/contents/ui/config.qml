@@ -15,10 +15,13 @@ Kirigami.FormLayout {
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
-    property alias cfg_Smooth: smoothBox.currentIndex
-    property alias cfg_Fit: fitBox.currentIndex
-    property alias cfg_Mouse: mouseBox.currentIndex
-    property alias cfg_Conversion: conversionBox.currentIndex
+    // Plain properties, bound one way into the combo and written back on
+    // activation. An alias plus an onCompleted assignment raced with the
+    // config load and could write index 0 back, which reset Mouse to Repel.
+    property int cfg_Smooth: 0
+    property int cfg_Fit: 0
+    property int cfg_Mouse: 0
+    property int cfg_Conversion: 0
     property int cfg_Style: 0
     property alias cfg_PartialRects: partialRectsSpin.value
     property alias cfg_PartialReal: partialRealSpin.value
@@ -157,19 +160,22 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: smoothBox
-        Component.onCompleted: currentIndex = root.cfg_Smooth
+        currentIndex: root.cfg_Smooth
+        onActivated: root.cfg_Smooth = currentIndex
         Kirigami.FormData.label: "Smoothness:"
         model: ["Fewer glyphs", "Thinner stroke"]
     }
     ComboBox {
         id: fitBox
-        Component.onCompleted: currentIndex = root.cfg_Fit
+        currentIndex: root.cfg_Fit
+        onActivated: root.cfg_Fit = currentIndex
         Kirigami.FormData.label: "Fit:"
         model: ["Keep aspect", "Stretched"]
     }
     ComboBox {
         id: conversionBox
-        Component.onCompleted: currentIndex = root.cfg_Conversion
+        currentIndex: root.cfg_Conversion
+        onActivated: root.cfg_Conversion = currentIndex
         Kirigami.FormData.label: "Conversion:"
         model: ["Full image", "Partial (random mosaic)"]
     }
@@ -211,7 +217,8 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: mouseBox
-        Component.onCompleted: currentIndex = root.cfg_Mouse
+        currentIndex: root.cfg_Mouse
+        onActivated: root.cfg_Mouse = currentIndex
         Kirigami.FormData.label: "Mouse:"
         model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave"]
     }
