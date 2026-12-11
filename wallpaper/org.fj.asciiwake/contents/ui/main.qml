@@ -34,6 +34,7 @@ WallpaperItem {
     }
 
     Component.onCompleted: {
+        refreshTint()
         loadMask()
         configLateSync.restart()
     }
@@ -59,6 +60,19 @@ WallpaperItem {
     function clampStyle(v) {
         var n = Number(v)
         return n === 1 || n === 2 ? n : 0
+    }
+
+    // The wallpaper configuration map does not emit a property change for
+    // every settings write, so the tint is re-read on the same 1 s tick that
+    // drives the conversion. Without this the tint stayed at its boot value.
+    property int imageTintHueValue: -1
+
+    function refreshTint() {
+        var on = root.configuration.ImageTint
+        var active = on === true || String(on) === "true" || Number(on) === 1
+        var h = Number(root.configuration.ImageTintHue)
+        root.imageTintHueValue = active && isFinite(h)
+            ? Math.max(0, Math.min(359, Math.round(h))) : -1
     }
 
     function clampRows(v) {
@@ -134,13 +148,7 @@ WallpaperItem {
         radiusSetting: { root.configEpoch; return root.clampRadius(root.configuration.Radius) }
         smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
-        imageTintHue: {
-            root.configEpoch
-            if (root.configuration.ImageTint !== true)
-                return -1
-            var h = Number(root.configuration.ImageTintHue)
-            return isFinite(h) ? Math.max(0, Math.min(359, Math.round(h))) : 200
-        }
+        imageTintHue: root.imageTintHueValue
         aspectScale: {
             root.configEpoch
             var s = Number(root.configuration.AspectScale)
@@ -362,6 +370,7 @@ WallpaperItem {
         repeat: true
         running: true
         onTriggered: {
+            root.refreshTint()
             root.tryConvert()
             root.pushPoll()
         }

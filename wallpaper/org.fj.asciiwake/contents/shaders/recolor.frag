@@ -155,9 +155,11 @@ void main() {
     // Whole-image tint: only the glyph ink takes the hue, the black stays black.
     if (tintHue >= 0.0) {
         float tintLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
-        ascii = mix(ascii, neonHue(tintHue) * clamp(tintLuma * 2.0, 0.0, 1.0), 0.5);
-    }
-    vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
+        // Only ink takes the hue; empty cells keep their black.
+        float ink = step(0.004, tintLuma);
+        ascii = mix(ascii, neonHue(tintHue) * (0.55 + 0.45 * tintLuma), 0.55 * ink);
+        ascii = clamp(ascii, 0.0, 1.0);
+    }    vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;
 }
