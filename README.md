@@ -14,7 +14,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 
 | Setting | Range | Default |
 |---|---|---|
-| Detail | 80–300 cells on the longer side | 300 |
+| Detail | 24–300 cells on the longer side | 300 |
 | Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
 | Sample rate | 16–33 ms | 16 |
 | Smoothness | Fewer glyphs or Thinner stroke | Fewer glyphs |
@@ -34,7 +34,7 @@ Every glyph the pointer moves takes the chosen effect color as a fully saturated
 
 The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery it runs at half the refresh rate.
 
-Contrast, hue, saturation, detail, and Style rebuild the ASCII image only after Apply or OK, and only if one of those changed. Shaded is the default. Edges only draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp. Edges + shading keeps those outlines and fills every other cell from the same ramp, so a photo stays recognisable. Edge threshold and Edge colours apply to both edge styles and also rebuild after Apply. Video stays on the brightness ramp. Detail is the cell count of the longer side, not the screen width. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
+Contrast, hue, saturation, detail, and Style rebuild the ASCII image only after Apply or OK, and only if one of those changed. Shaded is the default. Edges only draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp. Edges + shading keeps those outlines and fills every other cell from the same ramp, so a photo stays recognisable. Edge threshold and Edge colours apply to both edge styles and also rebuild after Apply. Video stays on the brightness ramp. Detail is the cell count of the longer side, not the screen width; 24 gives large glyphs with the aspect kept, 300 the finest raster. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Keep aspect is the current letterbox. Stretched fills the screen and distorts the picture.
 
 ## Why the KWin patch
 
