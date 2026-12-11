@@ -777,13 +777,6 @@ Item {
         cache: true
         asynchronous: false
     }
-    Rectangle {
-        anchors.fill: parent
-        visible: !root.videoMode && !root.partial && !root.overlayOnly && root.imageTintHue >= 0
-        color: root.hueColor(root.imageTintHue)
-        opacity: 0.35
-        z: 0
-    }
 
     function applyCells(p) {
         if (!p || !p.chars || videoMode)

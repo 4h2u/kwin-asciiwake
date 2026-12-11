@@ -18,6 +18,7 @@ layout(std140, binding = 0) uniform buf {
     float edgeBoost;
     float dither;
     float glyphMode;
+    float tintHue;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -151,6 +152,11 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
+    // Whole-image tint: only the glyph ink takes the hue, the black stays black.
+    if (tintHue >= 0.0) {
+        float tintLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
+        ascii = mix(ascii, neonHue(tintHue) * clamp(tintLuma * 2.0, 0.0, 1.0), 0.5);
+    }
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;

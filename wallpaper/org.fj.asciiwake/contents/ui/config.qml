@@ -329,7 +329,7 @@ Kirigami.FormLayout {
         to: 359
         stepSize: 1
         enabled: imageTintBox.checked
-        Component.onCompleted: value = 200
+        Component.onCompleted: value = root.cfg_ImageTintHue
     }
     Item {
         visible: effectColorBox.currentIndex === 1

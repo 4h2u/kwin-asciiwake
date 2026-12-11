@@ -33,6 +33,7 @@ Item {
     // 0 keeps the luma ramp. 1 reads a glyph id from glyphIndexSource.
     // Video leaves this at 0.
     property real glyphMode: 0
+    property real tintHue: -1
     property url glyphIndexSource: ""
     property var videoTexture: colourTexture
     property var displaceSource: null
@@ -221,6 +222,7 @@ Item {
         property real edgeBoost: root.edgeBoost
         property real dither: root.dither
         property real glyphMode: root.glyphMode
+        property real tintHue: root.tintHue
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }

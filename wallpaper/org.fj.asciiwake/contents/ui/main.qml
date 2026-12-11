@@ -134,6 +134,13 @@ WallpaperItem {
         radiusSetting: { root.configEpoch; return root.clampRadius(root.configuration.Radius) }
         smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
+        imageTintHue: {
+            root.configEpoch
+            if (root.configuration.ImageTint !== true)
+                return -1
+            var h = Number(root.configuration.ImageTintHue)
+            return isFinite(h) ? Math.max(0, Math.min(359, Math.round(h))) : 200
+        }
         aspectScale: {
             root.configEpoch
             var s = Number(root.configuration.AspectScale)
