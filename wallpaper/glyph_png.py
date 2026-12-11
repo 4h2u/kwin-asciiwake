@@ -44,6 +44,8 @@ def main() -> int:
                     help="probability that a rectangle stays the real photo")
     ap.add_argument("--partial-seed", type=int, default=-1,
                     help="seed for the random layout; -1 = new random layout each run")
+    ap.add_argument("--style", type=int, default=0, choices=(0, 1),
+                    help="0 shaded ramp (default), 1 edge glyphs")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -82,20 +84,26 @@ def main() -> int:
     scale = max(1, args.scale)
     cw = png_w / cols
     ch = png_h / rows
-    font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.2)))
-    img = Image.new("RGB", (png_w * scale, png_h * scale), (0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    for r in range(rows):
-        for c in range(cols):
-            i = r * cols + c
-            if chars[i] == " ":
-                continue
-            ink, _fill = rgbs[i]
-            draw.text((c * cw * scale, (r * ch + ch * 0.55) * scale), chars[i],
-                      font=font, fill=ink, anchor="lm")
+    if args.style == 1:
+        from glyph_edges import convert_image, render_png
 
-    if scale > 1:
-        img = img.resize((png_w, png_h), Image.Resampling.NEAREST)
+        grid = convert_image(args.image, cols, rows)
+        img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
+    else:
+        font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.2)))
+        img = Image.new("RGB", (png_w * scale, png_h * scale), (0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        for r in range(rows):
+            for c in range(cols):
+                i = r * cols + c
+                if chars[i] == " ":
+                    continue
+                ink, _fill = rgbs[i]
+                draw.text((c * cw * scale, (r * ch + ch * 0.55) * scale), chars[i],
+                          font=font, fill=ink, anchor="lm")
+
+        if scale > 1:
+            img = img.resize((png_w, png_h), Image.Resampling.NEAREST)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)

@@ -26,7 +26,12 @@ def read_cells(path: Path) -> dict:
     rows = int(re.search(r"^var rows = (\d+);", text, re.M).group(1))
     chars = ast.literal_eval(re.search(r"^var chars = (.+);$", text, re.M).group(1))
     colors = json.loads(re.search(r"^var colors = (\[.*\]);$", text, re.M).group(1))
-    return {"cols": cols, "rows": rows, "chars": chars, "colors": colors, "reload": time.time()}
+    out = {"cols": cols, "rows": rows, "chars": chars, "colors": colors, "reload": time.time()}
+    style = re.search(r"^var style = (\d+);", text, re.M)
+    count = re.search(r"^var glyphCount = (\d+);", text, re.M)
+    out["style"] = int(style.group(1)) if style else 0
+    out["glyphCount"] = int(count.group(1)) if count else 0
+    return out
 
 import websockets
 from dbus_next import Message
@@ -231,15 +236,26 @@ def clamp_cols(value) -> int:
     return max(80, min(300, n))
 
 
+def clamp_style(value) -> int:
+    try:
+        return 1 if int(value) == 1 else 0
+    except (TypeError, ValueError):
+        return 0
+
+
 def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
-               nonce: int = 0) -> str:
+               nonce: int = 0, style: int = 0) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
         mtime = 0
     cols = clamp_cols(cols)
+    style = clamp_style(style)
     base = f"{image}:{mtime}:{cols}:fit:{rects}:{real}:{nonce}"
+    # Style 0 keeps the old hash so an unchanged shaded image is not rebuilt.
+    if style:
+        base += f":style:{style}"
     if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
@@ -249,18 +265,19 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
 
 def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                      brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
-                     nonce: int = 0) -> tuple[bool, str]:
+                     nonce: int = 0, style: int = 0) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
     saturation = clamp_grade(saturation, -100, 100)
     brightness = clamp_grade(brightness, -100, 100)
+    style = clamp_style(style)
     if not image:
         return False, "kein Bild"
     src = Path(image)
     if not src.is_file():
         return False, f"Bild fehlt: {image}"
-    digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce)
+    digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce, style)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -290,6 +307,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                      "--partial-out", str(partial),
                      "--partial-rects", str(rects),
                      "--partial-real-prob", str(real / 100.0)]
+        if style == 1:
+            args += ["--style", "1"]
         args += ["--out", str(out)]
         done = subprocess.run(args, capture_output=True, text=True, timeout=180)
         if done.returncode != 0:
@@ -341,7 +360,8 @@ def restart_plasmashell() -> None:
 
 async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                          saturation: int = 0, brightness: int = 0, cols: int = 300,
-                         rects: int = 18, real: int = 50, nonce: int = 0) -> None:
+                         rects: int = 18, real: int = 50, nonce: int = 0,
+                         style: int = 0) -> None:
     async with CONVERT_LOCK:
         image = requested.strip()
         if image.startswith("file://"):
@@ -353,7 +373,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         await broadcast({"converting": True, "image": image})
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
-            rects, real, nonce)
+            rects, real, nonce, style)
         payload = {"converted": ok, "message": message, "image": image}
         if ok and message == "konvertiert":
             try:
@@ -451,7 +471,8 @@ async def ws_handler(ws) -> None:
                     clamp_cols(data.get("cols", 300)),
                     max(2, min(60, int(data.get("rects", 18)))),
                     max(0, min(100, int(data.get("real", 50)))),
-                    int(data.get("nonce", 0))))
+                    int(data.get("nonce", 0)),
+                    clamp_style(data.get("style", 0))))
     except Exception:
         pass
     finally:

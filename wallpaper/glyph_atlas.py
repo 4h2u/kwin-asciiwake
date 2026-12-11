@@ -220,7 +220,17 @@ def main() -> int:
     ap.add_argument("--preview", default="")
     ap.add_argument("--preview-out", default="")
     ap.add_argument("--mode", choices=("linear", "quantile"), default="linear")
+    ap.add_argument("--style", choices=("shaded", "edges"), default="shaded",
+                    help="shaded is the luma ramp; edges writes the edge-glyph atlas")
     args = ap.parse_args()
+    if args.style == "edges":
+        from glyph_edges import rasterize, write_atlas, atlas_image
+
+        glyphs, bitmaps = rasterize()
+        out = Path(args.out)
+        write_atlas(out, atlas_image(bitmaps))
+        print(f"{out}: {bitmaps.shape[2] * len(glyphs)}x{bitmaps.shape[1]} glyphs={''.join(glyphs)}")
+        return 0
     gray, chosen = render_glyphs(args.font, args.px, CELL)
     out = Path(args.out)
     write_png(out, gray, LEVELS * CELL, CELL)
