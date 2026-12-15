@@ -31,7 +31,6 @@ Item {
     property int fitMode: 0
     property int effectHue: -1
     property int imageTintHue: -1
-    property bool partial: false
     property bool overlayOnly: false
     property bool videoMode: false
     property url videoLoop: ""
@@ -62,7 +61,6 @@ Item {
     property bool clickBurst: true
     property bool videoMosaic: false
     property var videoMosaicRects: []
-    property string sourceImage: ""
     property var asciiRects: []
     onAsciiRectsChanged: {
         body = ({})
@@ -71,8 +69,10 @@ Item {
     function cellAllowed(px, py) {
         if (!asciiRects || asciiRects.length === 0)
             return !overlayOnly
-        var nx = px / Math.max(1, width)
-        var ny = py / Math.max(1, height)
+        if (contentW <= 0 || contentH <= 0)
+            return false
+        var nx = (px - contentX) / contentW
+        var ny = (py - contentY) / contentH
         for (var i = 0; i < asciiRects.length; ++i) {
             var r = asciiRects[i]
             if (nx >= r[0] && nx <= r[2] && ny >= r[1] && ny <= r[3])
@@ -80,27 +80,43 @@ Item {
         }
         return false
     }
-    function hueColor(h) {
-        var l = 0.55
-        var c = (1 - Math.abs(2 * l - 1))
+    function neonChannels(h) {
         var hh = ((h % 360) + 360) % 360 / 60
-        var x = c * (1 - Math.abs(hh % 2 - 1))
-        var m = l - c / 2
-        var r = 0
-        var g = 0
-        var b = 0
-        if (hh < 1) { r = c; g = x }
-        else if (hh < 2) { r = x; g = c }
-        else if (hh < 3) { g = c; b = x }
-        else if (hh < 4) { g = x; b = c }
-        else if (hh < 5) { r = x; b = c }
-        else { r = c; b = x }
-        function hex(v) {
-            var n = Math.max(0, Math.min(255, Math.round((v + m) * 255)))
-            var s = n.toString(16)
-            return s.length < 2 ? "0" + s : s
+        function channel(offset) {
+            var v = Math.abs((hh + offset) % 6 - 3) - 1
+            return Math.max(0, Math.min(1, v))
         }
-        return "#" + hex(r) + hex(g) + hex(b)
+        return [channel(0), channel(4), channel(2)]
+    }
+    function movedColor(css, burst, displaced) {
+        if (effectHue < 0)
+            return burst ? "#eaffff" : css
+        if (!burst && !displaced)
+            return css
+        var rgb = [parseInt(css.substr(1, 2), 16) / 255,
+                   parseInt(css.substr(3, 2), 16) / 255,
+                   parseInt(css.substr(5, 2), 16) / 255]
+        var luma = Math.max(0, Math.min(1,
+            0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]))
+        var neon = neonChannels(effectHue)
+        var core = 0.55 * luma * luma
+        var out = []
+        for (var i = 0; i < 3; ++i)
+            out.push(Math.round(255 * Math.max(0, Math.min(1,
+                neon[i] * (0.55 + 0.45 * luma) + core))))
+        return "rgb(" + out[0] + "," + out[1] + "," + out[2] + ")"
+    }
+    function drawOverlayGlyph(ctx, glyph, x, y) {
+        ctx.fillText(glyph, x, y)
+        // Bold does not thicken DejaVu's box-drawing glyphs in Canvas. The
+        // edge atlas is a binary 16 px mask, so approximate its final stroke
+        // with two extra passes instead of a supersampled canvas. Ramp glyphs
+        // already match glyph_png.py's bold rendering and stay single-pass.
+        if (!glyphIndexed || " .:-=+*#%@".indexOf(glyph) >= 0)
+            return
+        var spread = Math.max(0.5, ch / 16)
+        ctx.fillText(glyph, x + spread, y)
+        ctx.fillText(glyph, x, y + spread)
     }
     property real aspectScale: 1.0
     property real lastTick: 0
@@ -154,12 +170,6 @@ Item {
     function note(px, py) {
         if (videoPaused || covered)
             return
-        if (partial) {
-            pointerX = px
-            pointerY = py
-            overlay.visible = false
-            return
-        }
         if (videoMode) {
             if (width <= 0 || px < 0 || py < 0 || px > width || py > height) {
                 pointerX = -1
@@ -257,10 +267,6 @@ Item {
     }
 
     function paintItems() {
-        if (partial) {
-            overlay.visible = false
-            return
-        }
         if (pointerX < 0 || pointerY < 0) {
             overlay.visible = false
             return
@@ -638,18 +644,6 @@ Item {
         visible: !root.overlayOnly
     }
 
-    Image {
-        id: original
-        x: root.contentX
-        y: root.contentY
-        width: root.contentW
-        height: root.contentH
-        source: root.sourceImage
-        fillMode: Image.Stretch
-        visible: root.partial && !root.overlayOnly
-        cache: true
-    }
-
     Canvas {
         id: videoDisplace
         x: -4096
@@ -716,7 +710,7 @@ Item {
     VideoField {
         id: videoBase
         anchors.fill: parent
-        visible: root.videoMode && !root.partial && !root.overlayOnly
+        visible: root.videoMode && !root.overlayOnly
         colorSource: root.videoLoop
         maskSource: root.videoMaskSource
         atlasSource: "density-atlas.png"
@@ -744,7 +738,7 @@ Item {
         y: root.contentY
         width: Math.max(1, root.contentW)
         height: Math.max(1, root.contentH)
-        visible: !root.videoMode && !root.partial && !root.overlayOnly && root.contentW > 1
+        visible: !root.videoMode && !root.overlayOnly && root.contentW > 1
         colorSource: "cell-color.png"
         lutSource: "static-lut.png"
         nearestColor: true
@@ -770,15 +764,6 @@ Item {
         mosaicEnabled: false
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
-    }
-
-    Image {
-        id: base
-        visible: false
-        source: ""
-        fillMode: Image.Stretch
-        cache: true
-        asynchronous: false
     }
 
     function applyCells(p) {
@@ -828,7 +813,9 @@ Item {
             var ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
             var size = Math.max(7, Math.round(root.fontPx))
-            ctx.font = size + "px '" + root.family + "'"
+            // glyph_png.py uses DejaVu Sans Mono Bold. Match its final 1x
+            // weight without a FontLoader or a supersampled canvas buffer.
+            ctx.font = "bold " + size + "px '" + root.family + "'"
             ctx.textAlign = "left"
             ctx.textBaseline = "middle"
             var ox = overlay.x
@@ -847,8 +834,9 @@ Item {
                     continue
                 ctx.fillStyle = "#000000"
                 ctx.fillRect(lx - 1, ly - 1, root.cw + 2, root.ch + 2)
-                ctx.fillStyle = b.burst ? "#eaffff" : root.colors[i]
-                ctx.fillText(glyph, lx + b.x, ly + b.y + root.ch * 0.55)
+                ctx.fillStyle = root.movedColor(root.colors[i], b.burst,
+                    b.x * b.x + b.y * b.y > 0.01)
+                root.drawOverlayGlyph(ctx, glyph, lx + b.x, ly + b.y + root.ch * 0.55)
             }
             if (root.burstLeft > 0 && root.burstR > 0) {
                 ctx.strokeStyle = "#7ffcff"
@@ -860,6 +848,31 @@ Item {
                 ctx.globalAlpha = 1
             }
         }
+    }
+
+    ShaderEffectSource {
+        id: overlayTintTexture
+        sourceItem: overlay
+        x: overlay.x
+        y: overlay.y
+        width: overlay.width
+        height: overlay.height
+        visible: overlay.visible
+        live: true
+        hideSource: true
+        smooth: false
+    }
+
+    ShaderEffect {
+        x: overlay.x
+        y: overlay.y
+        width: overlay.width
+        height: overlay.height
+        visible: overlay.visible
+        property variant partialTexture: overlayTintTexture
+        property real tintHue: root.imageTintHue
+        vertexShader: "shaders/recolor.vert.qsb"
+        fragmentShader: "shaders/partial-tint.frag.qsb"
     }
 
     Canvas {
@@ -912,35 +925,6 @@ Item {
         property real effectHue: -1
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/video-overlay.frag.qsb"
-    }
-
-    Item {
-        id: lens
-        width: Math.min(root.width, 360 * root.fit)
-        height: width
-        visible: root.partial && root.pointerX >= 0
-        clip: true
-        x: Math.max(0, Math.min(root.width - width, root.pointerX - width / 2))
-        y: Math.max(0, Math.min(root.height - height, root.pointerY - height / 2))
-        Image {
-            anchors.fill: parent
-            source: "base.png"
-            fillMode: Image.Stretch
-            sourceClipRect: {
-                if (!base.sourceSize || base.sourceSize.width <= 0)
-                    return Qt.rect(0, 0, 0, 0)
-                var sx = base.sourceSize.width / Math.max(1, root.width)
-                var sy = base.sourceSize.height / Math.max(1, root.height)
-                return Qt.rect(lens.x * sx, lens.y * sy, lens.width * sx, lens.height * sy)
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: "transparent"
-            border.color: "#39ff14"
-            border.width: 1
-            radius: 8
-        }
     }
 
     FrameAnimation {

@@ -18,11 +18,13 @@ WallpaperItem {
     readonly property Item overlayParent: liveDesktop ? desk.contentItem : null
 
     function loadMask() {
+        var serial = ++root.maskLoadSerial
         var xhr = new XMLHttpRequest()
         xhr.open("GET", "partial.json")
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE
-                    || (xhr.status !== 200 && xhr.status !== 0))
+                    || (xhr.status !== 200 && xhr.status !== 0)
+                    || serial !== root.maskLoadSerial)
                 return
             try {
                 var data = JSON.parse(xhr.responseText)
@@ -41,8 +43,8 @@ WallpaperItem {
 
     function reloadPartial() {
         partialImage.source = ""
-        partialImage.source = "partial.png"
-        partialRevision++
+        partialImage.source = "partial.png?t=" + Date.now()
+        loadMask()
     }
 
     function clampPoll(v) {
@@ -109,6 +111,7 @@ WallpaperItem {
     property int configEpoch: 0
 
     property var maskRects: []
+    property int maskLoadSerial: 0
     // A set VideoLoop always wins: never leave the old base image underneath.
     property bool videoPaused: false
     property bool onBattery: false
@@ -128,14 +131,50 @@ WallpaperItem {
         return isFinite(c) ? c : 0
     }
 
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        visible: !root.videoMode && root.conversion === 1
+    }
+
     Image {
         id: partialImage
-        anchors.fill: parent
+        x: field.contentX
+        y: field.contentY
+        width: Math.max(1, field.contentW)
+        height: Math.max(1, field.contentH)
         asynchronous: true
         source: root.videoMode ? "" : "partial.png"
         fillMode: Image.Stretch
         visible: !root.videoMode && root.conversion === 1 && status === Image.Ready
         cache: true
+        onStatusChanged: if (status === Image.Ready) partialImageTexture.scheduleUpdate()
+        onWidthChanged: if (status === Image.Ready) partialImageTexture.scheduleUpdate()
+        onHeightChanged: if (status === Image.Ready) partialImageTexture.scheduleUpdate()
+    }
+
+    ShaderEffectSource {
+        id: partialImageTexture
+        sourceItem: partialImage
+        x: partialImage.x
+        y: partialImage.y
+        width: partialImage.width
+        height: partialImage.height
+        visible: partialImage.visible
+        live: false
+        hideSource: true
+    }
+
+    ShaderEffect {
+        x: partialImage.x
+        y: partialImage.y
+        width: partialImage.width
+        height: partialImage.height
+        visible: partialImage.visible
+        property variant partialTexture: partialImageTexture
+        property real tintHue: root.imageTintHueValue
+        vertexShader: "shaders/recolor.vert.qsb"
+        fragmentShader: "shaders/partial-tint.frag.qsb"
     }
 
     GlyphField {
@@ -318,8 +357,11 @@ WallpaperItem {
                     root.videoPaused = false
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 }
-                if (p.mask)
+                if (p.mask !== undefined) {
+                    // Invalidate the startup XHR so it cannot restore an old mask.
+                    root.maskLoadSerial++
                     root.maskRects = p.mask
+                }
                 if (p.partial)
                     partialImage.source = p.partial
                 else if (p.converted)

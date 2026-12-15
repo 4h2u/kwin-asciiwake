@@ -5,7 +5,12 @@
 ```bash
 qsb --qt6 -o recolor.vert.qsb recolor.vert
 qsb --qt6 -o recolor.frag.qsb recolor.frag
+qsb --qt6 -o partial-tint.frag.qsb partial-tint.frag
 ```
+
+`partial-tint.frag` is the pass-through/tint shader for the partial-conversion
+photo and its small moving-glyph overlay. It does not grade or re-rasterize the
+already converted image.
 
 The fragment shader samples a low-resolution colour video/loop. `atlasMode`
 0 (default) multiplies a fixed ASCII mask. `atlasMode` 1 picks a glyph from
