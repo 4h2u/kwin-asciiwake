@@ -98,6 +98,13 @@ function asciiwakePoll() {
         lastFullscreen = full;
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", full);
     }
+    // A restarted bridge or plasmashell starts from its defaults. Resend the
+    // current covered/paused state once a second; the bridge drops unchanged
+    // values, so this is silent unless someone actually lost the state.
+    if ((coverTick % 125) === 0) {
+        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovered", lastCovered);
+        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", lastFullscreen);
+    }
 }
 // KWin scripting keeps the global object across a script reload. Without
 // this guard the old timer keeps running and every DBus call happens twice.

@@ -11,12 +11,15 @@ export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user
 SCRIPT="$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 
 effect_enabled="$(kreadconfig6 --file kwinrc --group Plugins --key asciiwakeclickEnabled 2>/dev/null     || grep -i '^asciiwakeclickEnabled=' "$HOME/.config/kwinrc" 2>/dev/null | cut -d= -f2     || true)"
-effect_loaded="$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded asciiwakeclick 2>/dev/null || true)"
-if [ "${effect_enabled:-true}" != "false" ] && [ "$effect_loaded" != "true" ]; then
-    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect asciiwakeclick >/dev/null 2>&1 || true
-fi
 
+# KWin may still be starting at login (or just restarted). Both the effect and
+# the script are retried until KWin answers; loadEffect is only called while
+# the effect is not loaded, because a second load can crash KWin on unload.
 for _ in $(seq 1 30); do
+    effect_loaded="$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded asciiwakeclick 2>/dev/null || true)"
+    if [ "${effect_enabled:-true}" != "false" ] && [ "$effect_loaded" != "true" ]; then
+        qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect asciiwakeclick >/dev/null 2>&1 || true
+    fi
     if qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded asciiwake-bridge 2>/dev/null | grep -q true; then
         exit 0
     fi

@@ -63,7 +63,8 @@ LATEST_CONVERT = 0
 COVERED = False
 _LAST_CURSOR = 0.0
 ON_BATTERY: bool | None = None
-BATTERY_POLL_S = 30.0
+PAUSED: bool | None = None
+BATTERY_POLL_S = 5.0
 
 
 async def read_on_battery(bus: MessageBus) -> bool | None:
@@ -156,9 +157,14 @@ class Cursor(ServiceInterface):
 
     @method()
     def SetPaused(self, paused: "b") -> "s":
-        self.Paused(bool(paused))
-        asyncio.get_running_loop().create_task(broadcast({"paused": bool(paused)}))
-        print(f"asciiwake-bridge: paused={bool(paused)}", flush=True)
+        global PAUSED
+        value = bool(paused)
+        if value == PAUSED:
+            return ""
+        PAUSED = value
+        self.Paused(value)
+        asyncio.get_running_loop().create_task(broadcast({"paused": value}))
+        print(f"asciiwake-bridge: paused={value}", flush=True)
         return ""
 
     @method()
@@ -500,10 +506,12 @@ async def ws_handler(ws) -> None:
         await ws.send(json.dumps({"partial": "partial.png", "mask": mask}))
     except Exception:
         pass
+    # Send the full runtime state, not only true values: after a QML or
+    # bridge restart the client starts at its defaults and must be corrected
+    # even when the state is false or was skipped while disconnected.
     if ON_BATTERY is not None:
         await ws.send(json.dumps({"battery": ON_BATTERY}))
-    if COVERED:
-        await ws.send(json.dumps({"covered": True}))
+    await ws.send(json.dumps({"covered": COVERED, "paused": bool(PAUSED)}))
     try:
         async for raw in ws:
             try:

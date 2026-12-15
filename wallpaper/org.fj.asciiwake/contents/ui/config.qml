@@ -193,7 +193,7 @@ Kirigami.FormLayout {
         to: 100
         stepSize: 5
         Layout.fillWidth: true
-        Component.onCompleted: value = root.cfg_AspectScale
+        value: root.cfg_AspectScale
         onMoved: root.cfg_AspectScale = Math.round(value)
     }
     ComboBox {
@@ -261,7 +261,7 @@ Kirigami.FormLayout {
         id: batteryBox
         Kirigami.FormData.label: "On battery:"
         model: ["Full speed", "3/4 speed", "Half speed", "Paused"]
-        Component.onCompleted: currentIndex = root.batteryIndex(root.cfg_BatteryRate)
+        currentIndex: root.batteryIndex(root.cfg_BatteryRate)
         onActivated: root.cfg_BatteryRate = [100, 75, 50, 0][currentIndex]
     }
     ComboBox {
@@ -292,7 +292,7 @@ Kirigami.FormLayout {
         id: effectColorBox
         Kirigami.FormData.label: "Effect color:"
         model: ["None", "Scale"]
-        Component.onCompleted: currentIndex = root.cfg_EffectHue < 0 ? 0 : 1
+        currentIndex: root.cfg_EffectHue < 0 ? 0 : 1
         onActivated: {
             if (currentIndex === 0)
                 root.cfg_EffectHue = -1
@@ -347,7 +347,7 @@ Kirigami.FormLayout {
             stepSize: 1
             implicitWidth: 1
             implicitHeight: 28
-            Component.onCompleted: value = root.cfg_EffectHue < 0 ? 200 : root.cfg_EffectHue
+            value: root.cfg_EffectHue < 0 ? 200 : root.cfg_EffectHue
             onMoved: {
                 if (effectColorBox.currentIndex === 1)
                     root.cfg_EffectHue = Math.round(value)
