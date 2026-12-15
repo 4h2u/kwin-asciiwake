@@ -347,10 +347,16 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                         (TOOLS / "glyph_cells.py", cells)):
         args = [str(VENV), str(script), str(work), *common]
         if script.name == "glyph_png.py":
+            # The mosaic layout must survive reboots and unrelated rebuilds.
+            # PartialNonce is persisted in the wallpaper config and only
+            # changes when the user presses "New random layout".
+            partial_seed = int(hashlib.sha256(
+                f"asciiwake-partial:{int(nonce)}".encode()).hexdigest()[:8], 16)
             args += ["--width", "1920", "--height", "1080",
                      "--partial-out", str(partial),
                      "--partial-rects", str(rects),
-                     "--partial-real-prob", str(real / 100.0)]
+                     "--partial-real-prob", str(real / 100.0),
+                     "--partial-seed", str(partial_seed)]
         if style:
             args += ["--style", str(style),
                      "--edge-threshold", str(edge_threshold),

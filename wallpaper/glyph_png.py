@@ -173,7 +173,7 @@ def main() -> int:
         orig.save(args.partial_out, optimize=True)
         mask_path = Path(args.partial_out).with_suffix(".json")
         mask_path.write_text(json.dumps({
-            "w": png_w, "h": png_h, "rects": ascii_boxes,
+            "w": png_w, "h": png_h, "seed": seed, "rects": ascii_boxes,
         }), encoding="utf-8")
         print(f"{args.partial_out}: {len(rects)} random rectangles, "
               f"{len(ascii_boxes)} ASCII, real p={args.partial_real_prob}")
