@@ -52,16 +52,28 @@ def random_mosaic_boxes(w: int, h: int, target: int, real_prob: float,
 
 def scattered_boxes(w: int, h: int, target: int, real_prob: float,
                     rnd) -> list[tuple[int, int, int, int]]:
-    """Many small, independently placed boxes with an exact ASCII/share split."""
-    count = max(8, min(120, target * 2))
+    """Dense noise of many small, independently placed boxes.
+
+    The old 2x/120-box version covered only about a tenth of the picture and
+    looked like a few glitch patches. This covers most of the image with
+    overlapping blocks and thin strips so the ASCII/photo mix reads as noise.
+    """
+    count = max(32, min(450, target * 9))
     boxes = []
+    min_w = max(2, min(w, w // 64))
+    max_w = max(min_w, min(w, w // 9))
+    min_h = max(2, min(h, h // 64))
+    max_h = max(min_h, min(h, h // 9))
     for _ in range(count):
-        min_w = max(1, min(w, w // 48))
-        max_w = max(min_w, min(w, max(1, w // 14)))
-        min_h = max(1, min(h, h // 48))
-        max_h = max(min_h, min(h, max(1, h // 14)))
-        bw, bh = rnd.randint(min_w, max_w), rnd.randint(min_h, max_h)
-        x0, y0 = rnd.randint(0, w - bw), rnd.randint(0, h - bh)
+        bw = rnd.randint(min_w, max_w)
+        bh = rnd.randint(min_h, max_h)
+        if rnd.random() < 0.45:
+            if rnd.random() < 0.5:
+                bh = max(1, bh // rnd.randint(2, 4))
+            else:
+                bw = max(1, bw // rnd.randint(2, 4))
+        x0 = rnd.randint(0, w - bw)
+        y0 = rnd.randint(0, h - bh)
         boxes.append((x0, y0, x0 + bw, y0 + bh))
     order = list(range(count))
     rnd.shuffle(order)

@@ -498,7 +498,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Partial style mixes the real photo with ASCII. Random mosaic is the default; Scattered adds many small boxes. Two face, Top / bottom, Diagonal split, Spotlight, and ASCII frame are fixed layouts. Horizontal and Vertical bands use both partial sliders; Checkerboard uses Partial rectangles for tile density. Partial rectangles controls mosaic splits, twice as many Scattered boxes (at most 120), band count, or checker density. Real photo share applies to Random mosaic, Scattered, and bands. New random layout rerolls only the two stochastic styles. Each cell reacts to the pointer inside ASCII areas. Icons and right-click stay. This preview shows the image only, not the pointer."
+        text: "Partial style mixes the real photo with ASCII. Random mosaic is the default; Scattered adds many small boxes. Two face, Top / bottom, Diagonal split, Spotlight, and ASCII frame are fixed layouts. Horizontal and Vertical bands use both partial sliders; Checkerboard uses Partial rectangles for tile density. Partial rectangles controls mosaic splits, nine times as many Scattered boxes (at most 450), band count, or checker density. Real photo share applies to Random mosaic, Scattered, and bands. New random layout rerolls only the two stochastic styles. Each cell reacts to the pointer inside ASCII areas. Icons and right-click stay. This preview shows the image only, not the pointer."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
