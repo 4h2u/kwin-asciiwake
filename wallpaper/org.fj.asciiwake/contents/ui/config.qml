@@ -269,6 +269,12 @@ Kirigami.FormLayout {
         stepSize: 5
         textFromValue: function(value) { return value + "%" }
     }
+    Label {
+        visible: root.cfg_Conversion === 1 && root.cfg_PartialStyle >= 10
+        text: "Image styles keep the photo dominant: 100% adds no ASCII; lower values increase accents up to a style-specific 15–35% cap."
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
     Button {
         text: "New random layout"
         visible: root.cfg_Conversion === 1

@@ -20,6 +20,20 @@ from glyph_fit import fit_grid, ink_and_fill, source_size
 RAMP = " .:-=+*#%@"
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
 PARTIAL_STYLES = 18
+# Image-driven styles are accents, not alternate full-image converters. The
+# slider scales these per-style maxima linearly: Real=100 selects no tiles and
+# Real=0 reaches the cap. Keeping the caps here also makes the UI documentation
+# and coverage tests unambiguous.
+IMAGE_ASCII_CAPS = {
+    10: 0.25,  # Contour ink
+    11: 0.35,  # Texture mosaic
+    12: 0.15,  # Heavy strokes
+    13: 0.30,  # Shadow cut
+    14: 0.30,  # Highlight cut
+    15: 0.25,  # Subject spotlight
+    16: 0.25,  # Directional hatch
+    17: 0.25,  # Chroma pop
+}
 
 
 def random_mosaic_boxes(w: int, h: int, target: int, real_prob: float,
@@ -154,8 +168,12 @@ def _mask_boxes(mask, w: int, h: int) -> list[tuple[int, int, int, int]]:
     """Serialise a tile mask as merged rectangles, coarsening only if needed.
 
     Horizontal runs are merged first, then equal runs on adjacent rows. The
-    fallback keeps pathological hatch masks below the 400-box pointer budget.
+    fallback keeps pathological hatch masks below the 400-box pointer budget
+    without max-pooling a sparse accent back over most of the photo.
     """
+    import numpy as np
+
+    coverage = float(mask.mean())
     while True:
         rows, cols = mask.shape
         boxes = []
@@ -185,28 +203,35 @@ def _mask_boxes(mask, w: int, h: int) -> list[tuple[int, int, int, int]]:
         if len(boxes) <= 400 or mask.size == 1:
             return sorted(boxes)
 
-        # Max pooling preserves thin ASCII strokes instead of averaging them
-        # away. This is only a rect-count fallback, not the normal grid.
+        # Pool dense stroke cores first while retaining the original coverage
+        # budget. Stable row-major ties make the fallback deterministic too.
         rows, cols = mask.shape
         pad_rows, pad_cols = rows % 2, cols % 2
         if pad_rows or pad_cols:
-            import numpy as np
             mask = np.pad(mask, ((0, pad_rows), (0, pad_cols)), mode="edge")
-        mask = mask.reshape(mask.shape[0] // 2, 2,
-                            mask.shape[1] // 2, 2).max(axis=(1, 3))
+        density = mask.reshape(mask.shape[0] // 2, 2,
+                               mask.shape[1] // 2, 2).sum(axis=(1, 3))
+        mask = _rank_mask(density, coverage)
 
 
-def _rank_mask(values, ascii_share: float, largest: bool = True):
-    """Select a deterministic coverage quantile, including exact 0%/100%."""
+def _rank_mask(values, ascii_share: float, largest: bool = True, eligible=None):
+    """Select a deterministic, optionally gated coverage quantile.
+
+    Coverage is relative to the whole tile grid, not to the eligible subset.
+    Equal feature values keep their stable row-major order.
+    """
     import numpy as np
 
     flat = values.ravel()
     count = max(0, min(flat.size, int(flat.size * ascii_share + 0.5)))
     chosen = np.zeros(flat.size, dtype=bool)
-    if count == flat.size:
-        chosen[:] = True
+    candidates = (np.arange(flat.size) if eligible is None
+                  else np.flatnonzero(eligible.ravel()))
+    count = min(count, candidates.size)
+    if count == candidates.size and candidates.size:
+        chosen[candidates] = True
     elif count:
-        order = np.argsort(flat, kind="stable")
+        order = candidates[np.argsort(flat[candidates], kind="stable")]
         chosen[order[-count:] if largest else order[:count]] = True
     return chosen.reshape(values.shape)
 
@@ -216,9 +241,11 @@ def image_partial_boxes(style: int, orig: Image.Image, target: int,
     """Content-aware ASCII masks for styles 10..17.
 
     Analysis uses four samples per tile. PartialRects sets the tile-grid row
-    count (6..60); PartialReal sets the ASCII coverage quantile (100% real =
-    no ASCII, 0% real = all ASCII). No random calls are made: equal feature
-    values use stable row-major order, so the nonce is irrelevant here.
+    count (6..60). PartialReal scales a small per-style ASCII accent budget:
+    100% real selects no tiles and 0% real reaches a 15..35% coverage cap.
+    Feature gates keep flat or unsuitable tiles out even when budget remains.
+    No random calls are made: equal feature values use stable row-major order,
+    so the nonce is irrelevant here.
     """
     import numpy as np
 
@@ -246,12 +273,26 @@ def image_partial_boxes(style: int, orig: Image.Image, target: int,
                                    for dy in range(3) for dx in range(3)) / 9.0))
     texture = pool(deviation) + np.sqrt(np.maximum(
         pool(luma * luma) - mean_luma * mean_luma, 0.0)) * 0.35
-    ascii_share = 1.0 - max(0.0, min(1.0, real_prob))
+    real_prob = max(0.0, min(1.0, real_prob))
+    if style not in IMAGE_ASCII_CAPS:
+        raise ValueError(f"unknown image partial style {style}")
+    ascii_share = IMAGE_ASCII_CAPS[style] * (1.0 - real_prob)
+
+    def smooth3(values):
+        p = np.pad(values, 1, mode="edge")
+        return sum(p[dy:dy + rows, dx:dx + cols]
+                   for dy in range(3) for dx in range(3)) / 9.0
+
+    edge_scale = float(np.quantile(edge, 0.95)) + 1e-6
 
     if style == 10:  # Contour ink
         score = edge
+        eligible = edge >= max(0.02, float(np.quantile(edge, 0.55)))
     elif style == 11:  # Texture mosaic
-        score = texture
+        # A little neighbourhood smoothing forms coherent detailed patches;
+        # the unsmoothed texture still dominates the ranking.
+        score = texture * 0.75 + smooth3(texture) * 0.25
+        eligible = texture >= max(0.008, float(np.quantile(texture, 0.55)))
     elif style == 12:  # Heavy strokes
         # A locally contrasting stroke is eroded up to five times. Its core
         # records how many neighbours survive: a cheap line-width estimate.
@@ -271,16 +312,31 @@ def image_partial_boxes(style: int, orig: Image.Image, target: int,
             width[eroded] = level + 1
             if not eroded.any():
                 break
-        score = pool(width, maximum=True) + pool(contrast) * 0.08
+        cores = pool(width, maximum=True)
+        score = cores + pool(contrast) * 0.08
+        # Contrast alone is only a tie-break inside genuinely thick cores;
+        # thin lines must never consume the stroke budget.
+        eligible = cores >= 2.0
     elif style == 13:  # Shadow cut
-        return _mask_boxes(_rank_mask(mean_luma, ascii_share, largest=False), w, h)
+        # Limit the cut to the darker 85% before applying the smaller accent
+        # budget. Empty near-black background is excluded: it would otherwise
+        # win every luminance tie while producing invisible ASCII. What remains
+        # are coherent, genuinely dark subject/shadow regions with some detail.
+        texture_scale = float(np.quantile(texture, 0.95)) + 1e-6
+        score = (smooth3(mean_luma)
+                 - np.minimum(texture / texture_scale, 2.0) * 0.02)
+        eligible = ((mean_luma > 0.015)
+                    & (mean_luma <= float(np.quantile(mean_luma, 0.85)))
+                    & (texture > 0.002))
+        return _mask_boxes(_rank_mask(score, ascii_share, largest=False,
+                                      eligible=eligible), w, h)
     elif style == 14:  # Highlight cut
-        score = mean_luma
+        score = smooth3(mean_luma) + np.minimum(edge / edge_scale, 2.0) * 0.04
+        eligible = mean_luma >= float(np.quantile(mean_luma, 0.55))
     elif style == 15:  # Subject spotlight
         # A saliency-weighted covariance ellipse follows detailed/high-contrast
         # subject matter. There is no centre prior or fixed screen geometry.
-        scale = float(np.quantile(edge, 0.95)) + 1e-6
-        weight = edge / scale + texture / (float(np.quantile(texture, 0.95)) + 1e-6)
+        weight = edge / edge_scale + texture / (float(np.quantile(texture, 0.95)) + 1e-6)
         total = float(weight.sum())
         if total <= 1e-8:
             return _mask_boxes(_rank_mask(mean_luma, ascii_share, largest=False), w, h)
@@ -299,18 +355,20 @@ def image_partial_boxes(style: int, orig: Image.Image, target: int,
         return _mask_boxes(_rank_mask(distance, ascii_share, largest=False), w, h)
     elif style == 16:  # Directional hatch
         # Rotate stripe phase into each tile's dominant tangent. Edge strength
-        # decides where hatching appears; orientation decides its direction.
+        # gates where hatching appears; orientation decides its direction.
         px, py = pool(gx * magnitude), pool(gy * magnitude)
         theta = np.arctan2(py, px) + np.pi / 2.0
         yy, xx = np.mgrid[0:rows, 0:cols]
-        phase = np.mod(xx * np.cos(theta) + yy * np.sin(theta), 4.0)
+        phase = np.mod(xx * np.cos(theta) + yy * np.sin(theta), 6.0)
         stripe = phase < 2.0
-        score = edge / (float(np.quantile(edge, 0.95)) + 1e-6) * 0.8 + stripe * 1.4
+        score = edge
+        eligible = stripe & (edge >= max(0.001, float(np.quantile(edge, 0.35))))
     elif style == 17:  # Chroma pop
         score = pool(rgb.max(axis=-1) - rgb.min(axis=-1))
+        eligible = score >= max(0.08, float(np.quantile(score, 0.55)))
     else:
         raise ValueError(f"unknown image partial style {style}")
-    return _mask_boxes(_rank_mask(score, ascii_share), w, h)
+    return _mask_boxes(_rank_mask(score, ascii_share, eligible=eligible), w, h)
 
 
 def partial_boxes(style: int, w: int, h: int, target: int, real_prob: float,
@@ -380,7 +438,7 @@ def main() -> int:
     ap.add_argument("--partial-rects", type=int, default=18,
                     help="layout density or image-analysis grid resolution")
     ap.add_argument("--partial-real-prob", type=float, default=0.5,
-                    help="real-photo share (0..1); image styles use a coverage quantile")
+                    help="real-photo share (0..1); image styles scale capped ASCII accents")
     ap.add_argument("--partial-seed", type=int, default=-1,
                     help="seed for the random layout; -1 = new random layout each run")
     ap.add_argument("--partial-style", type=int, default=0,

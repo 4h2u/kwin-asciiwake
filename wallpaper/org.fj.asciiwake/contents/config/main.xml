@@ -62,7 +62,7 @@
       <default>18</default>
     </entry>
     <entry name="PartialReal" type="Int">
-      <label>Share of real photo in percent</label>
+      <label>Real photo share; image styles use capped ASCII accent density</label>
       <default>50</default>
     </entry>
     <entry name="PartialNonce" type="Int">
