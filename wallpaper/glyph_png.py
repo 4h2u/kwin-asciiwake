@@ -19,6 +19,170 @@ from glyph_fit import fit_grid, ink_and_fill, source_size
 
 RAMP = " .:-=+*#%@"
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
+PARTIAL_STYLES = 10
+
+
+def random_mosaic_boxes(w: int, h: int, target: int, real_prob: float,
+                        rnd) -> list[tuple[int, int, int, int]]:
+    """The original splitter; keep its random-call order stable for style 0."""
+    rects = [(0, 0, w, h)]
+    while len(rects) < target:
+        idx = max(range(len(rects)),
+                  key=lambda k: (rects[k][2] - rects[k][0]) *
+                                (rects[k][3] - rects[k][1]))
+        x0, y0, x1, y1 = rects.pop(idx)
+        rw, rh = x1 - x0, y1 - y0
+        if (rw < 80 and rh < 80) or rw < 40 or rh < 40:
+            rects.append((x0, y0, x1, y1))
+            break
+        if rw >= rh:
+            cut = x0 + int(rw * rnd.uniform(0.32, 0.68))
+            if cut <= x0 or cut >= x1:
+                rects.append((x0, y0, x1, y1))
+                break
+            rects.extend([(x0, y0, cut, y1), (cut, y0, x1, y1)])
+        else:
+            cut = y0 + int(rh * rnd.uniform(0.32, 0.68))
+            if cut <= y0 or cut >= y1:
+                rects.append((x0, y0, x1, y1))
+                break
+            rects.extend([(x0, y0, x1, cut), (x0, cut, x1, y1)])
+    return [box for box in rects if rnd.random() >= real_prob]
+
+
+def scattered_boxes(w: int, h: int, target: int, real_prob: float,
+                    rnd) -> list[tuple[int, int, int, int]]:
+    """Many small, independently placed boxes with an exact ASCII/share split."""
+    count = max(8, min(120, target * 2))
+    boxes = []
+    for _ in range(count):
+        min_w = max(1, min(w, w // 48))
+        max_w = max(min_w, min(w, max(1, w // 14)))
+        min_h = max(1, min(h, h // 48))
+        max_h = max(min_h, min(h, max(1, h // 14)))
+        bw, bh = rnd.randint(min_w, max_w), rnd.randint(min_h, max_h)
+        x0, y0 = rnd.randint(0, w - bw), rnd.randint(0, h - bh)
+        boxes.append((x0, y0, x0 + bw, y0 + bh))
+    order = list(range(count))
+    rnd.shuffle(order)
+    ascii_count = int(count * (1.0 - real_prob) + 0.5)
+    selected = set(order[:ascii_count])
+    return [box for i, box in enumerate(boxes) if i in selected]
+
+
+def band_boxes(w: int, h: int, target: int, real_prob: float,
+               vertical: bool) -> list[tuple[int, int, int, int]]:
+    """Evenly distribute the requested ASCII share over deterministic bands."""
+    count = max(2, min(60, target))
+    ascii_count = int(count * (1.0 - real_prob) + 0.5)
+    selected = {(i * count) // ascii_count for i in range(ascii_count)}
+    boxes = []
+    for i in sorted(selected):
+        a0 = round(i * (w if vertical else h) / count)
+        a1 = round((i + 1) * (w if vertical else h) / count)
+        box = (a0, 0, a1, h) if vertical else (0, a0, w, a1)
+        if box[2] > box[0] and box[3] > box[1]:
+            boxes.append(box)
+    return boxes
+
+
+def diagonal_boxes(w: int, h: int) -> list[tuple[int, int, int, int]]:
+    """A top-left ASCII triangle, conservatively approximated by scanlines."""
+    boxes = []
+    steps = 48
+    for i in range(steps):
+        y0, y1 = round(i * h / steps), round((i + 1) * h / steps)
+        x1 = round(w * (1.0 - (i + 1) / steps))
+        if x1 > 0 and y1 > y0:
+            boxes.append((0, y0, x1, y1))
+    return boxes
+
+
+def spotlight_boxes(w: int, h: int) -> list[tuple[int, int, int, int]]:
+    """An ASCII circle in the centre, approximated by horizontal rectangles."""
+    import math
+
+    cx, cy = w / 2.0, h / 2.0
+    radius = max(1.0, min(w, h) * 0.35)
+    top, bottom = max(0, int(cy - radius)), min(h, int(cy + radius + 1))
+    steps = 48
+    boxes = []
+    for i in range(steps):
+        y0 = top + round(i * (bottom - top) / steps)
+        y1 = top + round((i + 1) * (bottom - top) / steps)
+        if y1 <= y0:
+            continue
+        distance = max(abs(y0 - cy), abs(y1 - cy))
+        half = math.sqrt(max(0.0, radius * radius - distance * distance))
+        x0, x1 = max(0, int(cx - half)), min(w, int(cx + half + 1))
+        if x1 > x0:
+            boxes.append((x0, y0, x1, y1))
+    return boxes
+
+
+def checker_boxes(w: int, h: int, target: int) -> list[tuple[int, int, int, int]]:
+    """A fixed 50/50 checkerboard; target controls its approximate tile count."""
+    import math
+
+    cols = max(2, round(math.sqrt(target * w / h)))
+    rows = max(2, math.ceil(target / cols))
+    boxes = []
+    for row in range(rows):
+        y0, y1 = round(row * h / rows), round((row + 1) * h / rows)
+        for col in range(cols):
+            if (row + col) % 2:
+                continue
+            x0, x1 = round(col * w / cols), round((col + 1) * w / cols)
+            if x1 > x0 and y1 > y0:
+                boxes.append((x0, y0, x1, y1))
+    return boxes
+
+
+def partial_boxes(style: int, w: int, h: int, target: int, real_prob: float,
+                  rnd) -> list[tuple[int, int, int, int]]:
+    if style == 0:
+        return random_mosaic_boxes(w, h, target, real_prob, rnd)
+    if style == 1:
+        return scattered_boxes(w, h, target, real_prob, rnd)
+    if style == 2:
+        return [(0, 0, w // 2, h)]
+    if style == 3:
+        return [(0, 0, w, h // 2)]
+    if style == 4:
+        return diagonal_boxes(w, h)
+    if style == 5:
+        return spotlight_boxes(w, h)
+    if style == 6:
+        return band_boxes(w, h, target, real_prob, vertical=False)
+    if style == 7:
+        return band_boxes(w, h, target, real_prob, vertical=True)
+    if style == 8:
+        return checker_boxes(w, h, target)
+    if style == 9:
+        border = max(1, round(min(w, h) * 0.12))
+        if border * 2 >= w or border * 2 >= h:
+            return [(0, 0, w, h)]
+        return [(0, 0, w, border), (0, h - border, w, h),
+                (0, border, border, h - border),
+                (w - border, border, w, h - border)]
+    raise ValueError(f"unknown partial style {style}")
+
+
+def paste_partial(orig: Image.Image, img: Image.Image,
+                  boxes: list[tuple[int, int, int, int]]) -> list[list[float]]:
+    """Paste and serialise the very same boxes so the pointer mask cannot drift."""
+    w, h = orig.size
+    normalized = []
+    for box in boxes:
+        x0, y0, x1, y1 = box
+        x0, y0 = max(0, x0), max(0, y0)
+        x1, y1 = min(w, x1), min(h, y1)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        box = (x0, y0, x1, y1)
+        orig.paste(img.crop(box), box)
+        normalized.append([x0 / w, y0 / h, x1 / w, y1 / h])
+    return normalized
 
 
 def main() -> int:
@@ -37,13 +201,17 @@ def main() -> int:
     ap.add_argument("--scale", type=int, default=2,
                     help="render factor (2 = render at 2x, then downsample)")
     ap.add_argument("--partial-out", default="",
-                    help="optional: mixed image with one real quadrant, ASCII elsewhere")
+                    help="optional: mixed real-photo and ASCII image")
     ap.add_argument("--partial-rects", type=int, default=18,
-                    help="number of random rectangles in the mixed image")
+                    help="layout density: mosaic splits, scattered boxes, bands or tiles")
     ap.add_argument("--partial-real-prob", type=float, default=0.5,
-                    help="probability that a rectangle stays the real photo")
+                    help="real-photo share (0..1); style 0 samples it per rectangle")
     ap.add_argument("--partial-seed", type=int, default=-1,
                     help="seed for the random layout; -1 = new random layout each run")
+    ap.add_argument("--partial-style", type=int, default=0,
+                    choices=tuple(range(PARTIAL_STYLES)),
+                    help="0 random mosaic, 1 scattered, 2 two face, 3 top/bottom, "
+                         "4 diagonal, 5 spotlight, 6/7 bands, 8 checkerboard, 9 frame")
     ap.add_argument("--style", type=int, default=0, choices=(0, 1, 2),
                     help="0 shaded ramp (default), 1 edge glyphs, 2 edges plus shading")
     ap.add_argument("--edge-threshold", type=int, default=None,
@@ -139,44 +307,18 @@ def main() -> int:
         if seed < 0:
             seed = random.SystemRandom().randrange(1 << 30)
         rnd = random.Random(seed)
-        rects = [(0, 0, png_w, png_h)]
         target = max(2, args.partial_rects)
-        while len(rects) < target:
-            idx = max(range(len(rects)),
-                      key=lambda k: (rects[k][2] - rects[k][0]) *
-                                    (rects[k][3] - rects[k][1]))
-            x0, y0, x1, y1 = rects.pop(idx)
-            w, h = x1 - x0, y1 - y0
-            if (w < 80 and h < 80) or w < 40 or h < 40:
-                rects.append((x0, y0, x1, y1))
-                break
-            if w >= h:
-                cut = x0 + int(w * rnd.uniform(0.32, 0.68))
-                if cut <= x0 or cut >= x1:
-                    rects.append((x0, y0, x1, y1))
-                    break
-                rects.extend([(x0, y0, cut, y1), (cut, y0, x1, y1)])
-            else:
-                cut = y0 + int(h * rnd.uniform(0.32, 0.68))
-                if cut <= y0 or cut >= y1:
-                    rects.append((x0, y0, x1, y1))
-                    break
-                rects.extend([(x0, y0, x1, cut), (x0, cut, x1, y1)])
-        ascii_boxes = []
-        for box in rects:
-            if rnd.random() < args.partial_real_prob:
-                continue
-            orig.paste(img.crop(box), box)
-            x0, y0, x1, y1 = box
-            ascii_boxes.append([x0 / png_w, y0 / png_h,
-                                x1 / png_w, y1 / png_h])
+        boxes = partial_boxes(args.partial_style, png_w, png_h, target,
+                              args.partial_real_prob, rnd)
+        ascii_boxes = paste_partial(orig, img, boxes)
         orig.save(args.partial_out, optimize=True)
         mask_path = Path(args.partial_out).with_suffix(".json")
         mask_path.write_text(json.dumps({
-            "w": png_w, "h": png_h, "seed": seed, "rects": ascii_boxes,
+            "w": png_w, "h": png_h, "seed": seed,
+            "style": args.partial_style, "rects": ascii_boxes,
         }), encoding="utf-8")
-        print(f"{args.partial_out}: {len(rects)} random rectangles, "
-              f"{len(ascii_boxes)} ASCII, real p={args.partial_real_prob}")
+        print(f"{args.partial_out}: partial style {args.partial_style}, "
+              f"{len(ascii_boxes)} ASCII boxes, real p={args.partial_real_prob}")
 
     print(f"{out}: {cols}x{rows} @ {png_w}x{png_h} from {src_w}x{src_h}")
     return 0

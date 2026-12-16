@@ -64,6 +64,11 @@ WallpaperItem {
         return n === 1 || n === 2 ? n : 0
     }
 
+    function clampPartialStyle(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) && n >= 0 && n < 10 ? n : 0
+    }
+
     // The wallpaper configuration map does not emit a property change for
     // every settings write, so the tint is re-read on the same 1 s tick that
     // drives the conversion. Without this the tint stayed at its boot value.
@@ -255,7 +260,8 @@ WallpaperItem {
             Number(root.configuration.PartialNonce) || 0,
             root.clampDetail(root.configuration.Columns),
             style,
-            root.clampRows(root.configuration.Rows)
+            root.clampRows(root.configuration.Rows),
+            root.clampPartialStyle(root.configuration.PartialStyle)
         ]
         if (style > 0) {
             parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
@@ -277,11 +283,12 @@ WallpaperItem {
             cols: Number(parts[8]),
             style: Number(parts[9]),
             rows: Number(parts[10]),
+            partialStyle: Number(parts[11]),
             seq: (root.convertSeq += 1)
         }
-        if (parts.length > 12) {
-            body.edgeThreshold = Number(parts[11])
-            body.edgeColors = Number(parts[12])
+        if (parts.length > 13) {
+            body.edgeThreshold = Number(parts[12])
+            body.edgeColors = Number(parts[13])
         }
         return body
     }

@@ -29,6 +29,7 @@ Kirigami.FormLayout {
     property alias cfg_PartialRects: partialRectsSpin.value
     property alias cfg_PartialReal: partialRealSpin.value
     property int cfg_PartialNonce: 0
+    property int cfg_PartialStyle: 0
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
@@ -201,7 +202,17 @@ Kirigami.FormLayout {
         currentIndex: root.cfg_Conversion
         onActivated: root.cfg_Conversion = currentIndex
         Kirigami.FormData.label: "Conversion:"
-        model: ["Full image", "Partial (random mosaic)"]
+        model: ["Full image", "Partial (photo + ASCII)"]
+    }
+    ComboBox {
+        id: partialStyleBox
+        visible: root.cfg_Conversion === 1
+        currentIndex: root.cfg_PartialStyle
+        onActivated: root.cfg_PartialStyle = currentIndex
+        Kirigami.FormData.label: "Partial style:"
+        model: ["Random mosaic", "Scattered", "Two face", "Top / bottom",
+                "Diagonal split", "Spotlight", "Horizontal bands", "Vertical bands",
+                "Checkerboard", "ASCII frame"]
     }
     ComboBox {
         id: styleBox
@@ -238,6 +249,8 @@ Kirigami.FormLayout {
     SpinBox {
         id: partialRectsSpin
         Kirigami.FormData.label: "Partial rectangles:"
+        visible: root.cfg_Conversion === 1
+        enabled: [0, 1, 6, 7, 8].indexOf(root.cfg_PartialStyle) >= 0
         from: 4
         to: 60
         stepSize: 1
@@ -245,6 +258,8 @@ Kirigami.FormLayout {
     SpinBox {
         id: partialRealSpin
         Kirigami.FormData.label: "Real photo share:"
+        visible: root.cfg_Conversion === 1
+        enabled: [0, 1, 6, 7].indexOf(root.cfg_PartialStyle) >= 0
         from: 0
         to: 100
         stepSize: 5
@@ -252,6 +267,8 @@ Kirigami.FormLayout {
     }
     Button {
         text: "New random layout"
+        visible: root.cfg_Conversion === 1
+        enabled: root.cfg_PartialStyle === 0 || root.cfg_PartialStyle === 1
         onClicked: root.cfg_PartialNonce = root.cfg_PartialNonce + 1
     }
     function batteryIndex(value) {
@@ -481,7 +498,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Each cell reacts to the pointer. Icons and right-click stay. This preview shows the image only, not the pointer."
+        text: "Partial style mixes the real photo with ASCII. Random mosaic is the default; Scattered adds many small boxes. Two face, Top / bottom, Diagonal split, Spotlight, and ASCII frame are fixed layouts. Horizontal and Vertical bands use both partial sliders; Checkerboard uses Partial rectangles for tile density. Partial rectangles controls mosaic splits, twice as many Scattered boxes (at most 120), band count, or checker density. Real photo share applies to Random mosaic, Scattered, and bands. New random layout rerolls only the two stochastic styles. Each cell reacts to the pointer inside ASCII areas. Icons and right-click stay. This preview shows the image only, not the pointer."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
