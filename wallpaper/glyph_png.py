@@ -19,7 +19,7 @@ from glyph_fit import fit_grid, ink_and_fill, source_size
 
 RAMP = " .:-=+*#%@"
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
-PARTIAL_STYLES = 10
+PARTIAL_STYLES = 18
 
 
 def random_mosaic_boxes(w: int, h: int, target: int, real_prob: float,
@@ -150,6 +150,169 @@ def checker_boxes(w: int, h: int, target: int) -> list[tuple[int, int, int, int]
     return boxes
 
 
+def _mask_boxes(mask, w: int, h: int) -> list[tuple[int, int, int, int]]:
+    """Serialise a tile mask as merged rectangles, coarsening only if needed.
+
+    Horizontal runs are merged first, then equal runs on adjacent rows. The
+    fallback keeps pathological hatch masks below the 400-box pointer budget.
+    """
+    while True:
+        rows, cols = mask.shape
+        boxes = []
+        previous = {}
+        for row in range(rows):
+            y0, y1 = round(row * h / rows), round((row + 1) * h / rows)
+            current = {}
+            col = 0
+            while col < cols:
+                if not mask[row, col]:
+                    col += 1
+                    continue
+                end = col + 1
+                while end < cols and mask[row, end]:
+                    end += 1
+                x0, x1 = round(col * w / cols), round(end * w / cols)
+                key = (x0, x1)
+                if key in previous:
+                    old = previous[key]
+                    current[key] = (old[0], old[1], old[2], y1)
+                elif x1 > x0 and y1 > y0:
+                    current[key] = (x0, y0, x1, y1)
+                col = end
+            boxes.extend(box for key, box in previous.items() if key not in current)
+            previous = current
+        boxes.extend(previous.values())
+        if len(boxes) <= 400 or mask.size == 1:
+            return sorted(boxes)
+
+        # Max pooling preserves thin ASCII strokes instead of averaging them
+        # away. This is only a rect-count fallback, not the normal grid.
+        rows, cols = mask.shape
+        pad_rows, pad_cols = rows % 2, cols % 2
+        if pad_rows or pad_cols:
+            import numpy as np
+            mask = np.pad(mask, ((0, pad_rows), (0, pad_cols)), mode="edge")
+        mask = mask.reshape(mask.shape[0] // 2, 2,
+                            mask.shape[1] // 2, 2).max(axis=(1, 3))
+
+
+def _rank_mask(values, ascii_share: float, largest: bool = True):
+    """Select a deterministic coverage quantile, including exact 0%/100%."""
+    import numpy as np
+
+    flat = values.ravel()
+    count = max(0, min(flat.size, int(flat.size * ascii_share + 0.5)))
+    chosen = np.zeros(flat.size, dtype=bool)
+    if count == flat.size:
+        chosen[:] = True
+    elif count:
+        order = np.argsort(flat, kind="stable")
+        chosen[order[-count:] if largest else order[:count]] = True
+    return chosen.reshape(values.shape)
+
+
+def image_partial_boxes(style: int, orig: Image.Image, target: int,
+                        real_prob: float) -> list[tuple[int, int, int, int]]:
+    """Content-aware ASCII masks for styles 10..17.
+
+    Analysis uses four samples per tile. PartialRects sets the tile-grid row
+    count (6..60); PartialReal sets the ASCII coverage quantile (100% real =
+    no ASCII, 0% real = all ASCII). No random calls are made: equal feature
+    values use stable row-major order, so the nonce is irrelevant here.
+    """
+    import numpy as np
+
+    w, h = orig.size
+    rows = max(6, min(60, round(target * 1.5)))
+    cols = max(4, min(96, round(rows * w / h)))
+    sample = 4
+    rgb = np.asarray(orig.resize((cols * sample, rows * sample),
+                                 Image.Resampling.BOX), dtype=np.float32) / 255.0
+    luma = rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114
+    pad = np.pad(luma, 1, mode="edge")
+    gx = (pad[:-2, 2:] + 2 * pad[1:-1, 2:] + pad[2:, 2:]
+          - pad[:-2, :-2] - 2 * pad[1:-1, :-2] - pad[2:, :-2]) / 8.0
+    gy = (pad[2:, :-2] + 2 * pad[2:, 1:-1] + pad[2:, 2:]
+          - pad[:-2, :-2] - 2 * pad[:-2, 1:-1] - pad[:-2, 2:]) / 8.0
+    magnitude = np.hypot(gx, gy)
+
+    def pool(values, maximum: bool = False):
+        cells = values.reshape(rows, sample, cols, sample).swapaxes(1, 2)
+        return cells.max(axis=(2, 3)) if maximum else cells.mean(axis=(2, 3))
+
+    edge = pool(magnitude)
+    mean_luma = pool(luma)
+    deviation = np.abs(luma - (sum(pad[dy:dy + luma.shape[0], dx:dx + luma.shape[1]]
+                                   for dy in range(3) for dx in range(3)) / 9.0))
+    texture = pool(deviation) + np.sqrt(np.maximum(
+        pool(luma * luma) - mean_luma * mean_luma, 0.0)) * 0.35
+    ascii_share = 1.0 - max(0.0, min(1.0, real_prob))
+
+    if style == 10:  # Contour ink
+        score = edge
+    elif style == 11:  # Texture mosaic
+        score = texture
+    elif style == 12:  # Heavy strokes
+        # A locally contrasting stroke is eroded up to five times. Its core
+        # records how many neighbours survive: a cheap line-width estimate.
+        wide = np.pad(luma, 2, mode="edge")
+        local = sum(wide[dy:dy + luma.shape[0], dx:dx + luma.shape[1]]
+                    for dy in range(5) for dx in range(5)) / 25.0
+        contrast = np.abs(luma - local)
+        threshold = max(0.025, float(np.quantile(contrast, 0.65)))
+        eroded = contrast > threshold
+        width = np.zeros(luma.shape, dtype=np.float32)
+        for level in range(1, 6):
+            p = np.pad(eroded, 1, constant_values=False)
+            eroded = np.ones_like(eroded)
+            for dy in range(3):
+                for dx in range(3):
+                    eroded &= p[dy:dy + eroded.shape[0], dx:dx + eroded.shape[1]]
+            width[eroded] = level + 1
+            if not eroded.any():
+                break
+        score = pool(width, maximum=True) + pool(contrast) * 0.08
+    elif style == 13:  # Shadow cut
+        return _mask_boxes(_rank_mask(mean_luma, ascii_share, largest=False), w, h)
+    elif style == 14:  # Highlight cut
+        score = mean_luma
+    elif style == 15:  # Subject spotlight
+        # A saliency-weighted covariance ellipse follows detailed/high-contrast
+        # subject matter. There is no centre prior or fixed screen geometry.
+        scale = float(np.quantile(edge, 0.95)) + 1e-6
+        weight = edge / scale + texture / (float(np.quantile(texture, 0.95)) + 1e-6)
+        total = float(weight.sum())
+        if total <= 1e-8:
+            return _mask_boxes(_rank_mask(mean_luma, ascii_share, largest=False), w, h)
+        yy, xx = np.mgrid[0:rows, 0:cols]
+        cx, cy = float((weight * xx).sum() / total), float((weight * yy).sum() / total)
+        dx, dy = xx - cx, yy - cy
+        covariance = np.array([
+            [(weight * dx * dx).sum() / total, (weight * dx * dy).sum() / total],
+            [(weight * dx * dy).sum() / total, (weight * dy * dy).sum() / total],
+        ])
+        eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+        floor = max(0.35, float(eigenvalues.mean()) * 0.18)
+        local = np.stack((dx, dy), axis=-1)
+        projected = local @ eigenvectors
+        distance = np.sum((projected / np.sqrt(np.maximum(eigenvalues, floor))) ** 2, axis=-1)
+        return _mask_boxes(_rank_mask(distance, ascii_share, largest=False), w, h)
+    elif style == 16:  # Directional hatch
+        # Rotate stripe phase into each tile's dominant tangent. Edge strength
+        # decides where hatching appears; orientation decides its direction.
+        px, py = pool(gx * magnitude), pool(gy * magnitude)
+        theta = np.arctan2(py, px) + np.pi / 2.0
+        yy, xx = np.mgrid[0:rows, 0:cols]
+        phase = np.mod(xx * np.cos(theta) + yy * np.sin(theta), 4.0)
+        stripe = phase < 2.0
+        score = edge / (float(np.quantile(edge, 0.95)) + 1e-6) * 0.8 + stripe * 1.4
+    elif style == 17:  # Chroma pop
+        score = pool(rgb.max(axis=-1) - rgb.min(axis=-1))
+    else:
+        raise ValueError(f"unknown image partial style {style}")
+    return _mask_boxes(_rank_mask(score, ascii_share), w, h)
+
+
 def partial_boxes(style: int, w: int, h: int, target: int, real_prob: float,
                   rnd) -> list[tuple[int, int, int, int]]:
     if style == 0:
@@ -215,15 +378,17 @@ def main() -> int:
     ap.add_argument("--partial-out", default="",
                     help="optional: mixed real-photo and ASCII image")
     ap.add_argument("--partial-rects", type=int, default=18,
-                    help="layout density: mosaic splits, scattered boxes, bands or tiles")
+                    help="layout density or image-analysis grid resolution")
     ap.add_argument("--partial-real-prob", type=float, default=0.5,
-                    help="real-photo share (0..1); style 0 samples it per rectangle")
+                    help="real-photo share (0..1); image styles use a coverage quantile")
     ap.add_argument("--partial-seed", type=int, default=-1,
                     help="seed for the random layout; -1 = new random layout each run")
     ap.add_argument("--partial-style", type=int, default=0,
                     choices=tuple(range(PARTIAL_STYLES)),
                     help="0 random mosaic, 1 scattered, 2 two face, 3 top/bottom, "
-                         "4 diagonal, 5 spotlight, 6/7 bands, 8 checkerboard, 9 frame")
+                         "4 diagonal, 5 spotlight, 6/7 bands, 8 checkerboard, 9 frame, "
+                         "10 contours, 11 texture, 12 heavy strokes, 13 shadows, "
+                         "14 highlights, 15 subject, 16 directional hatch, 17 chroma")
     ap.add_argument("--style", type=int, default=0, choices=(0, 1, 2),
                     help="0 shaded ramp (default), 1 edge glyphs, 2 edges plus shading")
     ap.add_argument("--edge-threshold", type=int, default=None,
@@ -320,8 +485,12 @@ def main() -> int:
             seed = random.SystemRandom().randrange(1 << 30)
         rnd = random.Random(seed)
         target = max(2, args.partial_rects)
-        boxes = partial_boxes(args.partial_style, png_w, png_h, target,
-                              args.partial_real_prob, rnd)
+        if args.partial_style < 10:
+            boxes = partial_boxes(args.partial_style, png_w, png_h, target,
+                                  args.partial_real_prob, rnd)
+        else:
+            boxes = image_partial_boxes(args.partial_style, orig, target,
+                                        args.partial_real_prob)
         ascii_boxes = paste_partial(orig, img, boxes)
         orig.save(args.partial_out, optimize=True)
         mask_path = Path(args.partial_out).with_suffix(".json")

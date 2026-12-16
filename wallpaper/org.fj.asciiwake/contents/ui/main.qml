@@ -66,7 +66,7 @@ WallpaperItem {
 
     function clampPartialStyle(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) && n >= 0 && n < 10 ? n : 0
+        return isFinite(n) && n >= 0 && n < 18 ? n : 0
     }
 
     // The wallpaper configuration map does not emit a property change for

@@ -212,7 +212,9 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Partial style:"
         model: ["Random mosaic", "Scattered", "Two face", "Top / bottom",
                 "Diagonal split", "Spotlight", "Horizontal bands", "Vertical bands",
-                "Checkerboard", "ASCII frame"]
+                "Checkerboard", "ASCII frame", "Contour ink", "Texture mosaic",
+                "Heavy strokes", "Shadow cut", "Highlight cut", "Subject spotlight",
+                "Directional hatch", "Chroma pop"]
     }
     ComboBox {
         id: styleBox
@@ -251,6 +253,7 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Partial rectangles:"
         visible: root.cfg_Conversion === 1
         enabled: [0, 1, 6, 7, 8].indexOf(root.cfg_PartialStyle) >= 0
+                 || (root.cfg_PartialStyle >= 10 && root.cfg_PartialStyle <= 17)
         from: 4
         to: 60
         stepSize: 1
@@ -260,6 +263,7 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Real photo share:"
         visible: root.cfg_Conversion === 1
         enabled: [0, 1, 6, 7].indexOf(root.cfg_PartialStyle) >= 0
+                 || (root.cfg_PartialStyle >= 10 && root.cfg_PartialStyle <= 17)
         from: 0
         to: 100
         stepSize: 5
@@ -498,7 +502,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Partial style mixes the real photo with ASCII. Random mosaic is the default; Scattered adds many small boxes. Two face, Top / bottom, Diagonal split, Spotlight, and ASCII frame are fixed layouts. Horizontal and Vertical bands use both partial sliders; Checkerboard uses Partial rectangles for tile density. Partial rectangles controls mosaic splits, nine times as many Scattered boxes (at most 450), band count, or checker density. Real photo share applies to Random mosaic, Scattered, and bands. New random layout rerolls only the two stochastic styles. Each cell reacts to the pointer inside ASCII areas. Icons and right-click stay. This preview shows the image only, not the pointer."
+        text: "Partial style mixes the real photo with ASCII. Random mosaic is the default; Scattered adds many small boxes. Two face, Top / bottom, Diagonal split, Spotlight, and ASCII frame are fixed layouts. Horizontal and Vertical bands use both partial sliders; Checkerboard uses Partial rectangles for tile density. The image-driven styles analyse the actual photo: Contour ink selects strong Sobel edges, Texture mosaic selects local detail, Heavy strokes estimates line width, Shadow cut and Highlight cut select dark or bright regions, Subject spotlight fits an ellipse around detailed areas, Directional hatch follows local edge orientation, and Chroma pop selects saturated colours. For styles 10–17, Partial rectangles controls analysis-grid resolution and Real photo share controls ASCII coverage; both are deterministic and do not use New random layout. New random layout rerolls only Random mosaic and Scattered. Each cell reacts to the pointer inside ASCII areas. This preview shows the image only, not the pointer."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

@@ -58,7 +58,7 @@
       <default>8</default>
     </entry>
     <entry name="PartialRects" type="Int">
-      <label>Number of random rectangles</label>
+      <label>Layout rectangle count or image-analysis grid resolution</label>
       <default>18</default>
     </entry>
     <entry name="PartialReal" type="Int">
@@ -70,7 +70,7 @@
       <default>0</default>
     </entry>
     <entry name="PartialStyle" type="Int">
-      <label>Partial conversion layout, 0 random mosaic</label>
+      <label>Partial conversion layout, 0 random mosaic, 10-17 image-driven</label>
       <default>0</default>
     </entry>
     <entry name="Rows" type="Int">

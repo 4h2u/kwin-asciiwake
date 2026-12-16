@@ -266,7 +266,7 @@ def clamp_partial_style(value) -> int:
         n = int(value)
     except (TypeError, ValueError):
         return 0
-    return n if 0 <= n < 10 else 0
+    return n if 0 <= n < 18 else 0
 
 
 def clamp_edge_threshold(value) -> int:
