@@ -82,6 +82,7 @@ Item {
     property real fluidLastY: -1
     property real fluidLastTime: 0
     property real fluidLastImpact: 0
+    property int fluidFrame: 0
     property url fluidBackdropSource: ""
     readonly property bool fluidRunning: mouseMode === 8 && ticker.running
     property bool videoMosaic: false
@@ -195,6 +196,7 @@ Item {
         fluidLastX = -1
         fluidLastY = -1
         fluidLastTime = 0
+        fluidFrame = 0
         if (fluidSolver)
             fluidSolver.clear()
         if (jellySolver)
@@ -232,31 +234,38 @@ Item {
     function emitFluid(px, py) {
         if (mouseMode !== 8 || videoPaused || covered || contentW <= 0 || contentH <= 0)
             return
-        fluidSolver.resize(columns, rows)
+        var now = Date.now()
+        if (now - fluidLastTime < 28)
+            return
+        if (fluidSolver.columns !== columns || fluidSolver.rows !== rows) {
+            fluidSolver.resize(columns, rows)
+            fluidMaskDirty = true
+        }
         if (fluidMaskDirty)
             rebuildFluidMask()
-        var now = Date.now()
         var gx = (px - contentX) / Math.max(0.001, cw) + 0.5
         var gy = (py - contentY) / Math.max(0.001, ch) + 0.5
+        var jellyIndex = Math.max(1, Math.min(columns, Math.floor(gx)))
+                         + Math.max(1, Math.min(rows, Math.floor(gy))) * jellySolver.stride
+        if (jellySolver.mask[jellyIndex] <= 0.03)
+            return
         var vx = 0, vy = 0
-        var dt = 1 / 60
+        var dt = 1 / 30
         if (fluidLastTime > 0) {
             dt = Math.max(1 / 240, Math.min(0.08, (now - fluidLastTime) / 1000))
             vx = (gx - fluidLastX) / dt
             vy = (gy - fluidLastY) / dt
         }
-        vx = Math.max(-220, Math.min(220, vx))
-        vy = Math.max(-220, Math.min(220, vy))
+        vx = Math.max(-120, Math.min(120, vx))
+        vy = Math.max(-120, Math.min(120, vy))
         var speed = Math.sqrt(vx * vx + vy * vy)
-        fluidSolver.splat(gx, gy, vx, vy, 0.8 + Math.min(0.8, speed / 160))
-        var jellyIndex = Math.max(1, Math.min(columns, Math.floor(gx)))
-                         + Math.max(1, Math.min(rows, Math.floor(gy))) * jellySolver.stride
-        if (now - fluidLastImpact > 45 && jellySolver.mask[jellyIndex] > 0.03) {
+        fluidSolver.splat(gx, gy, vx, vy, 0.45 + Math.min(0.35, speed / 200))
+        if (now - fluidLastImpact > 80) {
             var normalX = speed > 1 ? -vx / speed : 0
             var normalY = speed > 1 ? -vy / speed : -1
-            var impulse = Math.min(3, 0.35 + speed / 55)
+            var impulse = Math.min(1.8, 0.18 + speed / 90)
             var h = fluidSolver.hash01((gx * 13) | 0, (gy * 17) | 0,
-                                       fluidSolver.steps + (now / 45 | 0))
+                                       fluidSolver.steps + (now / 80 | 0))
             jellySolver.impact(gx, gy, normalX, normalY, vx, vy, impulse, h)
             fluidLastImpact = now
         }
@@ -267,31 +276,15 @@ Item {
     }
 
     function placeFluidOverlay() {
-        var bounds = fluidSolver.bounds
         var jellyBounds = jellySolver.bounds
-        if ((!bounds && !jellyBounds) || contentW <= 0 || contentH <= 0) {
+        if (!jellyBounds || contentW <= 0 || contentH <= 0) {
             fluidOverlay.visible = false
             return
         }
-        var fw = contentW / fluidSolver.width
-        var fh = contentH / fluidSolver.height
-        var x0 = width, y0 = height, x1 = 0, y1 = 0
-        if (bounds) {
-            x0 = contentX + (bounds.minX - 2) * fw
-            y0 = contentY + (bounds.minY - 2) * fh
-            x1 = contentX + (bounds.maxX + 1) * fw
-            y1 = contentY + (bounds.maxY + 1) * fh
-        }
-        if (jellyBounds) {
-            var jx0 = contentX + (jellyBounds.minX - 2) * cw
-            var jy0 = contentY + (jellyBounds.minY - 2) * ch
-            var jx1 = contentX + (jellyBounds.maxX + 1) * cw
-            var jy1 = contentY + (jellyBounds.maxY + 1) * ch
-            x0 = Math.min(x0, jx0)
-            y0 = Math.min(y0, jy0)
-            x1 = Math.max(x1, jx1)
-            y1 = Math.max(y1, jy1)
-        }
+        var x0 = contentX + (jellyBounds.minX - 2) * cw
+        var y0 = contentY + (jellyBounds.minY - 2) * ch
+        var x1 = contentX + (jellyBounds.maxX + 1) * cw
+        var y1 = contentY + (jellyBounds.maxY + 1) * ch
         x0 = Math.max(0, Math.floor(x0))
         y0 = Math.max(0, Math.floor(y0))
         x1 = Math.min(width, Math.ceil(x1))
@@ -311,8 +304,7 @@ Item {
             rebuildFluidMask()
         fluidSolver.step(jellySolver)
         jellySolver.update()
-        fluidActive = fluidSolver.active.length > 0
-                      || jellySolver.activeCells.length > 0 || jellySolver.chunks.length > 0
+        fluidActive = jellySolver.activeCells.length > 0 || jellySolver.chunks.length > 0
         videoDisplace.requestPaint()
         if (!fluidActive) {
             fluidOverlay.visible = false
@@ -330,10 +322,10 @@ Item {
             var k = list[n]
             var i = k % jelly.stride
             var j = (k / jelly.stride) | 0
-            var dx = Math.max(-2.8, Math.min(2.8, jelly.jx[k]))
-            var dy = Math.max(-2.8, Math.min(2.8, jelly.jy[k]))
-            var rv = Math.round(128 + dx / 3 * 127)
-            var gv = Math.round(128 + dy / 3 * 127)
+            var dx = Math.max(-2, Math.min(2, jelly.jx[k]))
+            var dy = Math.max(-2, Math.min(2, jelly.jy[k]))
+            var rv = Math.round(128 + dx / 2 * 127)
+            var gv = Math.round(128 + dy / 2 * 127)
             var bv = Math.round(128 * (1 - Math.min(1, jelly.hole[k])))
             ctx.fillStyle = "rgb(" + rv + "," + gv + "," + bv + ")"
             ctx.fillRect(i - 1, j - 1, 1, 1)
@@ -345,7 +337,7 @@ Item {
         var list = jelly.activeCells
         if (!overlayOnly || !list.length)
             return
-        var drawStep = Math.max(1, Math.ceil(list.length / 1200))
+        var drawStep = Math.max(1, Math.ceil(list.length / 400))
         ctx.font = fontWeight + " " + Math.max(7, Math.round(fontPx))
                    + "px '" + family + "'"
         ctx.textBaseline = "middle"
@@ -404,19 +396,19 @@ Item {
             ctx.rotate(chunk.rot)
             ctx.scale(scale, scale)
             ctx.globalAlpha = Math.pow(Math.max(0, life), 0.7)
-            for (var p = 0; p < 49; ++p) {
+            for (var p = 0; p < 25; ++p) {
                 var glyph = chunk.glyphs[p]
                 if (!glyph || glyph === " ")
                     continue
-                var px = p % 7, py = (p / 7) | 0
+                var px = p % 5, py = (p / 5) | 0
                 var rampFill = (renderedStyle === 2 || randomGlyphs)
                                && glyphRamp.indexOf(glyph) >= 0
                 var centred = glyphSet !== 0 || rampFill
                 ctx.textAlign = centred ? "center" : "left"
                 ctx.fillStyle = chunk.colors[p]
                 drawOverlayGlyph(ctx, glyph,
-                                 (px - 3) * cw + (centred ? cw / 2 : 0),
-                                 (py - 3) * ch + ch * (centred ? 0.5 : 0.55))
+                                 (px - 2) * cw + (centred ? cw / 2 : 0),
+                                 (py - 2) * ch + ch * (centred ? 0.5 : 0.55))
             }
             ctx.restore()
         }
@@ -561,7 +553,9 @@ Item {
 
     function physics() {
         if (mouseMode === 8) {
-            stepFluid()
+            ++fluidFrame
+            if ((fluidFrame & 1) === 0)
+                stepFluid()
             return
         }
         var hasPointer = pointerX >= 0 && pointerY >= 0
@@ -747,7 +741,7 @@ Item {
             var k = Math.max(1, Math.min(columns, Math.floor(gx)))
                     + Math.max(1, Math.min(rows, Math.floor(gy))) * jellySolver.stride
             if (jellySolver.mask[k] > 0.03)
-                jellySolver.impact(gx, gy, 0, -1, 0, -35, 2.6, 0)
+                jellySolver.impact(gx, gy, 0, -1, 0, -15, 1.7, 0)
         }
         if (clickBurst && mouseMode !== 8)
             burst(x, y)
@@ -1245,9 +1239,9 @@ Item {
         cache: true
     }
 
-    // Additive smoke, independent of the picture's glyph set. Its geometry is
-    // set imperatively from the live density bounds, never from its own paint
-    // size, so the Canvas cannot enter a width/paint feedback loop.
+    // Only existing picture cells are painted: partial soft-body cells and
+    // torn chunks with their original glyph/photo colour. Fluid density stays
+    // internal and never creates visible smoke or foreign characters.
     Canvas {
         id: fluidOverlay
         width: 1
@@ -1260,38 +1254,6 @@ Item {
             if (root.mouseMode !== 8 || !root.fluidActive)
                 return
             root.drawPartialJelly(ctx)
-            var solver = root.fluidSolver
-            var list = solver.active
-            var density = solver.density
-            var drawStep = Math.max(1, Math.ceil(list.length / 1000))
-            var fw = root.contentW / solver.width
-            var fh = root.contentH / solver.height
-            var size = Math.max(7, Math.round(Math.min(fw, fh) * 1.05))
-            ctx.font = "bold " + size + "px 'DejaVu Sans Mono'"
-            ctx.textAlign = "center"
-            ctx.textBaseline = "middle"
-            var color = [0.62, 0.91, 0.94]
-            if (root.effectHue >= 0)
-                color = root.neonChannels(root.effectHue)
-            ctx.fillStyle = "rgb(" + Math.round(color[0] * 255) + ","
-                                  + Math.round(color[1] * 255) + ","
-                                  + Math.round(color[2] * 255) + ")"
-            var ramp = " .:-=+*#%@"
-            var bayer = [0, 8, 2, 10, 12, 4, 14, 6,
-                         3, 11, 1, 9, 15, 7, 13, 5]
-            for (var n = 0; n < list.length; n += drawStep) {
-                var k = list[n]
-                var value = density[k]
-                var i = k % solver.stride
-                var j = (k / solver.stride) | 0
-                var dither = bayer[(i & 3) | ((j & 3) << 2)] / 16 - 0.5
-                var level = Math.max(1, Math.min(9, Math.floor(value * 7 + dither + 1)))
-                var x = root.contentX + (i - 0.5) * fw - fluidOverlay.x
-                var y = root.contentY + (j - 0.5) * fh - fluidOverlay.y
-                ctx.globalAlpha = Math.min(0.82, 0.12 + value * 0.40)
-                ctx.fillText(ramp.charAt(level), x, y)
-            }
-            ctx.globalAlpha = 1
             root.drawFluidChunks(ctx)
         }
     }

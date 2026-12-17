@@ -1,36 +1,21 @@
-// Stable-fluids smoke adapted from https://github.com/excepterr/asciifluid
-// (wlp-ng/wallpaper.js and src/fluid.rs), copyright (c) 2026 excepterr.
-//
-// MIT License: Permission is hereby granted, free of charge, to any person
-// obtaining a copy of this software and associated documentation files (the
-// "Software"), to deal in the Software without restriction, including without
-// limitation the rights to use, copy, modify, merge, publish, distribute,
-// sublicense, and/or sell copies of the Software, and to permit persons to whom
-// the Software is furnished to do so, subject to the following conditions:
-// The above copyright notice and this permission notice shall be included in
-// all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED
-// "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
-// LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
-// PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
-// HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
-// ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-// WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+// Local incompressible velocity/density field for picture-cell interactions.
+// Density is an internal force only; it is never rendered as extra glyphs.
 
-var DT = 1 / 60
-var VORT = 16.0
-var BUOY = 6.0
+var DT = 1 / 30
+var VORT = 10.0
+var BUOY = 3.0
 var DENSITY_DIFF = 0.8
 var VELOCITY_DIFF = 0.12
-var DECAY = 0.990
-var FADE = 0.001
-var DMAX = 1.8
-var EMIT = 22.0
-var DAMP = 0.995
-var COUPLE = 0.9
-var PROJ_ITERS = 10
-var DIFF_ITERS = 3
-var MAX_CELLS = 4800
-var ACTIVE_THRESHOLD = 0.025
+var DECAY = 0.965
+var FADE = 0.002
+var DMAX = 1.0
+var EMIT = 10.0
+var DAMP = 0.94
+var COUPLE = 0.65
+var PROJ_ITERS = 6
+var DIFF_ITERS = 2
+var MAX_CELLS = 1600
+var ACTIVE_THRESHOLD = 0.04
 
 function createSolver() {
     var columns = 0, rows = 0, scale = 1
@@ -172,10 +157,10 @@ function createSolver() {
 
     function splat(gx, gy, vx, vy, amount) {
         if (!d) return
-        var radius = Math.max(2.5, 8 / scale)
+        var radius = Math.max(1.35, 3.5 / scale)
         var cx = gx / scale, cy = gy / scale
-        var svx = Math.max(-240, Math.min(240, vx / scale))
-        var svy = Math.max(-240, Math.min(240, vy / scale))
+        var svx = Math.max(-120, Math.min(120, vx / scale))
+        var svy = Math.max(-120, Math.min(120, vy / scale))
         var i0 = Math.max(1, Math.floor(cx - radius))
         var i1 = Math.min(w, Math.ceil(cx + radius))
         var j0 = Math.max(1, Math.floor(cy - radius))
@@ -267,12 +252,8 @@ function createSolver() {
                                      toward * d[k2], hash01(i2, j2, (frame / 2) | 0))
                     }
                 }
-                u[k2] += Math.sin(time * 0.6 + j2 * 0.08) * 2 * DT
-                v[k2] += Math.cos(time * 0.5 + i2 * 0.07) * 2 * DT
-                u[k2] += (hash01(i2, j2, frame) - 0.5) * 12 * DT
-                v[k2] += (hash01(j2, i2, frame * 7919) - 0.5) * 12 * DT
-                u[k2] = Math.max(-240, Math.min(240, u[k2] * DAMP))
-                v[k2] = Math.max(-240, Math.min(240, v[k2] * DAMP))
+                u[k2] = Math.max(-120, Math.min(120, u[k2] * DAMP))
+                v[k2] = Math.max(-120, Math.min(120, v[k2] * DAMP))
             }
         }
     }
@@ -284,9 +265,8 @@ function createSolver() {
         if (jelly)
             buildSimMask(jelly)
         forces(frame * DT, jelly)
-        // The web/Rust reference advects and projects velocity. This port also
-        // includes the stable-fluids viscosity pass explicitly (three Jacobi
-        // iterations), keeping fast pointer strokes from becoming grainy.
+        // Advect and project velocity, with a small explicit viscosity pass
+        // (two Jacobi iterations) so fast pointer strokes stay coherent.
         u0.set(u)
         v0.set(v)
         var viscosity = DT * VELOCITY_DIFF

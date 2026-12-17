@@ -139,6 +139,8 @@ void main() {
         float glow = 0.0;
         for (int j = -3; j <= 3; ++j) {
             for (int i = -3; i <= 3; ++i) {
+                if (holeMode > 0.5 && (i < -2 || i > 2 || j < -2 || j > 2))
+                    continue;
                 vec2 src = home + vec2(float(i), float(j));
                 if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
                     continue;
@@ -146,7 +148,7 @@ void main() {
                 if (hole > 0.985)
                     continue;
                 vec2 off = cellOffset(src);
-                bool moved = effectHue >= 0.0 && dot(off, off) > 0.01;
+                bool moved = holeMode < 0.5 && effectHue >= 0.0 && dot(off, off) > 0.01;
                 if (moved)
                     glow += exp(-0.45 * float(i * i + j * j));
                 vec2 local = pix - src - off;

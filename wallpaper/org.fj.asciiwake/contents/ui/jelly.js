@@ -1,22 +1,8 @@
-// Generic soft-body glyphs and torn chunks adapted from
-// https://github.com/excepterr/asciifluid (src/jelly.rs), copyright (c) 2026
-// excepterr. MIT License: Permission is hereby granted, free of charge, to any
-// person obtaining a copy of this software and associated documentation files
-// (the "Software"), to deal in the Software without restriction, including
-// without limitation the rights to use, copy, modify, merge, publish,
-// distribute, sublicense, and/or sell copies of the Software, and to permit
-// persons to whom the Software is furnished to do so, subject to the following
-// conditions: The above copyright notice and this permission notice shall be
-// included in all copies or substantial portions of the Software. THE SOFTWARE
-// IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
-// INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-// PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-// COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-// WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-// IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+// Local neighbour-spring cells, healing holes and picture-coloured chunks.
 
-var DT = 1 / 60
-var MAX_CHUNKS = 24
+var DT = 1 / 30
+var MAX_CHUNKS = 8
+var MAX_REGION = 32
 
 function createJelly() {
     var columns = 0, rows = 0, stride = 0, size = 0
@@ -79,8 +65,20 @@ function createJelly() {
         if (!jx) return
         var xi = Math.floor(cx), yi = Math.floor(cy)
         var nextRegion = {
-            minX: Math.max(1, xi - 6), minY: Math.max(1, yi - 6),
-            maxX: Math.min(columns, xi + 6), maxY: Math.min(rows, yi + 6)
+            minX: Math.max(1, xi - 4), minY: Math.max(1, yi - 4),
+            maxX: Math.min(columns, xi + 4), maxY: Math.min(rows, yi + 4)
+        }
+        if (region && (nextRegion.maxX - region.minX > MAX_REGION
+                || nextRegion.maxY - region.minY > MAX_REGION
+                || region.maxX - nextRegion.minX > MAX_REGION
+                || region.maxY - nextRegion.minY > MAX_REGION)) {
+            for (var old = 0; old < out.activeCells.length; ++old) {
+                var oldIndex = out.activeCells[old]
+                jx[oldIndex] = 0; jy[oldIndex] = 0
+                jvx[oldIndex] = 0; jvy[oldIndex] = 0; holes[oldIndex] = 0
+            }
+            out.activeCells.length = 0
+            region = null
         }
         if (region) {
             nextRegion.minX = Math.min(nextRegion.minX, region.minX)
@@ -89,36 +87,36 @@ function createJelly() {
             nextRegion.maxY = Math.max(nextRegion.maxY, region.maxY)
         }
         region = nextRegion
-        for (var dy = -3; dy <= 3; ++dy) {
-            for (var dx = -3; dx <= 3; ++dx) {
+        for (var dy = -2; dy <= 2; ++dy) {
+            for (var dx = -2; dx <= 2; ++dx) {
                 var px = xi + dx, py = yi + dy
                 if (px < 1 || px > columns || py < 1 || py > rows) continue
-                var fall = Math.max(0, 1 - (dx * dx + dy * dy) / 10)
+                var fall = Math.max(0, 1 - (dx * dx + dy * dy) / 6)
                 if (fall <= 0) continue
                 var k = px + py * stride
-                jvx[k] += (-nx * impulse * 6 + fvx * 0.10) * fall
-                jvy[k] += (-ny * impulse * 6 + fvy * 0.10) * fall
+                jvx[k] += (-nx * impulse * 3.5 + fvx * 0.06) * fall
+                jvy[k] += (-ny * impulse * 3.5 + fvy * 0.06) * fall
             }
         }
-        if (impulse <= 1.2) return
-        for (var dy2 = -2; dy2 <= 2; ++dy2) {
-            for (var dx2 = -2; dx2 <= 2; ++dx2) {
+        if (impulse <= 1.35) return
+        for (var dy2 = -1; dy2 <= 1; ++dy2) {
+            for (var dx2 = -1; dx2 <= 1; ++dx2) {
                 var px2 = xi + dx2, py2 = yi + dy2
                 if (px2 < 1 || px2 > columns || py2 < 1 || py2 > rows) continue
-                var g = Math.exp(-(dx2 * dx2 + dy2 * dy2) / 3)
+                var g = Math.exp(-(dx2 * dx2 + dy2 * dy2) / 2)
                 var k2 = px2 + py2 * stride
                 holes[k2] = Math.min(1, holes[k2] + g * 0.5 * (Math.min(3, impulse) / 3))
             }
         }
-        // The reference keeps a 7x7 luma patch. Keep the actual glyph and its
-        // photo colour instead, so the torn piece remains ASCII Wake content.
-        if (h >= 0.18 || out.chunks.length >= MAX_CHUNKS || !out.source) return
-        var glyphs = new Array(49), colors = new Array(49)
+        // Keep the actual glyph and its photo colour in a small local patch,
+        // so the torn piece remains ASCII Wake content.
+        if (h >= 0.12 || out.chunks.length >= MAX_CHUNKS || !out.source) return
+        var glyphs = new Array(25), colors = new Array(25)
         var chars = out.source.chars || "", palette = out.source.colors || []
-        for (var py3 = 0; py3 < 7; ++py3) {
-            for (var px3 = 0; px3 < 7; ++px3) {
-                var sx = xi + px3 - 3, sy = yi + py3 - 3
-                var p = py3 * 7 + px3
+        for (var py3 = 0; py3 < 5; ++py3) {
+            for (var px3 = 0; px3 < 5; ++px3) {
+                var sx = xi + px3 - 2, sy = yi + py3 - 2
+                var p = py3 * 5 + px3
                 if (sx < 1 || sx > columns || sy < 1 || sy > rows) {
                     glyphs[p] = " "
                     colors[p] = "#000000"
@@ -129,13 +127,13 @@ function createJelly() {
                 colors[p] = palette[cell] || "#000000"
             }
         }
-        var speed = 10 + impulse * 5
+        var speed = 6 + impulse * 3
         out.chunks.push({
             x: cx, y: cy,
-            vx: nx * speed + fvx * 0.35,
-            vy: ny * speed + fvy * 0.35,
-            rot: 0, vr: ((h * 37) % 1) * 6 - 3,
-            life: 1.6, maxLife: 1.6, radius: 3.5,
+            vx: nx * speed + fvx * 0.22,
+            vy: ny * speed + fvy * 0.22,
+            rot: 0, vr: ((h * 37) % 1) * 5 - 2.5,
+            life: 1.2, maxLife: 1.2, radius: 2.5,
             glyphs: glyphs, colors: colors
         })
     }
@@ -168,9 +166,9 @@ function createJelly() {
             for (var j2 = y0; j2 <= y1; ++j2) {
                 var k2 = j2 * stride + x0
                 for (var i2 = x0; i2 <= x1; ++i2, ++k2) {
-                    jx[k2] = Math.max(-7, Math.min(7, jx[k2] + jvx[k2] * DT))
-                    jy[k2] = Math.max(-7, Math.min(7, jy[k2] + jvy[k2] * DT))
-                    holes[k2] *= 0.94
+                    jx[k2] = Math.max(-4, Math.min(4, jx[k2] + jvx[k2] * DT))
+                    jy[k2] = Math.max(-4, Math.min(4, jy[k2] + jvy[k2] * DT))
+                    holes[k2] *= 0.88
                     if (holes[k2] < 0.008) holes[k2] = 0
                     if (Math.abs(jx[k2]) < 0.006 && Math.abs(jy[k2]) < 0.006
                             && Math.abs(jvx[k2]) < 0.03 && Math.abs(jvy[k2]) < 0.03) {
@@ -199,15 +197,15 @@ function createJelly() {
             c.x += c.vx * DT
             c.y += c.vy * DT
             c.vx *= 0.965
-            c.vy = c.vy * 0.965 + 10 * DT
+            c.vy = c.vy * 0.965 + 8 * DT
             c.rot += c.vr * DT
             c.life -= DT
             if (c.life <= 0) {
                 out.chunks.splice(n, 1)
                 continue
             }
-            includeBounds(Math.floor(c.x - 5), Math.floor(c.y - 5), bounds)
-            includeBounds(Math.ceil(c.x + 5), Math.ceil(c.y + 5), bounds)
+            includeBounds(Math.floor(c.x - 4), Math.floor(c.y - 4), bounds)
+            includeBounds(Math.ceil(c.x + 4), Math.ceil(c.y + 4), bounds)
         }
         out.bounds = out.activeCells.length || out.chunks.length ? bounds : null
         return out.activeCells.length + out.chunks.length

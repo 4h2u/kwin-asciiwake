@@ -13,11 +13,11 @@ vm.runInContext(source, context)
 vm.runInContext(fs.readFileSync(path.join(
     __dirname, "org.fj.asciiwake/contents/ui/jelly.js"), "utf8"), context)
 
-for (const [columns, rows, expectedScale] of [[135, 76, 2], [300, 169, 4]]) {
+for (const [columns, rows, expectedScale] of [[135, 76, 3], [300, 169, 6]]) {
     const solver = context.createSolver()
     solver.resize(columns, rows)
     assert.strictEqual(solver.scale, expectedScale)
-    assert.ok(solver.width * solver.height <= 4800)
+    assert.ok(solver.width * solver.height <= 1600)
     for (let n = 0; n < 80; ++n) {
         const t = n / 79
         solver.splat(columns * (0.2 + 0.6 * t),
@@ -70,8 +70,8 @@ for (const [columns, rows] of [[135, 76], [300, 169]]) {
                   && row > rows * 0.2 && row < rows * 0.8 ? 0.8 : 0
     jelly.impact(columns / 2, rows / 2, 0, -1, 30, -40, 2.6, 0)
     assert.strictEqual(jelly.chunks.length, 1)
-    assert.strictEqual(jelly.chunks[0].glyphs[24], "@")
-    assert.strictEqual(jelly.chunks[0].colors[24], "#77dfe8")
+    assert.strictEqual(jelly.chunks[0].glyphs[12], "@")
+    assert.strictEqual(jelly.chunks[0].colors[12], "#77dfe8")
     assert.ok(jelly.hole[(columns / 2 | 0) + (rows / 2 | 0) * jelly.stride] > 0)
     jelly.update()
     assert.ok(jelly.activeCells.length > 0)
