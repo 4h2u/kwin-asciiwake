@@ -87,12 +87,12 @@ Kirigami.FormLayout {
                 videoStatus.text = "Converting video…"
                 var detail = colsSpin.value
                 videoSocket.sendTextMessage(JSON.stringify({
-                    videoConvert: path, cols: detail, rows: 0, fps: 15, duration: 10,
+                    videoConvert: path, cols: detail, rows: rowsSpin.value, fps: 15, duration: 10,
                     style: root.cfg_Style, edgeThreshold: edgeThresholdSpin.value,
                     edgeColors: edgeColorsSpin.value,
-                    videoLineKey: path + "|" + detail + "|auto|" + root.cfg_Style
+                    videoLineKey: path + "|" + detail + "|" + (rowsSpin.value > 0 ? "rows:" + rowsSpin.value : "auto") + "|" + root.cfg_Style
                                   + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
-                                  + "|av3"
+                                  + "|av4"
                 }))
             } else {
                 videoStatus.text = "Bridge is not running."

@@ -63,12 +63,19 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     cols = max(8, args.cols)
     rows = args.rows
-    if rows <= 0:
-        size = video_size(src)
+    size = video_size(src)
+    if rows > 0:
+        rows = max(4, rows)
         if size:
+            cols = max(8, round(rows * size[0] / size[1]))
+    elif size:
+        if size[0] >= size[1]:
             rows = round(cols * size[1] / size[0])
         else:
-            rows = round(cols * 9 / 16)
+            rows = cols
+            cols = max(8, round(rows * size[0] / size[1]))
+    else:
+        rows = round(cols * 9 / 16)
     rows = max(18, min(400, rows))
     args.cols, args.rows = cols, rows
     vf = f"fps={max(1, args.fps)},scale={cols}:{rows}:flags=area"
@@ -94,7 +101,7 @@ def main() -> int:
 
         cols, rows = max(8, args.cols), max(8, args.rows)
         fps = max(1, min(30, args.fps))
-        aw, ah = cols * 2, rows * 2
+        aw, ah = cols * 4, rows * 4
         decode = [ffmpeg, "-hide_banner", "-loglevel", "error"]
         if args.start > 0:
             decode += ["-ss", f"{args.start:.3f}"]

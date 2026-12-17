@@ -826,6 +826,16 @@ def line_art_ids_2x(mask: np.ndarray, cols: int, rows: int,
         ids[diagonal & (ids == 0)] = glyphs.index("─")
         ids[three & (np.abs(sy) > np.abs(sx) * 2)] = glyphs.index("─")
         ids[three & (np.abs(sx) > np.abs(sy) * 2)] = glyphs.index("│")
+    # DoG can produce two adjacent parallel port rows/columns. Collapse only
+    # the second cell of each pair; corners and junctions stay untouched.
+    horizontal = ids == glyphs.index("─")
+    vertical = ids == glyphs.index("│")
+    parallel_h = horizontal & np.roll(horizontal, 1, axis=0)
+    parallel_v = vertical & np.roll(vertical, 1, axis=1)
+    parallel_h[0, :] = False
+    parallel_v[:, 0] = False
+    ids[parallel_h] = 0
+    ids[parallel_v] = 0
     return ids
 
 
@@ -938,10 +948,14 @@ def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
 
 def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
                   threshold: int = 3) -> np.ndarray:
-    """Same adaptive mask/topology as static, vectorized for 2x video frames."""
+    """Adaptive 4x ink mask, max-pooled to the vectorized 2x port grid."""
     work = np.asarray(Image.fromarray(rgb, "RGB").resize(
         (cols * 2, rows * 2), Image.Resampling.BOX))
-    mask = line_art_mask(work, threshold)
+    # Evaluate ink before BOX downsampling, then max-pool so 1-px whiskers
+    # survive. Existing 2x callers retain the same direct mask path.
+    mask = line_art_mask(rgb, threshold)
+    if rgb.shape != (rows * 2, cols * 2, 3):
+        mask = mask.reshape(rows * 2, 2, cols * 2, 2).max(axis=(1, 3))
     gray = Image.fromarray(work, "RGB").convert("L")
     work_luma = np.asarray(gray, dtype=np.float32) / 255.0
     padded = np.pad(work_luma, 1, mode="edge")

@@ -56,6 +56,11 @@ def test_video_ports() -> None:
     vertical[:, 0] = True
     ids = line_art_ids_2x(vertical, 1, 4, np.ones(vertical.shape), gy=gx)
     assert np.all(ids == glyphs.index("│"))
+    parallel = np.zeros((4, 4), dtype=bool)
+    parallel[0, :] = True
+    parallel[2, :] = True
+    doubled = line_art_ids_2x(parallel, 2, 2, np.zeros(parallel.shape), np.ones(parallel.shape))
+    assert doubled[0, 0] == glyphs.index("─") and doubled[1, 0] == 0
 
 
 if __name__ == "__main__":

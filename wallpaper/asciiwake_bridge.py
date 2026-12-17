@@ -652,7 +652,7 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
             await broadcast(cache_video_payload(cached))
             return
         stat = source_path.stat()
-        fingerprint = f"{line_key}:{stat.st_mtime_ns}:{stat.st_size}:av3"
+        fingerprint = f"{line_key}:{stat.st_mtime_ns}:{stat.st_size}:av4"
         stamp = hashlib.sha256(fingerprint.encode()).hexdigest()[:16]
         out = PLUGIN / f"video-loop-{stamp}.webp"
         await broadcast({"videoConverting": True, "source": source})
