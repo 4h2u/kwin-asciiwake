@@ -14,7 +14,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 
 | Setting | Range | Default |
 |---|---|---|
-| Detail | 24–300 cells on the longer side | 300 |
+| Detail | 24–300 cells on the longer side when Rows is Auto; disabled for fixed Rows | 300 |
 | Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
 | Sample rate | 16–33 ms | 16 |
 | Smoothness | Fewer glyphs or Thinner stroke | Fewer glyphs |
@@ -25,6 +25,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Downscale | 20–100 %, only with Keep aspect | 100 % |
 | Rows | 4–300, or auto | auto |
 | Style | Shaded, Edges only, or Edges + shading | Shaded |
+| Glyph set | ASCII ramp, Kanji, Katakana, Hiragana, or Blocks | ASCII ramp |
 | Partial style | 10 geometric layouts plus Contour ink, Texture mosaic, Heavy strokes, Shadow cut, Highlight cut, Subject spotlight, Directional hatch, Chroma pop | Random mosaic |
 | Edge threshold | 1–12 edge pixels before a cell takes an edge glyph | 3 |
 | Edge colours | 2–8 flat colours the edges are taken from | 8 |
@@ -46,6 +47,12 @@ The effect only follows the pointer on the bare desktop; over any window it stay
 
 Edge threshold controls how much edge a cell needs before it takes an edge glyph; Edge colours sets how many flat colours the borders come from (more colours = more detail, more lines, slower). Both only apply to the two edge styles and are static-image only; video stays on the brightness ramp.
 
+### Glyph sets
+
+**Glyph set** selects the ten-level brightness ramp used by **Shaded**, the fill cells of **Edges + shading**, and video. **ASCII ramp** is the original ` .:-=+*#%@`; **Kanji**, **Katakana**, and **Hiragana** use Noto Sans CJK JP Bold; **Blocks** uses DejaVu Sans Mono Bold. The non-ASCII characters are curated in measured ink-coverage order. **Edges only** always uses its box-drawing glyphs, so the glyph-set selector is disabled for that style.
+
+The CJK sets need the optional **noto-fonts-cjk** package. If its font is unavailable, conversion reports the missing dependency instead of rendering fallback boxes. ASCII and Blocks need only the existing DejaVu font.
+
 ### Partial conversion styles
 
 **Conversion → Partial (photo + ASCII)** mixes the unchanged photo with the rendered ASCII image. **Partial style** selects the layout: **Random mosaic** (default) keeps the original random split rectangles; **Scattered** places many small boxes; **Two face** makes the left half ASCII; **Top / bottom** makes the top half ASCII; **Diagonal split** uses an ASCII triangle; **Spotlight** opens a central ASCII circle; **Horizontal bands** and **Vertical bands** distribute ASCII strips; **Checkerboard** alternates ASCII tiles; **ASCII frame** leaves the photo in the centre.
@@ -54,7 +61,7 @@ Eight styles analyse the photo instead of using fixed geometry, but only add bou
 
 Partial rectangles controls the mosaic splits, nine times as many Scattered boxes (capped at 450), band count, checkerboard density, or image-analysis grid resolution. Real photo share applies to Random mosaic, Scattered, both band styles, and every image-driven style. For the latter it scales the style's ASCII cap linearly: 100% means no ASCII, 30% targets 75.5–89.5% photo tiles, with feature gates potentially leaving even more, and 0% reaches only the 15–35% cap rather than converting the whole picture. The other fixed layouts disable controls they do not use. **New random layout** rerolls Random mosaic and Scattered only. Image styles make no random calls and use stable row-major tie-breaking; every layout is deterministic across rebuilds and reboots for the same settings and nonce. Pointer effects remain limited to the ASCII boxes.
 
-Contrast, hue, saturation, detail, Rows, and Style rebuild the ASCII image only after Apply or OK, and only if one of those changed. Shaded is the default. Edges only draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp. Edges + shading keeps those outlines and fills every other cell from the same ramp, so a photo stays recognisable. Edge threshold and Edge colours apply to both edge styles and also rebuild after Apply. Video stays on the brightness ramp. Detail is the cell count of the longer side, not the screen width; 24 gives large glyphs with the aspect kept, 300 the finest raster. Rows anchors the grid to a fixed row count instead: leave it on Auto to follow Detail, or set it so the columns follow the photo ratio and the glyphs get bigger. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Image tint washes the whole static picture in a hue at half strength while the background stays black; it applies after Apply and does not rebuild the texture. Keep aspect is the current letterbox; the Downscale slider shrinks that letterboxed picture around its centre, so the glyphs get smaller without changing the aspect. Stretched fills the screen and distorts the picture.
+Contrast, hue, saturation, detail, Rows, Style, and Glyph set rebuild the ASCII image only after Apply or OK, and only if one of those changed. Shaded is the default. Edges only draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp. Edges + shading keeps those outlines and fills every other cell from the same ramp, so a photo stays recognisable. Edge threshold and Edge colours apply to both edge styles and also rebuild after Apply. Video uses the selected brightness ramp. Detail is the cell count of the longer side, not the screen width; 24 gives large glyphs with the aspect kept, 300 the finest raster. Rows anchors the grid to a fixed row count instead: leave it on Auto to follow Detail, or set it so the columns follow the photo ratio and the glyphs get bigger. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Fit, smoothness, effect size, sample rate, and effect color do not rebuild. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Image tint washes the whole static picture in a hue at half strength while the background stays black; it applies after Apply and does not rebuild the texture. Keep aspect is the current letterbox; the Downscale slider shrinks that letterboxed picture around its centre, so the glyphs get smaller without changing the aspect. Stretched fills the screen and distorts the picture.
 
 ## Why the KWin patch
 
