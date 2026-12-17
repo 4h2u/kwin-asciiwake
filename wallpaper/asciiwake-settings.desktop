@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ASCII Wake Settings
+Comment=Configure the ASCII Wake wallpaper
+Exec=asciiwake-settings
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Settings;DesktopSettings;

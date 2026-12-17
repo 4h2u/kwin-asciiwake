@@ -58,6 +58,8 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
     "$UNIT_D/asciiwake-kwin-watch.service"
     "$PREFIX/bin/asciiwake-load-script.sh"
     "$PREFIX/bin/kwin-asciiwake-update"
+    "$PREFIX/bin/asciiwake-settings"
+    "$HOME/.local/share/applications/asciiwake-settings.desktop"
   )
 fi
 

@@ -49,6 +49,13 @@ Kirigami.FormLayout {
     property string seenImage: ""
     property bool acceptImageChange: false
 
+    Button {
+        Layout.fillWidth: true
+        text: "Open ASCII Wake Settings"
+        highlighted: true
+        onClicked: videoSocket.sendTextMessage(JSON.stringify({openSettings: true}))
+    }
+
     CheckBox {
         id: clickBurstBox
         text: "Click shockwave"

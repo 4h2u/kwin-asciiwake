@@ -754,6 +754,13 @@ async def ws_handler(ws) -> None:
                 continue
             if "pollMs" in data:
                 note_poll(data.get("pollMs"))
+            if "openSettings" in data:
+                app = HOME / ".local/bin/asciiwake-settings"
+                if not app.is_file():
+                    app = TOOLS / "asciiwake_settings.py"
+                subprocess.Popen([str(app)], cwd=HOME, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
             if "videoConvert" in data:
                 asyncio.get_running_loop().create_task(handle_video_convert(
                     ws, str(data.get("videoConvert") or ""),

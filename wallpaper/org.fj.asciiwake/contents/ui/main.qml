@@ -445,6 +445,11 @@ WallpaperItem {
                     root.onBattery = p.battery
                 if (p.paused !== undefined)
                     root.videoPaused = p.paused
+                if (p.configPush) {
+                    root.configEpoch++
+                    root.tryConvert()
+                    root.maybeVideoConvert()
+                }
                 if (p.videoMask) {
                     root.videoPaused = false
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
