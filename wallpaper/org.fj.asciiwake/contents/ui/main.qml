@@ -136,18 +136,23 @@ WallpaperItem {
     property int lastResponseSeq: 0
     property real lastSentTime: 0
     property string lastVideoAttempt: ""
+    property string runtimeVideoKey: ""
+    property string runtimeVideoLoop: ""
+    property string runtimeVideoIndex: ""
+    property string runtimeVideoSource: ""
 
     function maybeVideoConvert() {
         if (!root.videoMode || root.clampStyle(root.configuration.Style) !== 3
                 || bridge.status !== WebSocket.Open)
             return
-        var path = String(root.configuration.VideoLineSource || root.configuration.VideoLoop || "")
+        var path = String(root.runtimeVideoSource || root.configuration.VideoLineSource
+                          || root.configuration.VideoLoop || "")
         var detail = root.clampDetail(root.configuration.Columns)
         var videoRows = 0
         var key = path + "|" + detail + "|auto|3|"
                   + root.clampEdgeThreshold(root.configuration.EdgeThreshold) + "|"
-                  + root.clampEdgeColors(root.configuration.EdgeColors) + "|av2"
-        var stored = String(root.configuration.VideoLineKey || "")
+                  + root.clampEdgeColors(root.configuration.EdgeColors) + "|av3"
+        var stored = String(root.runtimeVideoKey || root.configuration.VideoLineKey || "")
         if (stored === key || root.lastVideoAttempt === key)
             return
         root.lastVideoAttempt = key
@@ -160,7 +165,9 @@ WallpaperItem {
 
     readonly property bool videoMode: {
         root.configEpoch
-        return root.configuration.VideoEnabled === true && String(root.configuration.VideoLoop || "").length > 0
+        return root.configuration.VideoEnabled === true
+               && String(root.runtimeVideoLoop || root.configuration.VideoLoop
+                         || root.configuration.VideoLineSource || "").length > 0
     }
     readonly property int conversion: {
         root.configEpoch
@@ -226,7 +233,7 @@ WallpaperItem {
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
         imageTintHue: root.imageTintHueValue
         configuredStyle: { root.configEpoch; return root.clampStyle(root.configuration.Style) }
-        videoGlyphIndexSource: { root.configEpoch; return String(root.configuration.VideoGlyphIndex || "") }
+        videoGlyphIndexSource: { root.configEpoch; return String(root.runtimeVideoIndex || root.configuration.VideoGlyphIndex || "") }
         fluidBackdropSource: { root.configEpoch; return String(root.configuration.Image || "") }
         aspectScale: {
             root.configEpoch
@@ -250,7 +257,7 @@ WallpaperItem {
             return Math.max(0, Math.min(359, Math.round(h)))
         }
         videoMode: root.videoMode
-        videoLoop: { root.configEpoch; return String(root.configuration.VideoLoop || "") }
+        videoLoop: { root.configEpoch; return String(root.runtimeVideoLoop || root.configuration.VideoLoop || "") }
         videoPaused: root.videoPaused
         battery: root.onBattery
         covered: root.covered
@@ -443,15 +450,15 @@ WallpaperItem {
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 }
                 if (p.videoGlyphIndex && root.clampStyle(root.configuration.Style) === 3) {
-                    root.configuration.VideoGlyphIndex = p.videoGlyphIndex
-                    root.configuration.VideoLineKey = p.videoLineKey || ""
+                    root.runtimeVideoIndex = p.videoGlyphIndex
+                    root.runtimeVideoKey = p.videoLineKey || ""
                     root.configEpoch++
                 } else if (p.videoGlyphIndex) {
                     root.lastVideoAttempt = ""
                 }
                 if (p.videoReady) {
-                    root.configuration.VideoLoop = p.videoReady
-                    root.configuration.VideoLineSource = p.source || ""
+                    root.runtimeVideoLoop = p.videoReady
+                    root.runtimeVideoSource = p.source || ""
                     root.lastVideoAttempt = ""
                     root.configEpoch++
                 } else if (p.videoConverted === false) {
