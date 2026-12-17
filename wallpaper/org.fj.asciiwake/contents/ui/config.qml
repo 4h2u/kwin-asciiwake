@@ -29,6 +29,7 @@ Kirigami.FormLayout {
     property string cfg_LineEdge: "#000000"
     property string cfg_VideoGlyphIndex: ""
     property string cfg_VideoLineKey: ""
+    property string cfg_VideoLineSource: ""
     property alias cfg_EdgeThreshold: edgeThresholdSpin.value
     property alias cfg_EdgeColors: edgeColorsSpin.value
     property alias cfg_Rows: rowsSpin.value
@@ -117,6 +118,7 @@ Kirigami.FormLayout {
                     videoLoopField.text = p.videoReady
                     root.cfg_VideoGlyphIndex = p.videoGlyphIndex || ""
                     root.cfg_VideoLineKey = p.videoLineKey || ""
+                    root.cfg_VideoLineSource = p.source || ""
                     videoEnabledBox.checked = true
                     videoStatus.text = "Video converted."
                 } else if (p.videoConverted === false) {

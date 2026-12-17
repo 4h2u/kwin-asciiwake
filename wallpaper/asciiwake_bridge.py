@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import re
+import signal
 import asyncio
 import hashlib
 import json
@@ -83,6 +84,9 @@ APPLETS = Path(os.environ.get("AW_APPLETS",
 COLS, ROWS, LIFT = 300, 101, 0.35
 CLIENTS: set = set()
 CONVERT_LOCK = asyncio.Lock()
+VIDEO_LOCK = asyncio.Lock()
+VIDEO_GENERATION = 0
+VIDEO_ACTIVE_KEY = ""
 POLL_MIN, POLL_MAX, POLL_DEFAULT = 16, 33, 16
 POLL_MS = POLL_DEFAULT
 # Newest convert request seen. A request that was overtaken while it waited
@@ -521,6 +525,10 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                           pixel_height: int = 0, line_background: str = "#ffffff",
                           line_edge: str = "#000000") -> None:
     global LATEST_CONVERT
+    global VIDEO_GENERATION, VIDEO_ACTIVE_KEY
+    # Static Apply has priority over an expensive video conversion.
+    VIDEO_GENERATION += 1
+    VIDEO_ACTIVE_KEY = ""
     if seq:
         LATEST_CONVERT = seq
     await broadcast({"converting": True, "image": requested, "seq": seq})
@@ -528,6 +536,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         # A newer Apply overtook this one while it waited.
         if seq and seq != LATEST_CONVERT:
             print(f"asciiwake-bridge: convert seq={seq} superseded by {LATEST_CONVERT}", flush=True)
+            await broadcast({"converted": False, "superseded": True, "seq": seq})
             return
         image = requested.strip()
         if image.startswith("file://"):
@@ -573,7 +582,13 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                                  duration: float = 10.0, style: int = 0,
                                  edge_threshold: int = 3, edge_colors: int = 8,
                                  line_key: str = "") -> None:
-    async with CONVERT_LOCK:
+    global VIDEO_GENERATION, VIDEO_ACTIVE_KEY
+    if line_key and line_key == VIDEO_ACTIVE_KEY:
+        return
+    VIDEO_ACTIVE_KEY = line_key
+    VIDEO_GENERATION += 1
+    generation = VIDEO_GENERATION
+    async with VIDEO_LOCK:
         source = requested.strip()
         if source.startswith("file://"):
             source = source[7:]
@@ -585,6 +600,8 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         out = PLUGIN / f"video-loop-{stamp}.webp"
         await broadcast({"videoConverting": True, "source": source})
         if not source_path.is_file() or not script.is_file():
+            if line_key:
+                VIDEO_ACTIVE_KEY = ""
             await broadcast({"videoConverted": False,
                              "message": "Video oder video_convert.py fehlt",
                              "source": source})
@@ -600,11 +617,34 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
             cmd += ["--line-art", "--line-index-out", str(line_out),
                     "--edge-threshold", str(clamp_edge_threshold(edge_threshold)),
                     "--edge-colors", str(clamp_edge_colors(edge_colors))]
-        done = await asyncio.get_running_loop().run_in_executor(
-            None, lambda: subprocess.run(cmd, capture_output=True, text=True))
+        process = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            start_new_session=True)
+        communicating = asyncio.create_task(process.communicate())
+        while not communicating.done():
+            if generation != VIDEO_GENERATION:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                await communicating
+                await broadcast({"videoConverted": False,
+                                 "superseded": True,
+                                 "source": source,
+                                 "message": "Abgebrochen"})
+                return
+            await asyncio.sleep(0.1)
+        stdout, stderr = await communicating
+        done = subprocess.CompletedProcess(cmd, process.returncode,
+                                           stdout.decode(errors="replace"),
+                                           stderr.decode(errors="replace"))
+        if generation != VIDEO_GENERATION:
+            return
         ok = done.returncode == 0 and out.is_file()
         if clamp_style(style) == 3:
             ok = ok and line_out.is_file()
+        if line_key:
+            VIDEO_ACTIVE_KEY = ""
         mask_out = PLUGIN / f"video-mask-{stamp}.png"
         if ok:
             neutral = PLUGIN / "video-mask-neutral.png"

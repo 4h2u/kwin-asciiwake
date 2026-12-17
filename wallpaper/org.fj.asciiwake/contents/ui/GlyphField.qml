@@ -19,7 +19,8 @@ Item {
     }
     property bool randomGlyphs: (typeof Cells.randomGlyphs === "boolean")
                                 && Cells.randomGlyphs && renderedStyle !== 1
-    property bool lineArt: renderedStyle === 3
+    property int configuredStyle: -1
+    property bool lineArt: configuredStyle === 3 || (configuredStyle < 0 && renderedStyle === 3)
     property color lineBackground: (typeof Cells.lineBackground === "string") ? Cells.lineBackground : "#ffffff"
     property color lineEdge: (typeof Cells.lineEdge === "string") ? Cells.lineEdge : "#000000"
     property bool glyphIndexed: renderedStyle === 1 || renderedStyle === 2 || renderedStyle === 3 || randomGlyphs

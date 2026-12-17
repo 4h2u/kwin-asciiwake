@@ -803,6 +803,44 @@ def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
     return convert_array(np.asarray(img, dtype=np.uint8), cols, rows, **kwargs)
 
 
+def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
+                  threshold: int = 3) -> np.ndarray:
+    """Cheap vectorized video line extraction; only existing edge glyph ids.
+
+    Static line art keeps the full contour/valley matcher. Video needs bounded
+    conversion time, so a 2x grayscale Sobel/valley mask maps directly to
+    horizontal, vertical and diagonal members of the same edge atlas.
+    """
+    work = np.asarray(Image.fromarray(rgb, "RGB").resize(
+        (cols * 2, rows * 2), Image.Resampling.BOX).convert("L").filter(
+            ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255.0
+    padded = np.pad(work, 1, mode="edge")
+    gx = (padded[1:-1, 2:] - padded[1:-1, :-2])
+    gy = (padded[2:, 1:-1] - padded[:-2, 1:-1])
+    magnitude = np.hypot(gx, gy)
+    image = Image.fromarray(np.clip(work * 255.0, 0, 255).astype(np.uint8), "L")
+    # Work in 0..255 for the C-filtered local extrema.
+    local = np.asarray(image.filter(ImageFilter.MaxFilter(5)), dtype=np.float32) / 255.0
+    low = np.asarray(image.filter(ImageFilter.MinFilter(5)), dtype=np.float32) / 255.0
+    valleys = (work <= low + 0.02) & (local - work > 0.20)
+    lines = thin_width((magnitude > 0.16) | valleys)
+    cells = lines.reshape(rows, 2, cols, 2).sum(axis=(1, 3))
+    enough = cells >= max(1, min(4, round(threshold / 3)))
+    sx = (gx * magnitude).reshape(rows, 2, cols, 2).sum(axis=(1, 3))
+    sy = (gy * magnitude).reshape(rows, 2, cols, 2).sum(axis=(1, 3))
+    glyphs, _ = rasterize()
+    ids = np.zeros((rows, cols), dtype=np.uint8)
+    horizontal, vertical = glyphs.index("─"), glyphs.index("│")
+    diag_up, diag_down = glyphs.index("╱"), glyphs.index("╲")
+    ids[enough & (np.abs(sx) > np.abs(sy) * 1.5)] = vertical
+    ids[enough & (np.abs(sy) > np.abs(sx) * 1.5)] = horizontal
+    diagonal = enough & (ids == 0)
+    ids[diagonal & (sx * sy > 0)] = diag_up
+    ids[diagonal & (sx * sy < 0)] = diag_down
+    ids[diagonal & (ids == 0)] = horizontal
+    return ids
+
+
 def edge_overrides(threshold: int | None = None, colors: int | None = None) -> dict:
     """Keyword args for convert_image. None keeps that converter default."""
     kw: dict = {}

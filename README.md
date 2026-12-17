@@ -47,7 +47,7 @@ Strong strokes and clicks dent a small neighbour-spring region, open healing hol
 
 The simulation uses typed arrays, at most 1600 cells, six pressure iterations, two diffusion iterations and a 30 Hz update rate. Pointer emission is throttled and the active spring region is capped at 32 cells across. Only existing cells and small bounded chunk overlays are painted. Once everything has settled the original picture is restored and the animation ticker stops; the resting picture is unchanged.
 
-The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery the simulation follows the **On battery** setting: full speed, 3/4, half (default) or paused.
+The effect only follows the pointer on the bare desktop; hidden or off-desktop windows never count as cover, while a visible normal window on the current desktop still pauses the effect. Coverage is debounced over three samples and uncovering resends the current cursor position so the effect recovers even without pointer movement. Fullscreen pauses apply only to the current desktop; over any ordinary window it stays still. On battery the simulation follows the **On battery** setting: full speed, 3/4, half (default) or paused.
 
 ### Glyph styles
 

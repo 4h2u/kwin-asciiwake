@@ -132,26 +132,22 @@ WallpaperItem {
     // requests overtaken by a newer Apply, so the last state always wins.
     property int convertSeq: 0
     property int appliedSeq: 0
+    property int lastSentSeq: 0
+    property real lastSentTime: 0
     property string lastVideoAttempt: ""
 
     function maybeVideoConvert() {
         if (!root.videoMode || root.clampStyle(root.configuration.Style) !== 3
                 || bridge.status !== WebSocket.Open)
             return
-        var path = String(root.configuration.VideoLoop || "")
+        var path = String(root.configuration.VideoLineSource || root.configuration.VideoLoop || "")
         var detail = root.clampDetail(root.configuration.Columns)
         var videoRows = Math.max(18, Math.round(detail * 9 / 16))
         var key = path + "|" + detail + "|" + videoRows + "|3|"
                   + root.clampEdgeThreshold(root.configuration.EdgeThreshold) + "|"
                   + root.clampEdgeColors(root.configuration.EdgeColors)
-        // The config dialog stores the original video source in the key,
-        // while this automatic path only knows the converted loop. Compare
-        // the grid/style/edge parameters after the path so a freshly
-        // converted line-art loop is not converted a second time.
         var stored = String(root.configuration.VideoLineKey || "")
-        var keyParams = key.split("|").slice(1).join("|")
-        var storedParams = stored.length ? stored.split("|").slice(1).join("|") : ""
-        if ((stored && storedParams === keyParams) || root.lastVideoAttempt === key)
+        if (stored === key || root.lastVideoAttempt === key)
             return
         root.lastVideoAttempt = key
         bridge.sendTextMessage(JSON.stringify({
@@ -228,6 +224,7 @@ WallpaperItem {
         smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
         imageTintHue: root.imageTintHueValue
+        configuredStyle: { root.configEpoch; return root.clampStyle(root.configuration.Style) }
         videoGlyphIndexSource: { root.configEpoch; return String(root.configuration.VideoGlyphIndex || "") }
         fluidBackdropSource: { root.configEpoch; return String(root.configuration.Image || "") }
         aspectScale: {
@@ -381,6 +378,8 @@ WallpaperItem {
         var parts = key.split("\u001f")
         lastConvertRequest = key
         bridge.sendTextMessage(JSON.stringify(root.convertBody(parts)))
+        root.lastSentSeq = root.convertSeq
+        root.lastSentTime = Date.now()
     }
 
     function sendConvert() {
@@ -392,6 +391,8 @@ WallpaperItem {
         var parts = key.split("\u001f")
         lastConvertRequest = key
         bridge.sendTextMessage(JSON.stringify(root.convertBody(parts)))
+        root.lastSentSeq = root.convertSeq
+        root.lastSentTime = Date.now()
     }
 
     WebSocket {
@@ -400,8 +401,11 @@ WallpaperItem {
         active: true
         onStatusChanged: (st) => {
             if (st === WebSocket.Open) {
+                root.lastConvertRequest = "\u0000"
+                root.lastVideoAttempt = ""
                 root.tryConvert()
                 root.pushPoll()
+                root.maybeVideoConvert()
             } else if (st === WebSocket.Error || st === WebSocket.Closed) {
                 bridgeRetry.restart()
             }
@@ -423,7 +427,7 @@ WallpaperItem {
                 } else if (p.x !== undefined) {
                     field.note(lx, ly)
                 }
-                if (p.converted === false)
+                if (p.converted === false && (p.seq === undefined || p.seq === root.lastSentSeq))
                     root.lastConvertRequest = "\u0000"
                 if (p.covered !== undefined)
                     root.covered = p.covered
@@ -435,10 +439,20 @@ WallpaperItem {
                     root.videoPaused = false
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 }
-                if (p.videoGlyphIndex) {
+                if (p.videoGlyphIndex && root.clampStyle(root.configuration.Style) === 3) {
                     root.configuration.VideoGlyphIndex = p.videoGlyphIndex
                     root.configuration.VideoLineKey = p.videoLineKey || ""
                     root.configEpoch++
+                } else if (p.videoGlyphIndex) {
+                    root.lastVideoAttempt = ""
+                }
+                if (p.videoReady) {
+                    root.configuration.VideoLoop = p.videoReady
+                    root.configuration.VideoLineSource = p.source || ""
+                    root.lastVideoAttempt = ""
+                    root.configEpoch++
+                } else if (p.videoConverted === false) {
+                    root.lastVideoAttempt = ""
                 }
                 if (p.mask !== undefined) {
                     // Invalidate the startup XHR so it cannot restore an old mask.
@@ -496,9 +510,12 @@ WallpaperItem {
         running: true
         onTriggered: {
             root.refreshTint()
+            if (root.lastConvertRequest !== "\u0000" && root.lastSentSeq > 0
+                    && Date.now() - root.lastSentTime > 30000) {
+                root.lastConvertRequest = "\u0000"
+            }
             root.tryConvert()
             root.pushPoll()
-            root.maybeVideoConvert()
         }
     }
     MouseArea {
@@ -516,7 +533,10 @@ WallpaperItem {
         target: root.configuration
         function onValueChanged(key, value) {
             root.configEpoch = root.configEpoch + 1
+            if (root.clampStyle(root.configuration.Style) !== 3)
+                root.lastVideoAttempt = ""
             convertDebounce.restart()
+            Qt.callLater(root.maybeVideoConvert)
         }
     }
 

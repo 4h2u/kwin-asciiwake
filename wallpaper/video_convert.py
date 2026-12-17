@@ -59,11 +59,11 @@ def main() -> int:
             print("--line-index-out fehlt", file=sys.stderr)
             return 2
         import numpy as np
-        from glyph_edges import convert_array
+        from glyph_edges import fast_line_ids
 
         cols, rows = max(8, args.cols), max(8, args.rows)
         fps = max(1, min(30, args.fps))
-        aw, ah = cols * 4, rows * 4
+        aw, ah = cols * 2, rows * 2
         decode = [ffmpeg, "-hide_banner", "-loglevel", "error"]
         if args.start > 0:
             decode += ["-ss", f"{args.start:.3f}"]
@@ -89,9 +89,8 @@ def main() -> int:
                 if len(raw) != frame_size:
                     raise RuntimeError("unvollstaendiger Video-Frame")
                 rgb = np.frombuffer(raw, dtype=np.uint8).reshape(ah, aw, 3)
-                grid = convert_array(rgb, cols, rows, colors=args.edge_colors,
-                                     threshold=args.edge_threshold, line_art=True)
-                encoder.stdin.write(grid.ids.tobytes())
+                ids = fast_line_ids(rgb, cols, rows, threshold=args.edge_threshold)
+                encoder.stdin.write(ids.tobytes())
                 frames += 1
         finally:
             decoder.stdout.close()

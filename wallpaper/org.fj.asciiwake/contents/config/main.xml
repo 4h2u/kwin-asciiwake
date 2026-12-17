@@ -19,6 +19,7 @@
     </entry>
     <entry name="VideoGlyphIndex" type="String"><default></default></entry>
     <entry name="VideoLineKey" type="String"><default></default></entry>
+    <entry name="VideoLineSource" type="String"><default></default></entry>
     <entry name="Image" type="String">
       <label>Image path</label>
       <default></default>

@@ -1,12 +1,35 @@
 var lastX = -1, lastY = -1, lastDown = false, probed = false, lastFullscreen = false;
-var lastCovered = false, coverTick = 0;
+var lastCovered = false, coverTick = 0, resendTick = 0;
+var coveredCandidate = false, coveredVotes = 0;
+
+function windowOnDesktop(w, desktop) {
+    try {
+        if (w.onAllDesktops === true) return true;
+        // Prefer KWin's evaluated state over manually comparing desktop ids.
+        if (typeof w.onCurrentDesktop === "boolean") return w.onCurrentDesktop;
+        var ds = w.desktops;
+        if (!ds || ds.length === 0) return false;
+        var cur = desktopKey(desktop);
+        for (var i = 0; i < ds.length; ++i)
+            if (desktopKey(ds[i]) === cur) return true;
+    } catch (e) {
+        // An inaccessible/off-desktop window must not pin covered=true forever.
+        return false;
+    }
+    return false;
+}
+
+function windowVisible(w) {
+    return w && !w.minimized && !w.deleted && w.hidden !== true && w.visible !== false;
+}
+
 function anyFullscreen() {
     try {
         var ws = workspace.windowList();
         for (var i = 0; i < ws.length; ++i) {
             var w = ws[i];
-            if (!w || w.minimized || w.deleted) continue;
-            if (w.fullScreen === true) return true;
+            if (!windowVisible(w)) continue;
+            if (w.fullScreen === true && windowOnDesktop(w, workspace.currentDesktop)) return true;
         }
     } catch (e) {}
     return false;
@@ -24,23 +47,11 @@ function desktopKey(d) {
 
 function windowUnder(p, desktop) {
     try {
-        var cur = desktopKey(desktop);
         var ws = workspace.windowList();
         for (var i = 0; i < ws.length; ++i) {
             var w = ws[i];
-            if (!w || w.minimized || w.deleted || !w.normalWindow) continue;
-            var onThis = w.onAllDesktops === true;
-            if (!onThis) {
-                try {
-                    var ds = w.desktops;
-                    if (!ds || ds.length === 0) {
-                        onThis = true;
-                    } else {
-                        for (var d = 0; d < ds.length; ++d)
-                            if (desktopKey(ds[d]) === cur) { onThis = true; break; }
-                    }
-                } catch (e) { onThis = true; }
-            }
+            if (!windowVisible(w) || !w.normalWindow) continue;
+            var onThis = windowOnDesktop(w, desktop);
             if (!onThis) continue;
             var g = w.frameGeometry;
             if (!g) continue;
@@ -84,9 +95,26 @@ function asciiwakePoll() {
     // The window list changes rarely; checking it every 8 ms would be waste.
     if ((coverTick = (coverTick + 1) % 6) === 0) {
         var covered = windowUnder(p, workspace.currentDesktop);
-        if (covered !== lastCovered) {
-            lastCovered = covered;
-            callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovered", covered);
+        if (covered === lastCovered) {
+            coveredCandidate = covered;
+            coveredVotes = 0;
+        } else if (covered === coveredCandidate) {
+            ++coveredVotes;
+        } else {
+            coveredCandidate = covered;
+            coveredVotes = 1;
+        }
+        // Require three equal samples (~144 ms) so transient/off-desktop hits
+        // cannot flap the wallpaper into a permanently covered state.
+        if (coveredVotes >= 3 && coveredCandidate !== lastCovered) {
+            lastCovered = coveredCandidate;
+            coveredVotes = 0;
+            callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovered", lastCovered);
+            if (!lastCovered) {
+                // The pointer may have stayed perfectly still while a window
+                // closed/desktop changed. Re-arm QML without waiting for a move.
+                callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCursor", p.x, p.y);
+            }
         }
     }
     var down = buttonDown();
@@ -101,7 +129,8 @@ function asciiwakePoll() {
     // A restarted bridge or plasmashell starts from its defaults. Resend the
     // current covered/paused state once a second; the bridge drops unchanged
     // values, so this is silent unless someone actually lost the state.
-    if ((coverTick % 125) === 0) {
+    if (++resendTick >= 125) {
+        resendTick = 0;
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovered", lastCovered);
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", lastFullscreen);
     }
