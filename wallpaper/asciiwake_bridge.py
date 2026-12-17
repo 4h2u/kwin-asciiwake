@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import ast
 import re
-import signal
+import signal as pysignal
 import asyncio
 import hashlib
 import json
@@ -624,7 +624,7 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         while not communicating.done():
             if generation != VIDEO_GENERATION:
                 try:
-                    os.killpg(process.pid, signal.SIGTERM)
+                    os.killpg(process.pid, pysignal.SIGTERM)
                 except ProcessLookupError:
                     pass
                 await communicating
