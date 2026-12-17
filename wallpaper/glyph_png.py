@@ -19,7 +19,7 @@ from glyph_fit import fit_grid, ink_and_fill, source_size
 from glyph_random import (
     fitted_font_scale, get_random_pool, randomize_chars, selection_seed,
 )
-from glyph_sets import GlyphSetError, get_glyph_set
+from glyph_sets import GlyphSetError, get_glyph_set, normalize_color
 
 RAMP = " .:-=+*#%@"
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
@@ -456,8 +456,10 @@ def main() -> int:
                          "4 diagonal, 5 spotlight, 6/7 bands, 8 checkerboard, 9 frame, "
                          "10 contours, 11 texture, 12 heavy strokes, 13 shadows, "
                          "14 highlights, 15 subject, 16 directional hatch, 17 chroma")
-    ap.add_argument("--style", type=int, default=0, choices=(0, 1, 2),
-                    help="0 shaded ramp (default), 1 edge glyphs, 2 edges plus shading")
+    ap.add_argument("--style", type=int, default=0, choices=(0, 1, 2, 3),
+                    help="0 shaded, 1 edges, 2 hybrid, 3 monochrome line art")
+    ap.add_argument("--line-background", default="#ffffff")
+    ap.add_argument("--line-edge", default="#000000")
     ap.add_argument("--edge-threshold", type=int, default=None,
                     help="edge pixels a cell needs (1-12); omitted keeps the converter default")
     ap.add_argument("--edge-colors", type=int, default=None,
@@ -496,7 +498,7 @@ def main() -> int:
     order = sorted(range(count), key=lums.__getitem__)
     for rank, i in enumerate(order):
         chars[i] = ramp[round(rank / (count - 1) * (len(ramp) - 1))]
-    random_glyphs = args.random_glyphs and args.style != 1
+    random_glyphs = args.random_glyphs and args.style in (0, 2)
     pool = get_random_pool(glyph_set) if random_glyphs else ""
     font_scale = fitted_font_scale(glyph_set, pool) if random_glyphs else glyph_set.font_scale
     if random_glyphs:
@@ -513,14 +515,14 @@ def main() -> int:
     scale = max(1, args.scale)
     cw = png_w / cols
     ch = png_h / rows
-    if args.style in (1, 2):
+    if args.style in (1, 2, 3):
         from glyph_edges import (
             convert_image, edge_overrides, index_stamp, render_png, shade_grid,
             write_atlas, write_index,
         )
 
         kw = edge_overrides(args.edge_threshold, args.edge_colors)
-        grid = convert_image(args.image, cols, rows, **kw)
+        grid = convert_image(args.image, cols, rows, line_art=args.style == 3, **kw)
         if args.style == 2:
             # chars is the style 0 assignment. Empty edge cells take that glyph;
             # a cell that already matched an edge glyph keeps it.
@@ -540,9 +542,17 @@ def main() -> int:
         Path(args.out).with_name("edge-glyph-count.txt").write_text(
             index_stamp(args.style, len(grid.glyphs),
                         args.edge_threshold, args.edge_colors, glyph_set.index,
-                        random_glyphs),
+                        random_glyphs, normalize_color(args.line_background, "#ffffff"),
+                        normalize_color(args.line_edge, "#000000")),
             encoding="utf-8")
-        img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
+        if args.style == 3:
+            bg = normalize_color(args.line_background, "#ffffff")
+            edge = normalize_color(args.line_edge, "#000000")
+            rgb = lambda value: tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+            img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h,
+                             background=rgb(bg), ink_override=rgb(edge), monochrome=True)
+        else:
+            img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
     else:
         font_px = max(4, round(ch * scale * font_scale))
         font = ImageFont.truetype(glyph_set.font, font_px)
@@ -591,7 +601,13 @@ def main() -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)
 
-    if args.partial_out:
+    if args.partial_out and args.style == 3:
+        img.save(args.partial_out, optimize=True)
+        Path(args.partial_out).with_suffix(".json").write_text(json.dumps({
+            "w": png_w, "h": png_h, "seed": args.partial_seed,
+            "style": args.partial_style, "rects": [],
+        }), encoding="utf-8")
+    elif args.partial_out:
         import random
         orig = Image.open(args.image).convert("RGB").resize(
             (png_w, png_h), Image.Resampling.LANCZOS)

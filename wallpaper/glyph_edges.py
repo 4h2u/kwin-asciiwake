@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
 # Blank is index 0 and is never chosen by the matcher. Light box-drawing is
@@ -711,6 +711,7 @@ def convert_array(
     denoise_radius: int = DEFAULT_DENOISE,
     bitmaps: np.ndarray | None = None,
     glyphs: tuple[str, ...] | None = None,
+    line_art: bool = False,
 ) -> EdgeGrid:
     if glyphs is None or bitmaps is None:
         glyphs, bitmaps = rasterize()
@@ -728,6 +729,8 @@ def convert_array(
     protect = _line_pixels(labels) | ridges
     labels = denoise(labels, _palette, denoise_radius, protect=protect)
     edges = label_edges(labels, work, MIN_CONTRAST)
+    if line_art:
+        edges |= suggestive_valleys(work)
     edges = merge_ridges(edges, thin_width(ridges))
     edges = collapse_parallel(thin_width(edges))
     # Glyph maps exclude the blank. A claimed cell stores that index plus one.
@@ -757,6 +760,44 @@ def convert_array(
     )
 
 
+def suggestive_valleys(rgb: np.ndarray) -> np.ndarray:
+    """2D image-space dark-valley lines inspired by DeCarlo et al. (2003).
+
+    A circular window approximates the paper's diffuse-shading valley test.
+    This is not object-space radial curvature: the centre must be near the
+    local minimum, at most 20% of neighbours may be darker, and the
+    local maximum must exceed it by a radius-scaled contrast threshold.
+    """
+    gray = Image.fromarray(rgb, "RGB").convert("L").filter(ImageFilter.GaussianBlur(1.2))
+    luma = np.asarray(gray, dtype=np.float32) / 255.0
+    radius = 4
+    size = radius * 2 + 1
+    padded = np.pad(luma, radius, mode="edge")
+    maximum = np.zeros_like(luma)
+    minimum = np.ones_like(luma)
+    darker = np.zeros(luma.shape, dtype=np.uint8)
+    samples = 0
+    for dy in range(size):
+        for dx in range(size):
+            if (dx == radius and dy == radius) or ((dx - radius) ** 2 + (dy - radius) ** 2 > radius ** 2):
+                continue
+            samples += 1
+            neighbor = padded[dy:dy + luma.shape[0], dx:dx + luma.shape[1]]
+            maximum = np.maximum(maximum, neighbor)
+            minimum = np.minimum(minimum, neighbor)
+            darker += neighbor < luma - 0.01
+    contrast = 0.25 * (radius / 4.0)
+    valleys = ((darker <= int(samples * 0.2))
+               & (maximum - luma >= contrast)
+               & (luma <= minimum + 0.025))
+    filtered = Image.fromarray(valleys.astype(np.uint8) * 255, "L").filter(
+        ImageFilter.MedianFilter(3))
+    valleys = np.asarray(filtered) >= 128
+    # Keep thin valley cores, not whole dark regions adjacent to a bright rim.
+    ridges = thin_ridges(255 - rgb)
+    return thin_width(valleys & ridges)
+
+
 def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
     img = Image.open(path).convert("RGB")
     return convert_array(np.asarray(img, dtype=np.uint8), cols, rows, **kwargs)
@@ -774,7 +815,8 @@ def edge_overrides(threshold: int | None = None, colors: int | None = None) -> d
 
 def index_stamp(style: int, glyph_count: int,
                 threshold: int | None = None, colors: int | None = None,
-                glyph_set: int = 0, random_glyphs: bool = False) -> str:
+                glyph_set: int = 0, random_glyphs: bool = False,
+                line_background: str = "#ffffff", line_edge: str = "#000000") -> str:
     """Style 1 with no overrides keeps the old one-line count.
 
     A cached index from before this branch still pairs with the edge atlas.
@@ -788,6 +830,8 @@ def index_stamp(style: int, glyph_count: int,
     suffix = f":gs:{glyph_set}" if glyph_set else ""
     if random_glyphs:
         suffix += ":random:1"
+    if style == 3:
+        suffix += f":line:{line_background}:{line_edge}"
     return f"{style}:{glyph_count}:{th}:{co}{suffix}\n"
 
 
@@ -949,6 +993,9 @@ def render_png(
     colors: list[tuple[int, int, int]],
     png_w: int,
     png_h: int,
+    background: tuple[int, int, int] = (0, 0, 0),
+    ink_override: tuple[int, int, int] | None = None,
+    monochrome: bool = False,
 ) -> Image.Image:
     """Black plate, each chosen bitmap tinted with that cell's ink colour.
 
@@ -968,7 +1015,8 @@ def render_png(
     y0 = [round(r * ch * scale) for r in range(rows)]
     y1 = [round((r + 1) * ch * scale) for r in range(rows)]
     cache: dict[tuple[int, int, int], np.ndarray] = {}
-    big = np.zeros((png_h * scale, png_w * scale, 3), dtype=np.uint8)
+    big = np.empty((png_h * scale, png_w * scale, 3), dtype=np.uint8)
+    big[:] = background
     ink = np.asarray(colors, dtype=np.float32)
     ids = grid.ids
     for r in range(rows):
@@ -998,13 +1046,18 @@ def render_png(
                 )
                 cache[key] = glyph
             tint = (glyph.astype(np.float32) * (1.0 / 255.0))[..., None]
-            big[ya:yb, xa:xb] = (tint * ink[r * cols + c]).astype(np.uint8)
+            color = ink_override if ink_override is not None else ink[r * cols + c]
+            big[ya:yb, xa:xb] = (
+                tint * np.asarray(color)
+                + (1.0 - tint) * np.asarray(background)
+            ).astype(np.uint8)
     img = Image.fromarray(big, "RGB")
     if scale > 1:
         # Native-size output stays sharp without the blocky final nearest
         # downsample. Edge masks were already nearest-resized above; Lanczos
         # only removes the second aliasing step and smooths ramp fills.
-        img = img.resize((png_w, png_h), Image.Resampling.LANCZOS)
+        img = img.resize((png_w, png_h),
+                         Image.Resampling.NEAREST if monochrome else Image.Resampling.LANCZOS)
     return img
 
 

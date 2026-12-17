@@ -25,6 +25,10 @@ Kirigami.FormLayout {
     property int cfg_Style: 0
     property int cfg_GlyphSet: 0
     property bool cfg_RandomGlyphs: false
+    property string cfg_LineBackground: "#ffffff"
+    property string cfg_LineEdge: "#000000"
+    property string cfg_VideoGlyphIndex: ""
+    property string cfg_VideoLineKey: ""
     property alias cfg_EdgeThreshold: edgeThresholdSpin.value
     property alias cfg_EdgeColors: edgeColorsSpin.value
     property alias cfg_Rows: rowsSpin.value
@@ -83,7 +87,11 @@ Kirigami.FormLayout {
                 var detail = colsSpin.value
                 var videoRows = Math.max(18, Math.round(detail * 9 / 16))
                 videoSocket.sendTextMessage(JSON.stringify({
-                    videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10
+                    videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10,
+                    style: root.cfg_Style, edgeThreshold: edgeThresholdSpin.value,
+                    edgeColors: edgeColorsSpin.value,
+                    videoLineKey: path + "|" + detail + "|" + videoRows + "|" + root.cfg_Style
+                                  + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
                 }))
             } else {
                 videoStatus.text = "Bridge is not running."
@@ -107,6 +115,8 @@ Kirigami.FormLayout {
                 var p = JSON.parse(message)
                 if (p.videoReady) {
                     videoLoopField.text = p.videoReady
+                    root.cfg_VideoGlyphIndex = p.videoGlyphIndex || ""
+                    root.cfg_VideoLineKey = p.videoLineKey || ""
                     videoEnabledBox.checked = true
                     videoStatus.text = "Video converted."
                 } else if (p.videoConverted === false) {
@@ -202,6 +212,7 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: conversionBox
+        enabled: root.cfg_Style !== 3
         currentIndex: root.cfg_Conversion
         onActivated: root.cfg_Conversion = currentIndex
         Kirigami.FormData.label: "Conversion:"
@@ -209,7 +220,7 @@ Kirigami.FormLayout {
     }
     ComboBox {
         id: partialStyleBox
-        visible: root.cfg_Conversion === 1
+        visible: root.cfg_Conversion === 1 && root.cfg_Style !== 3
         currentIndex: root.cfg_PartialStyle
         onActivated: root.cfg_PartialStyle = currentIndex
         Kirigami.FormData.label: "Partial style:"
@@ -222,7 +233,7 @@ Kirigami.FormLayout {
     ComboBox {
         id: styleBox
         Kirigami.FormData.label: "Style:"
-        model: ["Shaded", "Edges only", "Edges + shading"]
+        model: ["Shaded", "Edges only", "Edges + shading", "Line art"]
         // One-way, like the other combos. An alias plus a bare assignment
         // raced with the config load and could write 0 back. onCompleted
         // sets the index, then restores the binding so a late load still lands.
@@ -239,7 +250,8 @@ Kirigami.FormLayout {
         model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]
         currentIndex: root.cfg_GlyphSet
         onActivated: root.cfg_GlyphSet = currentIndex
-        enabled: root.cfg_Style !== 1
+        enabled: root.cfg_Style !== 1 && root.cfg_Style !== 3
+        visible: root.cfg_Style !== 3
     }
     CheckBox {
         id: randomGlyphsBox
@@ -247,13 +259,57 @@ Kirigami.FormLayout {
         text: "Random glyphs"
         checked: root.cfg_RandomGlyphs
         onClicked: root.cfg_RandomGlyphs = checked
-        enabled: root.cfg_Style !== 1
+        enabled: root.cfg_Style !== 1 && root.cfg_Style !== 3
+        visible: root.cfg_Style !== 3
     }
     Label {
-        visible: randomGlyphsBox.checked && root.cfg_Style !== 1
+        visible: randomGlyphsBox.checked && root.cfg_Style !== 1 && root.cfg_Style !== 3
         text: "Different characters within matching brightness bands; stable for the same image and settings. Also applies to video. New random layout does not reroll glyphs."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
+    }
+    function validColor(text, fallback) {
+        return /^#[0-9a-fA-F]{6}$/.test(text) ? text.toLowerCase() : fallback
+    }
+    TextField {
+        id: lineBackgroundField
+        Kirigami.FormData.label: "Background color:"
+        visible: root.cfg_Style === 3
+        text: root.cfg_LineBackground
+        onEditingFinished: {
+            root.cfg_LineBackground = root.validColor(text, "#ffffff")
+            text = root.cfg_LineBackground
+        }
+    }
+    Button {
+        visible: root.cfg_Style === 3
+        text: "Choose background…"
+        onClicked: lineBackgroundDialog.open()
+    }
+    ColorDialog {
+        id: lineBackgroundDialog
+        selectedColor: root.cfg_LineBackground
+        onAccepted: root.cfg_LineBackground = selectedColor.toString().toLowerCase()
+    }
+    TextField {
+        id: lineEdgeField
+        Kirigami.FormData.label: "Edge color:"
+        visible: root.cfg_Style === 3
+        text: root.cfg_LineEdge
+        onEditingFinished: {
+            root.cfg_LineEdge = root.validColor(text, "#000000")
+            text = root.cfg_LineEdge
+        }
+    }
+    Button {
+        visible: root.cfg_Style === 3
+        text: "Choose edges…"
+        onClicked: lineEdgeDialog.open()
+    }
+    ColorDialog {
+        id: lineEdgeDialog
+        selectedColor: root.cfg_LineEdge
+        onAccepted: root.cfg_LineEdge = selectedColor.toString().toLowerCase()
     }
     SpinBox {
         id: edgeThresholdSpin
@@ -262,7 +318,7 @@ Kirigami.FormLayout {
         to: 12
         stepSize: 1
         value: 3
-        enabled: root.cfg_Style > 0
+        enabled: root.cfg_Style > 0 && root.cfg_Style !== 3
     }
     SpinBox {
         id: edgeColorsSpin
@@ -276,7 +332,7 @@ Kirigami.FormLayout {
     SpinBox {
         id: partialRectsSpin
         Kirigami.FormData.label: "Partial rectangles:"
-        visible: root.cfg_Conversion === 1
+        visible: root.cfg_Conversion === 1 && root.cfg_Style !== 3
         enabled: [0, 1, 6, 7, 8].indexOf(root.cfg_PartialStyle) >= 0
                  || (root.cfg_PartialStyle >= 10 && root.cfg_PartialStyle <= 17)
         from: 4
@@ -286,7 +342,7 @@ Kirigami.FormLayout {
     SpinBox {
         id: partialRealSpin
         Kirigami.FormData.label: "Real photo share:"
-        visible: root.cfg_Conversion === 1
+        visible: root.cfg_Conversion === 1 && root.cfg_Style !== 3
         enabled: [0, 1, 6, 7].indexOf(root.cfg_PartialStyle) >= 0
                  || (root.cfg_PartialStyle >= 10 && root.cfg_PartialStyle <= 17)
         from: 0
@@ -295,14 +351,14 @@ Kirigami.FormLayout {
         textFromValue: function(value) { return value + "%" }
     }
     Label {
-        visible: root.cfg_Conversion === 1 && root.cfg_PartialStyle >= 10
+        visible: root.cfg_Conversion === 1 && root.cfg_PartialStyle >= 10 && root.cfg_Style !== 3
         text: "Image styles keep the photo dominant: 100% adds no ASCII; lower values increase accents up to a style-specific 15–35% cap."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
     Button {
         text: "New random layout"
-        visible: root.cfg_Conversion === 1
+        visible: root.cfg_Conversion === 1 && root.cfg_Style !== 3
         enabled: root.cfg_PartialStyle === 0 || root.cfg_PartialStyle === 1
         onClicked: root.cfg_PartialNonce = root.cfg_PartialNonce + 1
     }
@@ -343,6 +399,7 @@ Kirigami.FormLayout {
     ComboBox {
         id: effectColorBox
         Kirigami.FormData.label: "Effect color:"
+        enabled: root.cfg_Style !== 3
         model: ["None", "Scale"]
         currentIndex: root.cfg_EffectHue < 0 ? 0 : 1
         onActivated: {
@@ -372,6 +429,7 @@ Kirigami.FormLayout {
     CheckBox {
         id: imageTintBox
         Kirigami.FormData.label: "Image tint:"
+        enabled: root.cfg_Style !== 3
         text: "Tint the whole static image"
     }
     Slider {
@@ -546,6 +604,12 @@ Kirigami.FormLayout {
 
     Label {
         text: "Base and partial images render at the desktop content's real physical pixel size, including device pixel ratio. This avoids a second blurry QML downscale. Changing screens, content size or pixel ratio rebuilds the same glyph selection at the new native resolution."
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+
+    Label {
+        text: "Line art shows only edge glyphs in one Edge color on one solid Background color (default black on white), including video through a lossless animated glyph-index loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. The valley detector is a 2D image-space approximation inspired by DeCarlo et al., not true 3D suggestive contours. Edge threshold stays active; Edge colours is disabled."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

@@ -35,6 +35,9 @@ Item {
     property real glyphMode: 0
     property real randomSeed: 0
     property real holeMode: 0
+    property real lineArt: 0
+    property color lineBackground: "#ffffff"
+    property color lineEdge: "#000000"
     property real tintHue: -1
     property url glyphIndexSource: ""
     property var videoTexture: colourTexture
@@ -180,12 +183,13 @@ Item {
         hideSource: true
     }
 
-    Image {
+    AnimatedImage {
         id: glyphIndex
         x: -4096
         width: Math.max(1, sourceSize.width)
         height: Math.max(1, sourceSize.height)
         source: root.glyphIndexSource
+        playing: root.playing && !root.paused
         fillMode: Image.Stretch
         smooth: false
         asynchronous: false
@@ -231,6 +235,9 @@ Item {
         property real glyphMode: root.glyphMode
         property real randomSeed: root.randomSeed
         property real holeMode: root.holeMode
+        property real lineArt: root.lineArt
+        property vector4d lineBackground: Qt.vector4d(root.lineBackground.r, root.lineBackground.g, root.lineBackground.b, 1)
+        property vector4d lineEdge: Qt.vector4d(root.lineEdge.r, root.lineEdge.g, root.lineEdge.b, 1)
         property real tintHue: root.tintHue
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"

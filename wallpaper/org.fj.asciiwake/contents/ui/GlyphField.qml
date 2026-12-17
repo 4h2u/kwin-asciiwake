@@ -15,11 +15,14 @@ Item {
     // 0 is the luma ramp. Edge styles and random Shaded sample the index texture.
     property int renderedStyle: {
         var s = (typeof Cells.style === "number") ? Cells.style : 0
-        return (s === 1 || s === 2) ? s : 0
+        return (s === 1 || s === 2 || s === 3) ? s : 0
     }
     property bool randomGlyphs: (typeof Cells.randomGlyphs === "boolean")
                                 && Cells.randomGlyphs && renderedStyle !== 1
-    property bool glyphIndexed: renderedStyle === 1 || renderedStyle === 2 || randomGlyphs
+    property bool lineArt: renderedStyle === 3
+    property color lineBackground: (typeof Cells.lineBackground === "string") ? Cells.lineBackground : "#ffffff"
+    property color lineEdge: (typeof Cells.lineEdge === "string") ? Cells.lineEdge : "#000000"
+    property bool glyphIndexed: renderedStyle === 1 || renderedStyle === 2 || renderedStyle === 3 || randomGlyphs
     property real randomSeed: (typeof Cells.randomSeed === "number") ? Cells.randomSeed : 0
     property int edgeGlyphs: (typeof Cells.glyphCount === "number" && Cells.glyphCount > 1) ? Cells.glyphCount : 17
     property int glyphSet: (typeof Cells.glyphSet === "number") ? Cells.glyphSet : 0
@@ -48,6 +51,7 @@ Item {
     property bool overlayOnly: false
     property bool videoMode: false
     property url videoLoop: ""
+    property url videoGlyphIndexSource: ""
     property url videoMaskSource: Qt.resolvedUrl("video-mask.png")
     property bool videoPaused: false
     property bool battery: false
@@ -116,6 +120,8 @@ Item {
         return [channel(0), channel(4), channel(2)]
     }
     function movedColor(css, burst, displaced) {
+        if (lineArt)
+            return css
         if (effectHue < 0)
             return burst ? "#eaffff" : css
         if (!burst && !displaced)
@@ -225,7 +231,7 @@ Item {
                 var b = parseInt(css.substr(5, 2), 16) / 255
                 var luma = 0.299 * r + 0.587 * g + 0.114 * b
                 mask[col + 1 + (row + 1) * jellySolver.stride]
-                    = Math.max(0, Math.min(1, (luma - 0.03) / 0.75))
+                    = lineArt ? 1 : Math.max(0, Math.min(1, (luma - 0.03) / 0.75))
             }
         }
         fluidMaskDirty = false
@@ -350,7 +356,11 @@ Item {
             if (jelly.hole[k] <= 0.01 || jelly.mask[k] <= 0.03
                     || !cellAllowed(hx + cw / 2, hy + ch / 2))
                 continue
-            if (fluidBackdrop.status === Image.Ready) {
+            if (root.lineArt) {
+                ctx.globalAlpha = 1
+                ctx.fillStyle = root.lineBackground
+                ctx.fillRect(hx - fluidOverlay.x, hy - fluidOverlay.y, cw + 0.5, ch + 0.5)
+            } else if (fluidBackdrop.status === Image.Ready) {
                 var sw = fluidBackdrop.sourceSize.width
                 var sh = fluidBackdrop.sourceSize.height
                 ctx.globalAlpha = 1
@@ -984,12 +994,16 @@ Item {
         visible: root.videoMode && !root.overlayOnly
         colorSource: root.videoLoop
         maskSource: root.videoMaskSource
-        atlasSource: "density-atlas.png"
+        atlasSource: root.lineArt ? "edge-atlas.png" : "density-atlas.png"
         atlasMode: 1
-        atlasLevels: root.densityLevels
-        glyphMode: root.randomGlyphs ? 2 : 0
+        atlasLevels: root.lineArt ? root.edgeGlyphs : root.densityLevels
+        glyphMode: root.lineArt ? 1 : (root.randomGlyphs ? 2 : 0)
+        glyphIndexSource: root.lineArt ? root.videoGlyphIndexSource : ""
         randomSeed: root.randomSeed / 4294967296.0
         holeMode: root.mouseMode === 8 ? 1 : 0
+        lineArt: root.lineArt ? 1 : 0
+        lineBackground: root.lineBackground
+        lineEdge: root.lineEdge
         columns: root.columns
         rows: root.rows
         fitMode: root.fitMode
@@ -1016,13 +1030,16 @@ Item {
         lutSource: "static-lut.png"
         nearestColor: true
         maskSource: root.videoMaskSource
-        atlasSource: (root.renderedStyle === 1 || root.renderedStyle === 2)
+        atlasSource: (root.renderedStyle === 1 || root.renderedStyle === 2 || root.renderedStyle === 3)
                      ? "edge-atlas.png" : "density-atlas.png"
         atlasMode: 1
-        atlasLevels: (root.renderedStyle === 1 || root.renderedStyle === 2)
+        atlasLevels: (root.renderedStyle === 1 || root.renderedStyle === 2 || root.renderedStyle === 3)
                      ? Math.max(2, root.edgeGlyphs) : root.densityLevels
         glyphMode: root.glyphIndexed ? 1 : 0
         holeMode: root.mouseMode === 8 ? 1 : 0
+        lineArt: root.lineArt ? 1 : 0
+        lineBackground: root.lineBackground
+        lineEdge: root.lineEdge
         glyphIndexSource: root.glyphIndexed ? "glyph-index.png" : ""
         columns: root.columns
         rows: root.rows
@@ -1062,7 +1079,11 @@ Item {
         chars = p.chars
         colors = p.colors
         fluidMaskDirty = true
-        renderedStyle = (p.style === 1 || p.style === 2) ? p.style : 0
+        renderedStyle = (p.style === 1 || p.style === 2 || p.style === 3) ? p.style : 0
+        if (renderedStyle === 3) {
+            lineBackground = p.lineBackground || "#ffffff"
+            lineEdge = p.lineEdge || "#000000"
+        }
         randomGlyphs = p.randomGlyphs === true && renderedStyle !== 1
         randomSeed = Number(p.randomSeed) || 0
         if (p.glyphCount > 1)
@@ -1126,7 +1147,7 @@ Item {
                 var ly = root.contentY + row * root.ch - oy
                 if (lx < -root.cw || ly < -root.ch || lx > width || ly > height)
                     continue
-                ctx.fillStyle = "#000000"
+                ctx.fillStyle = root.lineArt ? root.lineBackground : "#000000"
                 ctx.fillRect(lx - 1, ly - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.movedColor(root.colors[i], b.burst,
                     b.x * b.x + b.y * b.y > 0.01)

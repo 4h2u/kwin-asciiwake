@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -92,6 +93,12 @@ def clamp_glyph_set(value) -> int:
     except (TypeError, ValueError):
         return 0
     return index if 0 <= index < len(GLYPH_SETS) else 0
+
+
+def normalize_color(value, default: str) -> str:
+    """Return a validated lower-case #rrggbb configuration color."""
+    text = str(value or "").strip().lower()
+    return text if re.fullmatch(r"#[0-9a-f]{6}", text) else default
 
 
 def _resolve_font(spec: GlyphSet) -> str:

@@ -20,7 +20,7 @@ import sys
 import time
 from pathlib import Path
 
-from glyph_sets import GlyphSetError, get_glyph_set, clamp_glyph_set
+from glyph_sets import GlyphSetError, get_glyph_set, clamp_glyph_set, normalize_color
 
 def read_cells(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
@@ -34,6 +34,7 @@ def read_cells(path: Path) -> dict:
         "fontFamily": "DejaVu Sans Mono", "fontWeight": "bold",
         "fontScale": 1.2, "levels": 10, "ramp": " .:-=+*#%@",
         "randomGlyphs": False, "randomSeed": 0,
+        "lineBackground": "#ffffff", "lineEdge": "#000000",
     }
     style = re.search(r"^var style = (\d+);", text, re.M)
     count = re.search(r"^var glyphCount = (\d+);", text, re.M)
@@ -49,6 +50,10 @@ def read_cells(path: Path) -> dict:
     random_seed = re.search(r"^var randomSeed = (\d+);", text, re.M)
     out["randomGlyphs"] = bool(random_glyphs)
     out["randomSeed"] = int(random_seed.group(1)) if random_seed else 0
+    for key, var, default in (("lineBackground", "lineBackground", "#ffffff"),
+                              ("lineEdge", "lineEdge", "#000000")):
+        match = re.search(rf"^var {var} = (.+);$", text, re.M)
+        out[key] = normalize_color(ast.literal_eval(match.group(1)) if match else default, default)
     for key, var in (("fontFamily", "fontFamily"),
                      ("fontWeight", "fontWeight"), ("ramp", "ramp")):
         match = re.search(rf"^var {var} = (.+);$", text, re.M)
@@ -289,12 +294,12 @@ def clamp_style(value) -> int:
         n = int(value)
     except (TypeError, ValueError):
         return 0
-    return n if n in (0, 1, 2) else 0
+    return n if n in (0, 1, 2, 3) else 0
 
 
 def clamp_random_glyphs(value, style: int = 0) -> bool:
     enabled = value is True or str(value).lower() == "true" or str(value) == "1"
-    return enabled and clamp_style(style) != 1
+    return enabled and clamp_style(style) in (0, 2)
 
 
 def clamp_partial_style(value) -> int:
@@ -327,7 +332,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                edge_threshold: int = 3, edge_colors: int = 8,
                  partial_style: int = 0, glyph_set: int = 0,
                  random_glyphs: bool = False, pixel_width: int = 0,
-                 pixel_height: int = 0) -> str:
+                 pixel_height: int = 0, line_background: str = "#ffffff",
+                 line_edge: str = "#000000") -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
@@ -355,6 +361,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
     pixel_width, pixel_height = clamp_pixel(pixel_width), clamp_pixel(pixel_height)
     if pixel_width and pixel_height:
         base += f":pixels:{pixel_width}x{pixel_height}"
+    if style == 3:
+        base += f":line:{normalize_color(line_background, '#ffffff')}:{normalize_color(line_edge, '#000000')}"
     if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
@@ -369,7 +377,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                      edge_colors: int = 8,
                       partial_style: int = 0, glyph_set: int = 0,
                       random_glyphs: bool = False, pixel_width: int = 0,
-                      pixel_height: int = 0) -> tuple[bool, str]:
+                      pixel_height: int = 0, line_background: str = "#ffffff",
+                      line_edge: str = "#000000") -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -379,6 +388,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     partial_style = clamp_partial_style(partial_style)
     glyph_set = clamp_glyph_set(glyph_set)
     random_glyphs = clamp_random_glyphs(random_glyphs, style)
+    line_background = normalize_color(line_background, "#ffffff")
+    line_edge = normalize_color(line_edge, "#000000")
     pixel_width, pixel_height = clamp_pixel(pixel_width), clamp_pixel(pixel_height)
     try:
         get_glyph_set(glyph_set)
@@ -393,7 +404,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
         return False, f"Bild fehlt: {image}"
     digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
                         style, rows, edge_threshold, edge_colors, partial_style, glyph_set,
-                        random_glyphs, pixel_width, pixel_height)
+                        random_glyphs, pixel_width, pixel_height, line_background, line_edge)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -418,6 +429,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     common += ["--glyph-set", str(glyph_set)]
     if random_glyphs:
         common += ["--random-glyphs"]
+    if style == 3:
+        common += ["--line-background", line_background, "--line-edge", line_edge]
     atlas_args = [str(VENV), str(TOOLS / "glyph_atlas.py"),
                   "--glyph-set", str(glyph_set), "--out", str(PLUGIN / "density-atlas.png")]
     if random_glyphs:
@@ -505,7 +518,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                          edge_colors: int = 8,
                           partial_style: int = 0, glyph_set: int = 0,
                           random_glyphs: bool = False, pixel_width: int = 0,
-                          pixel_height: int = 0) -> None:
+                          pixel_height: int = 0, line_background: str = "#ffffff",
+                          line_edge: str = "#000000") -> None:
     global LATEST_CONVERT
     if seq:
         LATEST_CONVERT = seq
@@ -526,7 +540,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
             rects, real, nonce, style, rows, edge_threshold, edge_colors,
-            partial_style, glyph_set, random_glyphs, pixel_width, pixel_height)
+            partial_style, glyph_set, random_glyphs, pixel_width, pixel_height,
+            line_background, line_edge)
         # A newer request arrived while this one ran. Its files are on disk,
         # but showing them would flash an intermediate state; the newer run
         # overwrites them right after.
@@ -555,7 +570,9 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
 
 async def handle_video_convert(ws, requested: str, cols: int = 300,
                                  rows: int = 169, fps: int = 15,
-                                 duration: float = 10.0) -> None:
+                                 duration: float = 10.0, style: int = 0,
+                                 edge_threshold: int = 3, edge_colors: int = 8,
+                                 line_key: str = "") -> None:
     async with CONVERT_LOCK:
         source = requested.strip()
         if source.startswith("file://"):
@@ -577,9 +594,17 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                "--rows", str(max(18, min(400, rows))),
                "--fps", str(max(1, min(30, fps))),
                "--duration", str(max(1.0, min(120.0, duration)))]
+        line_out = PLUGIN / f"video-line-index-{stamp}.webp"
+        if clamp_style(style) == 3:
+            cmd[0] = str(VENV)
+            cmd += ["--line-art", "--line-index-out", str(line_out),
+                    "--edge-threshold", str(clamp_edge_threshold(edge_threshold)),
+                    "--edge-colors", str(clamp_edge_colors(edge_colors))]
         done = await asyncio.get_running_loop().run_in_executor(
             None, lambda: subprocess.run(cmd, capture_output=True, text=True))
         ok = done.returncode == 0 and out.is_file()
+        if clamp_style(style) == 3:
+            ok = ok and line_out.is_file()
         mask_out = PLUGIN / f"video-mask-{stamp}.png"
         if ok:
             neutral = PLUGIN / "video-mask-neutral.png"
@@ -590,7 +615,9 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
             (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
         await broadcast({"videoConverted": ok,
                          "videoReady": str(out) if ok else "",
-                         "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
+                          "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
+                         "videoGlyphIndex": str(line_out) if ok and clamp_style(style) == 3 else "",
+                         "videoLineKey": line_key if ok else "",
                          "source": source,
                          "message": (done.stderr or done.stdout or "")[-300:]})
         print(f"asciiwake-bridge: video convert ok={ok} out={out}", flush=True)
@@ -621,7 +648,11 @@ async def ws_handler(ws) -> None:
                 asyncio.get_running_loop().create_task(handle_video_convert(
                     ws, str(data.get("videoConvert") or ""),
                     int(data.get("cols", 300)), int(data.get("rows", 169)),
-                    int(data.get("fps", 15)), float(data.get("duration", 10))))
+                    int(data.get("fps", 15)), float(data.get("duration", 10)),
+                    clamp_style(data.get("style", 0)),
+                    clamp_edge_threshold(data.get("edgeThreshold", 3)),
+                    clamp_edge_colors(data.get("edgeColors", 8)),
+                    str(data.get("videoLineKey", ""))))
             if "convert" in data:
                 asyncio.get_running_loop().create_task(handle_convert(
                     ws, str(data.get("convert") or ""),
@@ -643,7 +674,9 @@ async def ws_handler(ws) -> None:
                     clamp_random_glyphs(data.get("randomGlyphs", False),
                                         data.get("style", 0)),
                     clamp_pixel(data.get("pixelWidth", 0)),
-                    clamp_pixel(data.get("pixelHeight", 0))))
+                    clamp_pixel(data.get("pixelHeight", 0)),
+                    normalize_color(data.get("lineBackground"), "#ffffff"),
+                    normalize_color(data.get("lineEdge"), "#000000")))
     except Exception:
         pass
     finally:

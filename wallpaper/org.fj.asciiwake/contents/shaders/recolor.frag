@@ -21,6 +21,9 @@ layout(std140, binding = 0) uniform buf {
     float tintHue;
     float randomSeed;
     float holeMode;
+    float lineArt;
+    vec4 lineBackground;
+    vec4 lineEdge;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -190,6 +193,12 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
+    if (lineArt > 0.5) {
+        // Strict two-colour output: existing edge id + solid background only.
+        float edge = step(0.5, coverage);
+        fragColor = vec4(mix(lineBackground.rgb, lineEdge.rgb, edge), 1.0) * qt_Opacity;
+        return;
+    }
     // Whole-image tint: only the glyph ink takes the hue, the black stays black.
     if (tintHue >= 0.0) {
         float tintLuma = dot(ascii, vec3(0.299, 0.587, 0.114));

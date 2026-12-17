@@ -24,7 +24,8 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Fit | Keep aspect or Stretched | Keep aspect |
 | Downscale | 20–100 %, only with Keep aspect | 100 % |
 | Rows | 4–300, or auto | auto |
-| Style | Shaded, Edges only, or Edges + shading | Shaded |
+| Style | Shaded, Edges only, Edges + shading, or Line art | Shaded |
+| Line-art colors | Background color and Edge color, hex or color dialogs | white / black |
 | Glyph set | ASCII ramp, Kanji, Katakana, Hiragana, or Blocks | ASCII ramp |
 | Random glyphs | Vary characters within ten measured ink-coverage bands; disabled for Edges only | off |
 | Partial style | 10 geometric layouts plus Contour ink, Texture mosaic, Heavy strokes, Shadow cut, Highlight cut, Subject spotlight, Directional hatch, Chroma pop | Random mosaic |
@@ -55,6 +56,14 @@ The effect only follows the pointer on the bare desktop; over any window it stay
 - **Edges + shading** – the border cells keep their edge glyph, every other cell falls back to the brightness ramp. Best of both: sharp outlines and a recognisable photo.
 
 Edge threshold controls how much edge a cell needs before it takes an edge glyph; Edge colours sets how many flat colours the borders come from (more colours = more detail, more lines, slower). Both only apply to the two edge styles and are static-image only. Video uses the brightness ramp unless **Random glyphs** is enabled.
+
+### Line art (2D image space)
+
+**Style → Line art** shows only the existing box-drawing edge glyphs in one solid **Edge color** on one solid **Background color** (default black on white). There are no photo tiles, shading/fill glyphs, random glyphs, tint, neon or foreign particles. Partial conversion is ignored/disabled and the generated partial PNG is the same full-frame monochrome image with an empty mask. Pointer effects can move or tear only visible edge cells; holes reveal the solid background and chunks keep the edge color.
+
+The detector combines our contour edges with a 2D dark-valley approximation (local radius, darkness fraction, contrast, median/thinning) inspired by Section 3.2 of [DeCarlo et al., Suggestive Contours for Conveying Shape](https://gfx.cs.princeton.edu/pubs/DeCarlo_2003_SCF/DeCarlo2003.pdf). It is not the paper's 3D object-space algorithm: a single photo has no mesh normals or radial curvature \(\kappa_r\). Edge threshold still controls contour sensitivity; Edge colours is disabled in Line art and keeps its internal value.
+
+Video is supported by converting each frame to the same edge/valley grid and storing a synchronized lossless animated glyph-index WebP. QML samples it through the existing edge atlas, so animation uses only edge glyphs and the two current colors. Source/grid/edge changes reconvert the index; color changes are shader uniforms. Other styles' video paths are unchanged.
 
 ### Glyph sets
 

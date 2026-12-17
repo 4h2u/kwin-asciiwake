@@ -61,7 +61,7 @@ WallpaperItem {
 
     function clampStyle(v) {
         var n = Number(v)
-        return n === 1 || n === 2 ? n : 0
+        return n === 1 || n === 2 || n === 3 ? n : 0
     }
 
     function clampGlyphSet(v) {
@@ -81,6 +81,8 @@ WallpaperItem {
 
     function refreshTint() {
         var on = root.configuration.ImageTint
+        if (root.clampStyle(root.configuration.Style) === 3)
+            on = false
         var active = on === true || String(on) === "true" || Number(on) === 1
         var h = Number(root.configuration.ImageTintHue)
         root.imageTintHueValue = active && isFinite(h)
@@ -130,6 +132,27 @@ WallpaperItem {
     // requests overtaken by a newer Apply, so the last state always wins.
     property int convertSeq: 0
     property int appliedSeq: 0
+    property string lastVideoAttempt: ""
+
+    function maybeVideoConvert() {
+        if (!root.videoMode || root.clampStyle(root.configuration.Style) !== 3
+                || bridge.status !== WebSocket.Open)
+            return
+        var path = String(root.configuration.VideoLoop || "")
+        var detail = root.clampDetail(root.configuration.Columns)
+        var videoRows = Math.max(18, Math.round(detail * 9 / 16))
+        var key = path + "|" + detail + "|" + videoRows + "|3|"
+                  + root.clampEdgeThreshold(root.configuration.EdgeThreshold) + "|"
+                  + root.clampEdgeColors(root.configuration.EdgeColors)
+        if (String(root.configuration.VideoLineKey || "") === key || root.lastVideoAttempt === key)
+            return
+        root.lastVideoAttempt = key
+        bridge.sendTextMessage(JSON.stringify({
+            videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10,
+            style: 3, edgeThreshold: root.clampEdgeThreshold(root.configuration.EdgeThreshold),
+            edgeColors: root.clampEdgeColors(root.configuration.EdgeColors), videoLineKey: key
+        }))
+    }
 
     readonly property bool videoMode: {
         root.configEpoch
@@ -137,6 +160,8 @@ WallpaperItem {
     }
     readonly property int conversion: {
         root.configEpoch
+        if (root.clampStyle(root.configuration.Style) === 3)
+            return 0
         var c = Number(root.configuration.Conversion)
         return isFinite(c) ? c : 0
     }
@@ -196,6 +221,7 @@ WallpaperItem {
         smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
         imageTintHue: root.imageTintHueValue
+        videoGlyphIndexSource: { root.configEpoch; return String(root.configuration.VideoGlyphIndex || "") }
         fluidBackdropSource: { root.configEpoch; return String(root.configuration.Image || "") }
         aspectScale: {
             root.configEpoch
@@ -291,6 +317,12 @@ WallpaperItem {
             parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
             parts.push(root.clampEdgeColors(root.configuration.EdgeColors))
         }
+        if (style === 3) {
+            var bg = String(root.configuration.LineBackground || "#ffffff")
+            var edge = String(root.configuration.LineEdge || "#000000")
+            parts.push(/^#[0-9a-fA-F]{6}$/.test(bg) ? bg.toLowerCase() : "#ffffff")
+            parts.push(/^#[0-9a-fA-F]{6}$/.test(edge) ? edge.toLowerCase() : "#000000")
+        }
         return parts.join("\u001f")
     }
 
@@ -317,6 +349,10 @@ WallpaperItem {
         if (parts.length > 17) {
             body.edgeThreshold = Number(parts[16])
             body.edgeColors = Number(parts[17])
+        }
+        if (body.style === 3) {
+            body.lineBackground = parts[18] || "#ffffff"
+            body.lineEdge = parts[19] || "#000000"
         }
         return body
     }
@@ -392,6 +428,11 @@ WallpaperItem {
                     root.videoPaused = false
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 }
+                if (p.videoGlyphIndex) {
+                    root.configuration.VideoGlyphIndex = p.videoGlyphIndex
+                    root.configuration.VideoLineKey = p.videoLineKey || ""
+                    root.configEpoch++
+                }
                 if (p.mask !== undefined) {
                     // Invalidate the startup XHR so it cannot restore an old mask.
                     root.maskLoadSerial++
@@ -450,6 +491,7 @@ WallpaperItem {
             root.refreshTint()
             root.tryConvert()
             root.pushPoll()
+            root.maybeVideoConvert()
         }
     }
     MouseArea {

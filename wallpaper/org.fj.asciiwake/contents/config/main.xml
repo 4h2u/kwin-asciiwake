@@ -17,6 +17,8 @@
       <label>Optional animated colour loop</label>
       <default></default>
     </entry>
+    <entry name="VideoGlyphIndex" type="String"><default></default></entry>
+    <entry name="VideoLineKey" type="String"><default></default></entry>
     <entry name="Image" type="String">
       <label>Image path</label>
       <default></default>
@@ -57,6 +59,8 @@
       <label>Use deterministic random glyphs within each brightness band</label>
       <default>false</default>
     </entry>
+    <entry name="LineBackground" type="String"><default>#ffffff</default></entry>
+    <entry name="LineEdge" type="String"><default>#000000</default></entry>
     <entry name="EdgeThreshold" type="Int">
       <label>Edge pixels a cell needs before it takes an edge glyph</label>
       <default>3</default>
