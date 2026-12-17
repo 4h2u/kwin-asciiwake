@@ -133,6 +133,7 @@ WallpaperItem {
     property int convertSeq: 0
     property int appliedSeq: 0
     property int lastSentSeq: 0
+    property int lastResponseSeq: 0
     property real lastSentTime: 0
     property string lastVideoAttempt: ""
 
@@ -427,6 +428,8 @@ WallpaperItem {
                 } else if (p.x !== undefined) {
                     field.note(lx, ly)
                 }
+                if (p.seq !== undefined && p.converted !== undefined)
+                    root.lastResponseSeq = Math.max(root.lastResponseSeq, p.seq)
                 if (p.converted === false && (p.seq === undefined || p.seq === root.lastSentSeq))
                     root.lastConvertRequest = "\u0000"
                 if (p.covered !== undefined)
@@ -514,6 +517,7 @@ WallpaperItem {
         onTriggered: {
             root.refreshTint()
             if (root.lastConvertRequest !== "\u0000" && root.lastSentSeq > 0
+                    && root.lastResponseSeq < root.lastSentSeq
                     && Date.now() - root.lastSentTime > 30000) {
                 root.lastConvertRequest = "\u0000"
             }

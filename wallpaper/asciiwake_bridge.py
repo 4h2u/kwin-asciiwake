@@ -558,7 +558,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
             print(f"asciiwake-bridge: convert seq={seq} finished late, dropped", flush=True)
             return
         payload = {"converted": ok, "message": message, "image": image, "seq": seq}
-        if ok and message == "konvertiert":
+        if ok:
             try:
                 h = json.loads(STATE.read_text()).get("hash", "")[:12]
                 if h and (PLUGIN / f"partial-{h}.png").is_file():
@@ -568,7 +568,6 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                         payload["mask"] = json.loads(mask.read_text()).get("rects", [])
             except Exception:
                 pass
-        if ok and message == "konvertiert":
             try:
                 payload.update(read_cells(PLUGIN / "glyphcells.js"))
             except Exception as exc:
