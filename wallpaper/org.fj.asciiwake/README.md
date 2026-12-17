@@ -46,8 +46,6 @@ Strong strokes and clicks dent the neighbour-spring lattice, open healing holes 
 
 The effect stays local around the pointer. The simulation runs on a small capped grid with typed arrays and reduced iterations, and only advances while the fluid, springs, holes or chunks are active. Once everything has settled the overlay disappears, the picture is restored and the animation ticker stops.
 
-The fluid and jelly/chunk mechanics are adapted from [asciifluid](https://github.com/excepterr/asciifluid), copyright © 2026 excepterr, under the MIT license. Attribution and MIT notices are retained in `contents/ui/fluid.js` and `contents/ui/jelly.js`.
-
 The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery the simulation follows the **On battery** setting: full speed, 3/4, half (default) or paused.
 
 ### Glyph styles
