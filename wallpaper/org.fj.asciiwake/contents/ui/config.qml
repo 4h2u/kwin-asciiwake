@@ -318,7 +318,7 @@ Kirigami.FormLayout {
         to: 12
         stepSize: 1
         value: 3
-        enabled: root.cfg_Style > 0 && root.cfg_Style !== 3
+        enabled: root.cfg_Style > 0
     }
     SpinBox {
         id: edgeColorsSpin
@@ -327,7 +327,7 @@ Kirigami.FormLayout {
         to: 8
         stepSize: 1
         value: 8
-        enabled: root.cfg_Style > 0
+        enabled: root.cfg_Style > 0 && root.cfg_Style !== 3
     }
     SpinBox {
         id: partialRectsSpin
