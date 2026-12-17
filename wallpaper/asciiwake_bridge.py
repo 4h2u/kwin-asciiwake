@@ -607,7 +607,7 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
             return
         cmd = [sys.executable, str(script), str(source_path),
                "--out", str(out), "--cols", str(max(32, min(600, cols))),
-               "--rows", str(max(18, min(400, rows))),
+               "--rows", str(max(0, min(400, rows))),
                "--fps", str(max(1, min(30, fps))),
                "--duration", str(max(1.0, min(120.0, duration)))]
         line_out = PLUGIN / f"video-line-index-{stamp}.webp"

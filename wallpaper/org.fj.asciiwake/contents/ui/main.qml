@@ -143,10 +143,10 @@ WallpaperItem {
             return
         var path = String(root.configuration.VideoLineSource || root.configuration.VideoLoop || "")
         var detail = root.clampDetail(root.configuration.Columns)
-        var videoRows = Math.max(18, Math.round(detail * 9 / 16))
-        var key = path + "|" + detail + "|" + videoRows + "|3|"
+        var videoRows = 0
+        var key = path + "|" + detail + "|auto|3|"
                   + root.clampEdgeThreshold(root.configuration.EdgeThreshold) + "|"
-                  + root.clampEdgeColors(root.configuration.EdgeColors)
+                  + root.clampEdgeColors(root.configuration.EdgeColors) + "|av2"
         var stored = String(root.configuration.VideoLineKey || "")
         if (stored === key || root.lastVideoAttempt === key)
             return

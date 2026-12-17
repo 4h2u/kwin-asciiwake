@@ -13,6 +13,27 @@ import sys
 from pathlib import Path
 
 
+def video_size(src: Path) -> tuple[int, int] | None:
+    """Probe display size for aspect-correct auto rows."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        return None
+    try:
+        done = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(src)],
+            capture_output=True, text=True)
+        if done.returncode != 0:
+            return None
+        head = done.stdout.strip().splitlines()[0]
+        w, h = (int(x) for x in head.split("x")[:2])
+        if w > 0 and h > 0:
+            return w, h
+    except Exception:
+        pass
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
@@ -40,7 +61,17 @@ def main() -> int:
         return 2
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    vf = f"fps={max(1, args.fps)},scale={max(8, args.cols)}:{max(8, args.rows)}:flags=area"
+    cols = max(8, args.cols)
+    rows = args.rows
+    if rows <= 0:
+        size = video_size(src)
+        if size:
+            rows = round(cols * size[1] / size[0])
+        else:
+            rows = round(cols * 9 / 16)
+    rows = max(18, min(400, rows))
+    args.cols, args.rows = cols, rows
+    vf = f"fps={max(1, args.fps)},scale={cols}:{rows}:flags=area"
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
     if args.start > 0:
         cmd += ["-ss", f"{args.start:.3f}"]

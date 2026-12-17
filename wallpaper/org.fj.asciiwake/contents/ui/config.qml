@@ -86,13 +86,13 @@ Kirigami.FormLayout {
             if (videoSocket.status === WebSocket.Open) {
                 videoStatus.text = "Converting video…"
                 var detail = colsSpin.value
-                var videoRows = Math.max(18, Math.round(detail * 9 / 16))
                 videoSocket.sendTextMessage(JSON.stringify({
-                    videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10,
+                    videoConvert: path, cols: detail, rows: 0, fps: 15, duration: 10,
                     style: root.cfg_Style, edgeThreshold: edgeThresholdSpin.value,
                     edgeColors: edgeColorsSpin.value,
-                    videoLineKey: path + "|" + detail + "|" + videoRows + "|" + root.cfg_Style
+                    videoLineKey: path + "|" + detail + "|auto|" + root.cfg_Style
                                   + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
+                                  + "|av2"
                 }))
             } else {
                 videoStatus.text = "Bridge is not running."
