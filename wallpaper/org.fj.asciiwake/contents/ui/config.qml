@@ -143,7 +143,8 @@ Kirigami.FormLayout {
 
     SpinBox {
         id: colsSpin
-        Kirigami.FormData.label: "Detail:"
+        Kirigami.FormData.label: "Detail (Rows Auto):"
+        enabled: rowsSpin.value === 0
         from: 24
         to: 300
         stepSize: 4

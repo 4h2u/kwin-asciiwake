@@ -14,7 +14,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 
 | Setting | Range | Default |
 |---|---|---|
-| Detail | 24–300 cells on the longer side | 300 |
+| Detail | 24–300 cells on the longer side when Rows is Auto; disabled for fixed Rows | 300 |
 | Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
 | Sample rate | 16–33 ms | 16 |
 | Smoothness | Fewer glyphs or Thinner stroke | Fewer glyphs |
