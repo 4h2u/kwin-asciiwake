@@ -293,9 +293,9 @@ WallpaperItem {
             glyphSet: Number(parts[12]),
             seq: (root.convertSeq += 1)
         }
-        if (parts.length > 13) {
-            body.edgeThreshold = Number(parts[12])
-            body.edgeColors = Number(parts[13])
+        if (parts.length > 14) {
+            body.edgeThreshold = Number(parts[13])
+            body.edgeColors = Number(parts[14])
         }
         return body
     }
