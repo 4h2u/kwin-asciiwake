@@ -337,18 +337,18 @@ Item {
         var list = jelly.activeCells
         if (!overlayOnly || !list.length)
             return
-        var drawStep = Math.max(1, Math.ceil(list.length / 400))
         ctx.font = fontWeight + " " + Math.max(7, Math.round(fontPx))
                    + "px '" + family + "'"
         ctx.textBaseline = "middle"
-        for (var n = 0; n < list.length; n += drawStep) {
+        for (var n = 0; n < list.length; ++n) {
             var k = list[n]
             var i = k % jelly.stride
             var j = (k / jelly.stride) | 0
             var col = i - 1, row = j - 1
             var hx = contentX + col * cw
             var hy = contentY + row * ch
-            if (!cellAllowed(hx + cw / 2, hy + ch / 2))
+            if (jelly.hole[k] <= 0.01 || jelly.mask[k] <= 0.03
+                    || !cellAllowed(hx + cw / 2, hy + ch / 2))
                 continue
             if (fluidBackdrop.status === Image.Ready) {
                 var sw = fluidBackdrop.sourceSize.width

@@ -75,6 +75,8 @@ for (const [columns, rows] of [[135, 76], [300, 169]]) {
     assert.ok(jelly.hole[(columns / 2 | 0) + (rows / 2 | 0) * jelly.stride] > 0)
     jelly.update()
     assert.ok(jelly.activeCells.length > 0)
+    assert.strictEqual(jelly.hole[(columns / 2 | 0) + (rows / 2 | 0) * jelly.stride], 1,
+                       "chunk home must stay hidden while the chunk is alive")
 
     const started = process.hrtime.bigint()
     for (let n = 0; n < 100; ++n) {
@@ -99,3 +101,25 @@ for (const [columns, rows] of [[135, 76], [300, 169]]) {
     console.log(`${columns}x${rows} combined: ${(elapsed / 100).toFixed(2)} ms/step, ` +
                 `settle=${frames} frames, chunks/healing OK`)
 }
+
+// Empty/photo/background cells never create velocity, holes or chunk glyphs.
+const empty = context.createJelly()
+empty.resize(32, 20)
+empty.source = { chars: new Array(32 * 20).fill("@").join(""),
+                 colors: new Array(32 * 20).fill("#ffffff") }
+empty.impact(16, 10, 0, -1, 0, -15, 1.7, 0)
+empty.update()
+assert.strictEqual(empty.chunks.length, 0)
+assert.strictEqual(empty.activeCells.length, 0)
+
+const isolated = context.createJelly()
+isolated.resize(32, 20)
+isolated.source = empty.source
+const visibleIndex = 16 + 10 * isolated.stride
+isolated.mask[visibleIndex] = 1
+isolated.impact(16, 10, 0, -1, 0, -15, 1.7, 0)
+assert.strictEqual(isolated.chunks.length, 1)
+assert.strictEqual(isolated.chunks[0].glyphs.filter(ch => ch !== " ").length, 1)
+assert.strictEqual(isolated.chunks[0].glyphs[12], "@")
+assert.strictEqual(isolated.hole[visibleIndex], 1)
+console.log("empty clicks and visible-only chunk sources OK")

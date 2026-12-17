@@ -195,7 +195,10 @@ void main() {
         float tintLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         // Only ink takes the hue; empty cells keep their black.
         float ink = step(0.004, tintLuma);
-        ascii = mix(ascii, neonHue(tintHue) * (0.55 + 0.45 * tintLuma), 0.55 * ink);
+        // Full shader ink is already multiplied by coverage and is therefore
+        // darker than the partial PNG. A stronger mix gives the same visible
+        // cyan strength at the same ImageTint hue; empty black stays black.
+        ascii = mix(ascii, neonHue(tintHue) * (0.55 + 0.45 * tintLuma), 0.73 * ink);
         ascii = clamp(ascii, 0.0, 1.0);
     }    vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;

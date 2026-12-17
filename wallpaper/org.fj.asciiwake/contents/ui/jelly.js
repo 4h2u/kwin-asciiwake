@@ -94,6 +94,7 @@ function createJelly() {
                 var fall = Math.max(0, 1 - (dx * dx + dy * dy) / 6)
                 if (fall <= 0) continue
                 var k = px + py * stride
+                if (mask[k] <= 0.03) continue
                 jvx[k] += (-nx * impulse * 3.5 + fvx * 0.06) * fall
                 jvy[k] += (-ny * impulse * 3.5 + fvy * 0.06) * fall
             }
@@ -105,13 +106,14 @@ function createJelly() {
                 if (px2 < 1 || px2 > columns || py2 < 1 || py2 > rows) continue
                 var g = Math.exp(-(dx2 * dx2 + dy2 * dy2) / 2)
                 var k2 = px2 + py2 * stride
+                if (mask[k2] <= 0.03) continue
                 holes[k2] = Math.min(1, holes[k2] + g * 0.5 * (Math.min(3, impulse) / 3))
             }
         }
         // Keep the actual glyph and its photo colour in a small local patch,
         // so the torn piece remains ASCII Wake content.
         if (h >= 0.12 || out.chunks.length >= MAX_CHUNKS || !out.source) return
-        var glyphs = new Array(25), colors = new Array(25)
+        var glyphs = new Array(25), colors = new Array(25), visible = 0
         var chars = out.source.chars || "", palette = out.source.colors || []
         for (var py3 = 0; py3 < 5; ++py3) {
             for (var px3 = 0; px3 < 5; ++px3) {
@@ -123,10 +125,20 @@ function createJelly() {
                     continue
                 }
                 var cell = (sy - 1) * columns + sx - 1
-                glyphs[p] = chars.charAt(cell) || " "
+                var sourceIndex = sx + sy * stride
+                var glyph = chars.charAt(cell) || " "
+                if (mask[sourceIndex] <= 0.03 || glyph === " ") glyph = " "
+                glyphs[p] = glyph
                 colors[p] = palette[cell] || "#000000"
+                if (glyph !== " ") {
+                    ++visible
+                    // Hide every real source cell for the whole chunk lifetime.
+                    // Healing starts after the chunk expires, never duplicating it.
+                    holes[sourceIndex] = 1
+                }
             }
         }
+        if (!visible) return
         var speed = 6 + impulse * 3
         out.chunks.push({
             x: cx, y: cy,
@@ -168,7 +180,7 @@ function createJelly() {
                 for (var i2 = x0; i2 <= x1; ++i2, ++k2) {
                     jx[k2] = Math.max(-4, Math.min(4, jx[k2] + jvx[k2] * DT))
                     jy[k2] = Math.max(-4, Math.min(4, jy[k2] + jvy[k2] * DT))
-                    holes[k2] *= 0.88
+                    if (!out.chunks.length) holes[k2] *= 0.88
                     if (holes[k2] < 0.008) holes[k2] = 0
                     if (Math.abs(jx[k2]) < 0.006 && Math.abs(jy[k2]) < 0.006
                             && Math.abs(jvx[k2]) < 0.03 && Math.abs(jvy[k2]) < 0.03) {

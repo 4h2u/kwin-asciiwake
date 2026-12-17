@@ -539,7 +539,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Fluid is a small local interaction with the wallpaper's existing glyph cells only. Moving over picture cells bends them elastically; strong strokes or clicks can tear small spinning chunks and healing holes. Every moved or detached cell keeps its original glyph and photo colour—no smoke glyphs, substitute characters or unrelated colors are added. It works over full images, partial conversions and video without rebuilding. After chunks expire and wounds heal, the unchanged picture is restored and the ticker stops."
+        text: "Fluid is a small local interaction with the wallpaper's existing glyph cells only. Moving over picture cells bends them elastically; strong strokes or clicks can tear small spinning chunks and healing holes. Every moved or detached cell keeps its original glyph and photo colour—no smoke glyphs, substitute characters or unrelated colors are added. Clicking empty or photo-only cells creates no particles, and partial mode restores the photo only in real holes without white wobble flashes. It works over full images, partial conversions and video without rebuilding. After chunks expire and wounds heal, the unchanged picture is restored and the ticker stops."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
