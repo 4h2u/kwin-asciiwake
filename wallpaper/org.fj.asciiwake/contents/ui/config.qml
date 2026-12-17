@@ -610,7 +610,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Line art shows only edge glyphs in one Edge color on one solid Background color (default black on white), including video through a lossless animated glyph-index loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. The valley detector is a 2D image-space approximation inspired by DeCarlo et al., not true 3D suggestive contours. Edge threshold stays active; Edge colours is disabled."
+        text: "Line art shows only edge glyphs in one Edge color on one solid Background color (default black on white), including video through a lossless animated glyph-index loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. The adaptive 2D DoG/contour detector is inspired by DeCarlo et al., not true 3D suggestive contours. Edge threshold stays active; Edge colours is disabled."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

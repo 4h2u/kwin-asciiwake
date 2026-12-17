@@ -711,23 +711,34 @@ def drop_isolates(ids: np.ndarray) -> np.ndarray:
 
 
 def line_art_mask(rgb: np.ndarray, threshold: int) -> np.ndarray:
-    """Continuous ink support: thin strokes plus one-pixel blob boundaries."""
-    gray = Image.fromarray(rgb, "RGB").convert("L").filter(ImageFilter.GaussianBlur(0.55))
+    """Image-relative DoG contours plus outlines of large, dark flat regions."""
+    gray = Image.fromarray(rgb, "RGB").convert("L")
     luma = np.asarray(gray, dtype=np.float32) / 255.0
-    pad = np.pad(luma, 1, mode="edge")
-    gx = pad[1:-1, 2:] - pad[1:-1, :-2]
-    gy = pad[2:, 1:-1] - pad[:-2, 1:-1]
-    magnitude = np.hypot(gx, gy)
-    sensitivity = 0.70
-    strong = (luma < 0.38) | (magnitude > 0.16 + threshold * 0.02)
-    weak = (luma < sensitivity) | (magnitude > 0.05 + threshold * 0.01)
-    ink = strong.copy()
-    for _ in range(4):
-        ink |= _dilate(ink) & weak
-    # A filled black tail/ear contributes its outline, never a solid block.
-    boundary = ink & ~_erode(ink)
-    boundary |= suggestive_valleys(rgb, max(0.65, threshold / 3.0))
-    return thin_width(boundary)
+    fine = np.asarray(gray.filter(ImageFilter.GaussianBlur(0.8)), dtype=np.float32) / 255.0
+    coarse = np.asarray(gray.filter(ImageFilter.GaussianBlur(2.4)), dtype=np.float32) / 255.0
+    difference = np.abs(fine - coarse)
+    strong_level = max(0.035, float(np.quantile(difference, 0.96 + (threshold - 3) * 0.003)))
+    weak_level = max(0.012, float(np.quantile(difference, 0.88 + (threshold - 3) * 0.002)))
+    strong = difference >= strong_level
+    weak = difference >= weak_level
+    contours = strong.copy()
+    for _ in range(2):
+        contours |= _dilate(contours) & weak
+
+    mean = np.asarray(gray.filter(ImageFilter.GaussianBlur(8)), dtype=np.float32) / 255.0
+    square = Image.fromarray(np.clip(luma * luma * 255, 0, 255).astype(np.uint8), "L")
+    mean_square = np.asarray(square.filter(ImageFilter.GaussianBlur(8)), dtype=np.float32) / 255.0
+    variance = np.maximum(0, mean_square - mean * mean)
+    fills = (luma < mean - 0.16) & (luma < 0.48) & (variance < 0.018)
+    fill_boundary = fills & ~_erode(fills)
+    contours &= ~_erode(fills)
+    result = contours | fill_boundary
+    # Do not turn JPEG/paper edge pixels into a frame around every photograph.
+    result[:4] = False
+    result[-4:] = False
+    result[:, :4] = False
+    result[:, -4:] = False
+    return result
 
 
 def line_art_ids(mask: np.ndarray, cols: int, rows: int, cell: int = CELL) -> np.ndarray:
@@ -745,6 +756,8 @@ def line_art_ids(mask: np.ndarray, cols: int, rows: int, cell: int = CELL) -> np
             west = bool(current[2:-2, :2].any())
             east = bool(current[2:-2, -2:].any())
             count = north + south + west + east
+            if count == 0 and int(current.sum()) <= 2:
+                continue
             glyph = ""
             if count == 4:
                 glyph = "┼"
@@ -777,6 +790,42 @@ def line_art_ids(mask: np.ndarray, cols: int, rows: int, cell: int = CELL) -> np
                     corr = float(np.corrcoef(xs.astype(np.float32), ys.astype(np.float32))[0, 1])
                     glyph = "╲" if corr >= 0 else "╱"
             ids[row, col] = glyphs.index(glyph)
+    return ids
+
+
+def line_art_ids_2x(mask: np.ndarray, cols: int, rows: int,
+                    gx: np.ndarray | None = None,
+                    gy: np.ndarray | None = None) -> np.ndarray:
+    """Vectorized equivalent of the static port map for a 2x video mask."""
+    cells = mask.reshape(rows, 2, cols, 2)
+    north = cells[:, 0, :, :].any(axis=2)
+    south = cells[:, 1, :, :].any(axis=2)
+    west = cells[:, :, :, 0].any(axis=1)
+    east = cells[:, :, :, 1].any(axis=1)
+    ports = north.astype(np.uint8) | (south.astype(np.uint8) << 1)
+    ports |= (west.astype(np.uint8) << 2) | (east.astype(np.uint8) << 3)
+    glyphs, _ = rasterize()
+    lookup = np.zeros(16, dtype=np.uint8)
+    names = {
+        1: "╵", 2: "╷", 4: "╴", 8: "╶", 3: "│", 12: "─",
+        9: "└", 5: "┘", 10: "┌", 6: "┐",
+        11: "├", 7: "┤", 13: "┴", 14: "┬", 15: "┼",
+    }
+    for port, glyph in names.items():
+        lookup[port] = glyphs.index(glyph)
+    ids = lookup[ports]
+    occupied = cells.any(axis=(1, 3))
+    ids[(ports == 0) & (cells.sum(axis=(1, 3)) <= 2)] = 0
+    diagonal = (ports == 0) & occupied & (ids == 0)
+    three = (north.astype(np.uint8) + south + west + east) == 3
+    if gx is not None and gy is not None and (diagonal.any() or three.any()):
+        sx = (gx * np.abs(gx)).reshape(rows, 2, cols, 2).sum(axis=(1, 3))
+        sy = (gy * np.abs(gy)).reshape(rows, 2, cols, 2).sum(axis=(1, 3))
+        ids[diagonal & (sx * sy > 0)] = glyphs.index("╱")
+        ids[diagonal & (sx * sy < 0)] = glyphs.index("╲")
+        ids[diagonal & (ids == 0)] = glyphs.index("─")
+        ids[three & (np.abs(sy) > np.abs(sx) * 2)] = glyphs.index("─")
+        ids[three & (np.abs(sx) > np.abs(sy) * 2)] = glyphs.index("│")
     return ids
 
 
@@ -889,40 +938,16 @@ def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
 
 def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
                   threshold: int = 3) -> np.ndarray:
-    """Cheap vectorized video line extraction; only existing edge glyph ids.
-
-    Static line art keeps the full contour/valley matcher. Video needs bounded
-    conversion time, so a 2x grayscale Sobel/valley mask maps directly to
-    horizontal, vertical and diagonal members of the same edge atlas.
-    """
+    """Same adaptive mask/topology as static, vectorized for 2x video frames."""
     work = np.asarray(Image.fromarray(rgb, "RGB").resize(
-        (cols * 2, rows * 2), Image.Resampling.BOX).convert("L").filter(
-            ImageFilter.GaussianBlur(0.6)), dtype=np.float32) / 255.0
-    padded = np.pad(work, 1, mode="edge")
+        (cols * 2, rows * 2), Image.Resampling.BOX))
+    mask = line_art_mask(work, threshold)
+    gray = Image.fromarray(work, "RGB").convert("L")
+    work_luma = np.asarray(gray, dtype=np.float32) / 255.0
+    padded = np.pad(work_luma, 1, mode="edge")
     gx = (padded[1:-1, 2:] - padded[1:-1, :-2])
     gy = (padded[2:, 1:-1] - padded[:-2, 1:-1])
-    magnitude = np.hypot(gx, gy)
-    image = Image.fromarray(np.clip(work * 255.0, 0, 255).astype(np.uint8), "L")
-    # Work in 0..255 for the C-filtered local extrema.
-    local = np.asarray(image.filter(ImageFilter.MaxFilter(5)), dtype=np.float32) / 255.0
-    low = np.asarray(image.filter(ImageFilter.MinFilter(5)), dtype=np.float32) / 255.0
-    valleys = (work <= low + 0.02) & (local - work > 0.20)
-    lines = thin_width((magnitude > 0.16) | valleys)
-    cells = lines.reshape(rows, 2, cols, 2).sum(axis=(1, 3))
-    enough = cells >= max(1, min(4, round(threshold / 3)))
-    sx = (gx * magnitude).reshape(rows, 2, cols, 2).sum(axis=(1, 3))
-    sy = (gy * magnitude).reshape(rows, 2, cols, 2).sum(axis=(1, 3))
-    glyphs, _ = rasterize()
-    ids = np.zeros((rows, cols), dtype=np.uint8)
-    horizontal, vertical = glyphs.index("─"), glyphs.index("│")
-    diag_up, diag_down = glyphs.index("╱"), glyphs.index("╲")
-    ids[enough & (np.abs(sx) > np.abs(sy) * 1.5)] = vertical
-    ids[enough & (np.abs(sy) > np.abs(sx) * 1.5)] = horizontal
-    diagonal = enough & (ids == 0)
-    ids[diagonal & (sx * sy > 0)] = diag_up
-    ids[diagonal & (sx * sy < 0)] = diag_down
-    ids[diagonal & (ids == 0)] = horizontal
-    return ids
+    return line_art_ids_2x(mask, cols, rows, gx, gy)
 
 
 def edge_overrides(threshold: int | None = None, colors: int | None = None) -> dict:
