@@ -35,7 +35,7 @@ var ACTIVE_THRESHOLD = 0.025
 function createSolver() {
     var columns = 0, rows = 0, scale = 1
     var w = 0, h = 0, stride = 0, size = 0
-    var u, v, u0, v0, d, d0, pressure, divergence, curl
+    var u, v, u0, v0, d, d0, pressure, divergence, curl, simMask
     var frame = 0
     var out = {
         columns: 0, rows: 0, scale: 1, width: 0, height: 0,
@@ -46,7 +46,7 @@ function createSolver() {
     function index(x, y) { return x + y * stride }
 
     function clear() {
-        var arrays = [u, v, u0, v0, d, d0, pressure, divergence, curl]
+        var arrays = [u, v, u0, v0, d, d0, pressure, divergence, curl, simMask]
         for (var n = 0; n < arrays.length; ++n)
             if (arrays[n]) arrays[n].fill(0)
         out.active.length = 0
@@ -77,6 +77,7 @@ function createSolver() {
         pressure = new Float32Array(size)
         divergence = new Float32Array(size)
         curl = new Float32Array(size)
+        simMask = new Float32Array(size)
         out.columns = cols
         out.rows = rowsCount
         out.scale = scale
@@ -195,7 +196,36 @@ function createSolver() {
         }
     }
 
-    function forces(time) {
+    function buildSimMask(jelly) {
+        if (!jelly || !jelly.mask) {
+            simMask.fill(0)
+            return
+        }
+        var source = jelly.mask, holes = jelly.hole
+        var sourceStride = jelly.stride
+        for (var j = 1; j <= h; ++j) {
+            var k = j * stride + 1
+            for (var i = 1; i <= w; ++i, ++k) {
+                var total = 0, count = 0
+                var y0 = (j - 1) * scale
+                var x0 = (i - 1) * scale
+                for (var yy = 0; yy < scale; ++yy) {
+                    var py = y0 + yy
+                    if (py >= jelly.height) break
+                    for (var xx = 0; xx < scale; ++xx) {
+                        var px = x0 + xx
+                        if (px >= jelly.width) break
+                        var sourceIndex = px + 1 + (py + 1) * sourceStride
+                        total += source[sourceIndex] * (1 - holes[sourceIndex])
+                        ++count
+                    }
+                }
+                simMask[k] = count ? total / count : 0
+            }
+        }
+    }
+
+    function forces(time, jelly) {
         for (var j = 1; j <= h; ++j) {
             var k = j * stride + 1
             for (var i = 1; i <= w; ++i, ++k)
@@ -205,6 +235,11 @@ function createSolver() {
         for (var j2 = 2; j2 < h; ++j2) {
             var k2 = j2 * stride + 2
             for (var i2 = 2; i2 < w; ++i2, ++k2) {
+                if (simMask[k2] > 0.22) {
+                    u[k2] *= 0.6
+                    v[k2] *= 0.6
+                    continue
+                }
                 var nx = 0.5 * (Math.abs(curl[k2 + 1]) - Math.abs(curl[k2 - 1]))
                 var ny = 0.5 * (Math.abs(curl[k2 + stride]) - Math.abs(curl[k2 - stride]))
                 var length = Math.sqrt(nx * nx + ny * ny) + 0.00001
@@ -212,6 +247,26 @@ function createSolver() {
                 u[k2] += VORT * (ny / length) * c * DT
                 v[k2] -= VORT * (nx / length) * c * DT
                 v[k2] -= BUOY * d[k2] * DT
+                if (jelly && (simMask[k2 + 1] > 0.22 || simMask[k2 - 1] > 0.22
+                        || simMask[k2 + stride] > 0.22 || simMask[k2 - stride] > 0.22)) {
+                    var gx = simMask[k2 + 1] - simMask[k2 - 1]
+                    var gy = simMask[k2 + stride] - simMask[k2 - stride]
+                    var gradientLength = Math.sqrt(gx * gx + gy * gy) + 0.00001
+                    var normalX = -gx / gradientLength, normalY = -gy / gradientLength
+                    var normalVelocity = u[k2] * normalX + v[k2] * normalY
+                    if (normalVelocity < 0) {
+                        u[k2] -= normalVelocity * normalX * 0.9
+                        v[k2] -= normalVelocity * normalY * 0.9
+                    }
+                    var toward = -normalVelocity * scale
+                    if (toward > 2 && d[k2] > 0.10) {
+                        var cellX = (i2 - 0.5) * scale + 0.5
+                        var cellY = (j2 - 0.5) * scale + 0.5
+                        jelly.impact(cellX, cellY, normalX, normalY,
+                                     u[k2] * scale, v[k2] * scale,
+                                     toward * d[k2], hash01(i2, j2, (frame / 2) | 0))
+                    }
+                }
                 u[k2] += Math.sin(time * 0.6 + j2 * 0.08) * 2 * DT
                 v[k2] += Math.cos(time * 0.5 + i2 * 0.07) * 2 * DT
                 u[k2] += (hash01(i2, j2, frame) - 0.5) * 12 * DT
@@ -222,11 +277,13 @@ function createSolver() {
         }
     }
 
-    function step() {
+    function step(jelly) {
         if (!d) return 0
         ++frame
         out.steps = frame
-        forces(frame * DT)
+        if (jelly)
+            buildSimMask(jelly)
+        forces(frame * DT, jelly)
         // The web/Rust reference advects and projects velocity. This port also
         // includes the stable-fluids viscosity pass explicitly (three Jacobi
         // iterations), keeping fast pointer strokes from becoming grainy.

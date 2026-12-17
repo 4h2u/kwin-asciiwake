@@ -10,6 +10,8 @@ const source = fs.readFileSync(path.join(
 const context = { console, Float32Array, Math }
 vm.createContext(context)
 vm.runInContext(source, context)
+vm.runInContext(fs.readFileSync(path.join(
+    __dirname, "org.fj.asciiwake/contents/ui/jelly.js"), "utf8"), context)
 
 for (const [columns, rows, expectedScale] of [[135, 76, 2], [300, 169, 4]]) {
     const solver = context.createSolver()
@@ -50,4 +52,50 @@ for (const [columns, rows, expectedScale] of [[135, 76, 2], [300, 169, 4]]) {
     assert.strictEqual(solver.steps, 0)
     console.log(`${columns}x${rows}: sim=${solver.width}x${solver.height}, ` +
                 `fade=${frames} frames, ${(elapsed / Math.max(1, frames)).toFixed(2)} ms/step`)
+}
+
+for (const [columns, rows] of [[135, 76], [300, 169]]) {
+    const jelly = context.createJelly()
+    const fluid = context.createSolver()
+    jelly.resize(columns, rows)
+    fluid.resize(columns, rows)
+    const count = columns * rows
+    const chars = new Array(count).fill("@")
+    const colors = new Array(count).fill("#77dfe8")
+    jelly.source = { chars: chars.join(""), colors }
+    for (let row = 0; row < rows; ++row)
+        for (let col = 0; col < columns; ++col)
+            jelly.mask[col + 1 + (row + 1) * jelly.stride]
+                = col > columns * 0.2 && col < columns * 0.8
+                  && row > rows * 0.2 && row < rows * 0.8 ? 0.8 : 0
+    jelly.impact(columns / 2, rows / 2, 0, -1, 30, -40, 2.6, 0)
+    assert.strictEqual(jelly.chunks.length, 1)
+    assert.strictEqual(jelly.chunks[0].glyphs[24], "@")
+    assert.strictEqual(jelly.chunks[0].colors[24], "#77dfe8")
+    assert.ok(jelly.hole[(columns / 2 | 0) + (rows / 2 | 0) * jelly.stride] > 0)
+    jelly.update()
+    assert.ok(jelly.activeCells.length > 0)
+
+    const started = process.hrtime.bigint()
+    for (let n = 0; n < 100; ++n) {
+        if (n % 4 === 0)
+            fluid.splat(columns * (0.3 + n / 500), rows / 2, 100, -20, 1.2)
+        fluid.step(jelly)
+        jelly.update()
+    }
+    const elapsed = Number(process.hrtime.bigint() - started) / 1e6
+
+    let frames = 0
+    while ((fluid.active.length || jelly.activeCells.length || jelly.chunks.length)
+           && frames < 600) {
+        fluid.step(jelly)
+        jelly.update()
+        ++frames
+    }
+    assert.strictEqual(fluid.active.length, 0)
+    assert.strictEqual(jelly.activeCells.length, 0, "springs and holes must heal")
+    assert.strictEqual(jelly.chunks.length, 0, "chunks must expire")
+    assert.strictEqual(jelly.bounds, null)
+    console.log(`${columns}x${rows} combined: ${(elapsed / 100).toFixed(2)} ms/step, ` +
+                `settle=${frames} frames, chunks/healing OK`)
 }

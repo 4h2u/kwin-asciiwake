@@ -24,4 +24,10 @@ random mode: a stable cell hash selects within one of ten equal-count coverage
 bands, using `randomSeed` and the same sorted pool. No per-frame index upload is
 needed.
 
+Fluid mode also uses the displacement texture's blue channel for soft-body
+holes. Existing modes keep blue at 255 and are unchanged. Fluid clamps its
+displacement to the shader's ±3-cell search radius and attenuates the source
+glyph by its hole value, allowing a torn home cell to disappear while its
+rotating chunk is drawn by the bounded QML overlay.
+
 QML resolves the `.qsb` files next to `VideoField.qml` (`contents/ui/shaders/`).

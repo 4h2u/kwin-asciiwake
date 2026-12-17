@@ -539,7 +539,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Fluid is a hover effect: moving the pointer injects smoke density and velocity, with buoyancy, vorticity, diffusion and projection creating a fading ASCII trail. It overlays full images, partial conversions and video without rebuilding. Smoke uses a white-cyan ASCII ramp, or the selected Effect color, and stops animating after it fades."
+        text: "Fluid combines hover-driven smoke with the wallpaper's own soft-body glyph cells. Moving the pointer injects smoke density and velocity; the picture reflects smoke, dents elastically, and strong strokes or clicks tear healing holes and spinning glyph chunks that keep their photo colours. It works over full images, partial conversions and video without rebuilding. Smoke uses white-cyan or Effect color. After the smoke fades, chunks expire and wounds heal, the original picture is restored and the ticker stops."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

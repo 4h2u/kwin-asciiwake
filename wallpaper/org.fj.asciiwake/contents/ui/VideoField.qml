@@ -34,6 +34,7 @@ Item {
     // 2 hashes the cell into one of ten coverage bands (random video mode).
     property real glyphMode: 0
     property real randomSeed: 0
+    property real holeMode: 0
     property real tintHue: -1
     property url glyphIndexSource: ""
     property var videoTexture: colourTexture
@@ -229,6 +230,7 @@ Item {
         property real dither: root.dither
         property real glyphMode: root.glyphMode
         property real randomSeed: root.randomSeed
+        property real holeMode: root.holeMode
         property real tintHue: root.tintHue
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"

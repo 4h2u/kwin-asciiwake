@@ -196,6 +196,7 @@ WallpaperItem {
         smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
         imageTintHue: root.imageTintHueValue
+        fluidBackdropSource: { root.configEpoch; return String(root.configuration.Image || "") }
         aspectScale: {
             root.configEpoch
             var s = Number(root.configuration.AspectScale)

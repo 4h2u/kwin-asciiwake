@@ -20,6 +20,7 @@ layout(std140, binding = 0) uniform buf {
     float glyphMode;
     float tintHue;
     float randomSeed;
+    float holeMode;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -113,6 +114,13 @@ vec2 cellOffset(vec2 src) {
         return vec2(0.0);
     return (dtex.rg - 0.5) * (2.0 * max(displaceScale, 0.001));
 }
+float cellHole(vec2 src) {
+    float b = texture(displaceTexture, (src + 0.5) / grid).b;
+    // Neutral displacement is #808080; old active effects use blue 255.
+    if (b >= 0.5)
+        return 0.0;
+    return clamp((0.5 - b) * 2.0, 0.0, 1.0);
+}
 void main() {
     vec2 cell = (floor(qt_TexCoord0 * grid) + 0.5) / grid;
     vec4 mask = texture(maskTexture, qt_TexCoord0);
@@ -133,6 +141,9 @@ void main() {
             for (int i = -3; i <= 3; ++i) {
                 vec2 src = home + vec2(float(i), float(j));
                 if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
+                    continue;
+                float hole = holeMode > 0.5 ? cellHole(src) : 0.0;
+                if (hole > 0.985)
                     continue;
                 vec2 off = cellOffset(src);
                 bool moved = effectHue >= 0.0 && dot(off, off) > 0.01;
@@ -163,6 +174,7 @@ void main() {
                     ink = atlasInkIndexed(local, src);
                 else
                     ink = atlasInkLocal(local, inkLuma, src);
+                ink *= 1.0 - hole;
                 if (ink > best) {
                     best = ink;
                     bestColor = col;

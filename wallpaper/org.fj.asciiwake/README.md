@@ -38,11 +38,15 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
 
-### Fluid smoke
+### Fluid, jelly and chunks
 
-**Mouse → Fluid** adds a hover-driven stable-fluids smoke overlay to full images, partial conversions and video. Pointer motion injects density and velocity; vorticity confinement, buoyancy, velocity/density diffusion, pressure projection, advection and decay form a fading trail. The simulation uses typed arrays, at most 4800 cells, ten pressure iterations and three diffusion iterations. Bayer-dithered ASCII smoke uses a subtle white-cyan palette, or **Effect color** when selected. Only the active density bounds are painted; once the smoke has faded the overlay disappears and the animation ticker stops.
+**Mouse → Fluid** combines hover-driven stable-fluids smoke with a soft-body version of the wallpaper's own glyph cells. Pointer motion injects density and velocity; vorticity confinement, buoyancy, velocity/density diffusion, pressure projection, advection and decay form a fading trail. Glyph colour/luma builds a generic obstacle mask: smoke is damped inside the picture and reflected at its edges, where it pushes the soft body. There is no flower mask or video-specific shape.
 
-The solver is adapted from [asciifluid](https://github.com/excepterr/asciifluid), copyright © 2026 excepterr, under the MIT license. The attribution and MIT notice are retained in `contents/ui/fluid.js`. Jelly/chunk physics are not part of this smoke-only stage.
+Strong strokes and clicks dent the neighbour-spring lattice, open healing holes and tear off up to 24 rotating 7×7 chunks. Each chunk carries snapshots of the actual glyphs and photo colours, then flies, spins, falls and fades while the wounds heal. Full/video modes use the existing shader displacement (motion capped to its ±3-cell search) and encode holes in the displacement texture. Partial conversion redraws the original photo into damaged home cells before drawing moved glyphs, so holes reveal the photo rather than duplicating the picture.
+
+The fluid simulation uses typed arrays and at most 4800 cells, ten pressure iterations and three diffusion iterations. Jelly springs and hole healing run only in the active impact region plus three neighbour cells. Bayer-dithered ASCII smoke uses a subtle white-cyan palette, or **Effect color**. Smoke, jelly and chunks share bounded overlay geometry; once everything has settled the overlay disappears, the original picture is restored and the animation ticker stops.
+
+The fluid and jelly/chunk mechanics are adapted from [asciifluid](https://github.com/excepterr/asciifluid), copyright © 2026 excepterr, under the MIT license. Attribution and MIT notices are retained in `contents/ui/fluid.js` and `contents/ui/jelly.js`.
 
 The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery the simulation follows the **On battery** setting: full speed, 3/4, half (default) or paused.
 
