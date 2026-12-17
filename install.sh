@@ -185,6 +185,21 @@ RestartSec=3
 [Install]
 WantedBy=default.target
 EOF
+cat > "$UNIT_D/asciiwake-kwin-watch.service" <<EOF
+[Unit]
+Description=Keep ASCII Wake KWin cursor script loaded
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=$PREFIX/bin/asciiwake-load-script.sh --watch
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
 cat > "$HOME/.config/autostart/asciiwake-kwin-bridge.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -202,6 +217,11 @@ if systemctl --user enable --now asciiwake-bridge.service; then
   true
 else
   echo "WARN: the bridge service starts after the next login." >&2
+fi
+if systemctl --user enable --now asciiwake-kwin-watch.service; then
+  true
+else
+  echo "WARN: the KWin script watcher starts after the next login." >&2
 fi
 
 if [[ "$ENABLE" -eq 1 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then

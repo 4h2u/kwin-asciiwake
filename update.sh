@@ -173,6 +173,22 @@ install -Dm755 "$SOURCE/wallpaper/video_convert.py" "$SHARE/bridge/video_convert
 install -Dm755 "$SOURCE/wallpaper/grade.py" "$SHARE/bridge/grade.py"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$SOURCE/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
+cat > "$HOME/.config/systemd/user/asciiwake-kwin-watch.service" <<EOF
+[Unit]
+Description=Keep ASCII Wake KWin cursor script loaded
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=$PREFIX/bin/asciiwake-load-script.sh --watch
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user enable --now asciiwake-kwin-watch.service 2>/dev/null || true
 rm -rf "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 mkdir -p "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 cp -a "$SOURCE/wallpaper/org.fj.asciiwake/." "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/"

@@ -55,6 +55,7 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
     "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
     "$HOME/.config/autostart/asciiwake-kwin-bridge.desktop"
     "$UNIT_D/asciiwake-bridge.service"
+    "$UNIT_D/asciiwake-kwin-watch.service"
     "$PREFIX/bin/asciiwake-load-script.sh"
     "$PREFIX/bin/kwin-asciiwake-update"
   )
@@ -83,6 +84,7 @@ if systemctl --user disable --now kwin-alpha-check.timer 2>/dev/null; then
 fi
 if [[ "$DROPIN_ONLY" -eq 0 ]]; then
   systemctl --user disable --now asciiwake-bridge.service 2>/dev/null || true
+  systemctl --user disable --now asciiwake-kwin-watch.service 2>/dev/null || true
 fi
 for p in "${paths[@]}"; do
   rm -rf "$p"

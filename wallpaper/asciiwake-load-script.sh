@@ -10,6 +10,18 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/1000/bus}"
 SCRIPT="$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 
+# Keep the script (and the click effect) alive when KWin restarts. The oneshot
+# invocation below still exits after one successful load; --watch is only used
+# by the systemd user service.
+if [[ "${1:-}" == "--watch" ]]; then
+    while true; do
+        if ! qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded asciiwake-bridge 2>/dev/null | grep -q true; then
+            "$0" >/dev/null 2>&1 || true
+        fi
+        sleep 3
+    done
+fi
+
 effect_enabled="$(kreadconfig6 --file kwinrc --group Plugins --key asciiwakeclickEnabled 2>/dev/null     || grep -i '^asciiwakeclickEnabled=' "$HOME/.config/kwinrc" 2>/dev/null | cut -d= -f2     || true)"
 
 # KWin may still be starting at login (or just restarted). Both the effect and
