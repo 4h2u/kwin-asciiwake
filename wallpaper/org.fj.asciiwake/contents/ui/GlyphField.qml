@@ -20,8 +20,12 @@ Item {
     property int glyphSet: (typeof Cells.glyphSet === "number") ? Cells.glyphSet : 0
     property int densityLevels: (typeof Cells.levels === "number" && Cells.levels > 1) ? Cells.levels : 10
     property string glyphRamp: (typeof Cells.ramp === "string") ? Cells.ramp : " .:-=+*#%@"
-    property int columns: videoColumns > 0 ? videoColumns : Cells.cols
-    property int rows: videoRows > 0 ? videoRows : Cells.rows
+    property int columns: videoMode && videoBase.sourceColumns > 0
+                          ? videoBase.sourceColumns
+                          : (videoColumns > 0 ? videoColumns : Cells.cols)
+    property int rows: videoMode && videoBase.sourceRows > 0
+                       ? videoBase.sourceRows
+                       : (videoRows > 0 ? videoRows : Cells.rows)
     property string chars: Cells.chars
     property var colors: Cells.colors
     property var body: ({})
@@ -175,15 +179,7 @@ Item {
     function note(px, py) {
         if (videoPaused || covered)
             return
-        if (videoMode) {
-            if (width <= 0 || px < 0 || py < 0 || px > width || py > height) {
-                pointerX = -1
-                pointerY = -1
-                aimX = -1
-                aimY = -1
-                return
-            }
-        } else if (contentW <= 0 || px < contentX || py < contentY
+        if (contentW <= 0 || px < contentX || py < contentY
                 || px > contentX + contentW || py > contentY + contentH) {
             pointerX = -1
             pointerY = -1
@@ -329,10 +325,10 @@ Item {
         var now = Date.now()
         var damp = Math.pow(0.84, step)
         var pushing = hasPointer && (now - lastInput < 160)
-        var gx = videoMode ? 0 : contentX
-        var gy = videoMode ? 0 : contentY
-        var gcw = videoMode ? width / Math.max(1, columns) : cw
-        var gch = videoMode ? height / Math.max(1, rows) : ch
+        var gx = contentX
+        var gy = contentY
+        var gcw = cw
+        var gch = ch
 
         for (var key in body) {
             var b = body[key]
@@ -510,10 +506,10 @@ Item {
         if (burstLeft <= 0)
             return
         var band = Math.max(18 * fit, burstSpeed * 1.6)
-        var bgx = videoMode ? 0 : contentX
-        var bgy = videoMode ? 0 : contentY
-        var bgcw = videoMode ? width / Math.max(1, columns) : cw
-        var bgch = videoMode ? height / Math.max(1, rows) : ch
+        var bgx = contentX
+        var bgy = contentY
+        var bgcw = cw
+        var bgch = ch
         var minX = burstX - burstR - band
         var maxX = burstX + burstR + band
         var minY = burstY - burstR - band
@@ -590,10 +586,10 @@ Item {
 
     function stepWave() {
         if (Date.now() - lastInput < 160 && pointerX >= 0 && !overlayOnly && columns > 0) {
-            var gx = videoMode ? 0 : contentX
-            var gy = videoMode ? 0 : contentY
-            var gcw = videoMode ? width / Math.max(1, columns) : Math.max(0.001, cw)
-            var gch = videoMode ? height / Math.max(1, rows) : Math.max(0.001, ch)
+            var gx = contentX
+            var gy = contentY
+            var gcw = Math.max(0.001, cw)
+            var gch = Math.max(0.001, ch)
             waveImpulse(Math.floor((pointerX - gx) / gcw), Math.floor((pointerY - gy) / gch), 0.45)
         }
         if (waveLive <= 0)
@@ -714,7 +710,10 @@ Item {
 
     VideoField {
         id: videoBase
-        anchors.fill: parent
+        x: root.contentX
+        y: root.contentY
+        width: Math.max(1, root.contentW)
+        height: Math.max(1, root.contentH)
         visible: root.videoMode && !root.overlayOnly
         colorSource: root.videoLoop
         maskSource: root.videoMaskSource
@@ -834,7 +833,7 @@ Item {
             // glyph_png.py uses DejaVu Sans Mono Bold. Match its final 1x
             // weight without a FontLoader or a supersampled canvas buffer.
             ctx.font = root.fontWeight + " " + size + "px '" + root.family + "'"
-            ctx.textAlign = root.glyphSet === 0 ? "left" : "center"
+            ctx.textAlign = "left"
             ctx.textBaseline = "middle"
             var ox = overlay.x
             var oy = overlay.y
@@ -854,8 +853,13 @@ Item {
                 ctx.fillRect(lx - 1, ly - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.movedColor(root.colors[i], b.burst,
                     b.x * b.x + b.y * b.y > 0.01)
-                var glyphX = lx + b.x + (root.glyphSet === 0 ? 0 : root.cw / 2)
-                var glyphY = ly + b.y + root.ch * (root.glyphSet === 0 ? 0.55 : 0.5)
+                // Style 2 centres its high-resolution ramp fills just like the
+                // baked atlas. Its ASCII edge glyphs retain the old baseline.
+                var rampFill = root.renderedStyle === 2 && root.glyphRamp.indexOf(glyph) >= 0
+                var centred = root.glyphSet !== 0 || rampFill
+                ctx.textAlign = centred ? "center" : "left"
+                var glyphX = lx + b.x + (centred ? root.cw / 2 : 0)
+                var glyphY = ly + b.y + root.ch * (centred ? 0.5 : 0.55)
                 root.drawOverlayGlyph(ctx, glyph, glyphX, glyphY)
             }
             if (root.burstLeft > 0 && root.burstR > 0) {

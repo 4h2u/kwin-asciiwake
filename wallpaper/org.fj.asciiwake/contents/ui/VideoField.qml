@@ -38,6 +38,11 @@ Item {
     property var videoTexture: colourTexture
     property var displaceSource: null
     property real displaceScale: 3.0
+    // The converter honours Detail and uses 16:9 rows by default. Do not make
+    // the shader guess a fixed 300x188 grid: that distorts glyphs and samples
+    // the wrong source pixels whenever the converted dimensions differ.
+    readonly property int sourceColumns: colourLoop.implicitWidth
+    readonly property int sourceRows: colourLoop.implicitHeight
 
     Image {
         id: mask

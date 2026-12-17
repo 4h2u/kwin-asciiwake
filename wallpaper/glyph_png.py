@@ -519,7 +519,8 @@ def main() -> int:
         # Hand the analysis to glyph_cells.py, which runs right after this
         # and would otherwise repeat the same 6-10 s of work.
         write_index(Path(args.out).with_name("glyph-index.png"), grid.ids)
-        write_atlas(Path(args.out).with_name("edge-atlas.png"), grid.atlas)
+        atlas = grid.render_atlas if grid.render_atlas is not None else grid.atlas
+        write_atlas(Path(args.out).with_name("edge-atlas.png"), atlas)
         # glyph_cells.py reuses the index. The stamp stops an older 17-glyph
         # index being paired with this atlas. Style 1 with no overrides keeps
         # the old one-line count.

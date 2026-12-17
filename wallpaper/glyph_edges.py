@@ -41,6 +41,11 @@ GLYPHS = (
     "╸", "╹", "╺", "╻",
 )
 CELL = 16
+# Style 2 keeps the 16 px binary bitmaps for edge matching, but they throw away
+# too many CJK strokes when used as the visible texture. Render its ramp fills
+# separately at 64 px with the full alpha range. Edge cells are nearest-scaled
+# copies of the original masks, so their shape and crispness do not change.
+HYBRID_CELL = 64
 # Same characters as the shaded wallpaper. Style 2 appends these to the edge
 # atlas; the blank stays at index 0.
 RAMP = " .:-=+*#%@"
@@ -67,6 +72,8 @@ class EdgeGrid:
     glyphs: tuple[str, ...]
     atlas: np.ndarray
     filled: int
+    render_atlas: np.ndarray | None = None
+    render_fill_start: int = 0
 
 
 def _font_cell(px: int, font_path: str = FONT,
@@ -782,6 +789,19 @@ def index_stamp(style: int, glyph_count: int,
     return f"{style}:{glyph_count}:{th}:{co}{suffix}\n"
 
 
+def _draw_char_gray(ch: str, cell: int, font_path: str,
+                    font_scale: float) -> np.ndarray:
+    """Centre the real ink on a square cell without thresholding its alpha."""
+    font = ImageFont.truetype(font_path, max(4, round(cell * font_scale)))
+    img = Image.new("L", (cell, cell), 0)
+    if ch != " ":
+        box = font.getbbox(ch, anchor="lm")
+        x = cell / 2.0 - (box[0] + box[2]) / 2.0
+        y = cell / 2.0 - (box[1] + box[3]) / 2.0
+        ImageDraw.Draw(img).text((x, y), ch, font=font, fill=255, anchor="lm")
+    return np.asarray(img)
+
+
 def _draw_char(ch: str, cell: int = CELL, font_path: str = FONT,
                full_width: bool = False,
                font_scale: float | None = None) -> np.ndarray:
@@ -797,13 +817,8 @@ def _draw_char(ch: str, cell: int = CELL, font_path: str = FONT,
     # on a square canvas at the same font scale glyph_png.py uses and keep the
     # ink bbox centred, so the atlas matches the Shaded rendering.
     hi = max(64, cell * 10)
-    font = ImageFont.truetype(font_path, max(4, round(hi * font_scale)))
-    img = Image.new("L", (hi, hi), 0)
-    if ch != " ":
-        box = font.getbbox(ch, anchor="lm")
-        x = hi / 2.0 - (box[0] + box[2]) / 2.0
-        y = hi / 2.0 - (box[1] + box[3]) / 2.0
-        ImageDraw.Draw(img).text((x, y), ch, font=font, fill=255, anchor="lm")
+    gray = _draw_char_gray(ch, hi, font_path, font_scale)
+    img = Image.fromarray(gray, "L")
     small = np.asarray(img.resize((cell, cell), Image.Resampling.BOX))
     return (small >= _INK_CUTOFF).astype(np.uint8)
 
@@ -861,7 +876,9 @@ def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
     that already have an edge id are not touched, so the contour stays the
     distance-map match.
     """
-    glyphs, bitmaps = rasterize()
+    edge_glyphs, bitmaps = rasterize()
+    edge_count = len(edge_glyphs)
+    glyphs = edge_glyphs
     if glyphs != grid.glyphs:
         cell = int(grid.atlas.shape[0])
         bitmaps = np.stack([
@@ -882,6 +899,18 @@ def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
             count=int(empty.size),
         )
         flat[empty] = repl
+    # Only Style 2 reaches this function. Its display atlas may be large, but
+    # `atlas` and `ids` stay at the original 16 px matching resolution.
+    scale = 1.2 if font_scale is None else font_scale
+    rendered = []
+    for i, ch in enumerate(combined):
+        if i < edge_count:
+            cell = Image.fromarray(bitmaps[i] * 255, "L").resize(
+                (HYBRID_CELL, HYBRID_CELL), Image.Resampling.NEAREST)
+            rendered.append(np.asarray(cell))
+        else:
+            rendered.append(_draw_char_gray(ch, HYBRID_CELL, font_path, scale))
+    render_atlas = np.concatenate(rendered, axis=1)
     return EdgeGrid(
         cols=grid.cols,
         rows=grid.rows,
@@ -889,6 +918,8 @@ def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
         glyphs=combined,
         atlas=atlas_image(bitmaps),
         filled=int((ids > 0).sum()),
+        render_atlas=render_atlas,
+        render_fill_start=edge_count,
     )
 
 
@@ -916,12 +947,14 @@ def render_png(
 ) -> Image.Image:
     """Black plate, each chosen bitmap tinted with that cell's ink colour.
 
-    Same placement as a per-cell paste: scale 2, nearest resize into the
-    rounded cell box, then nearest back to the PNG. Glyph sizes repeat, so
-    each bitmap is resized once per box size instead of once per cell.
+    Same placement as a per-cell paste: scale 2, resize into the rounded cell
+    box, then nearest back to the PNG. Edge masks stay nearest; high-resolution
+    ramp fills use Lanczos. Glyph sizes repeat, so each bitmap is resized once
+    per box size instead of once per cell.
     """
     rows, cols = grid.ids.shape
-    cell = int(grid.atlas.shape[0])
+    atlas = grid.render_atlas if grid.render_atlas is not None else grid.atlas
+    cell = int(atlas.shape[0])
     scale = 2
     cw = png_w / cols
     ch = png_h / rows
@@ -929,7 +962,6 @@ def render_png(
     x1 = [round((c + 1) * cw * scale) for c in range(cols)]
     y0 = [round(r * ch * scale) for r in range(rows)]
     y1 = [round((r + 1) * ch * scale) for r in range(rows)]
-    atlas = grid.atlas
     cache: dict[tuple[int, int, int], np.ndarray] = {}
     big = np.zeros((png_h * scale, png_w * scale, 3), dtype=np.uint8)
     ink = np.asarray(colors, dtype=np.float32)
@@ -952,8 +984,12 @@ def render_png(
             glyph = cache.get(key)
             if glyph is None:
                 bm = atlas[:, gid * cell:(gid + 1) * cell]
+                resample = (Image.Resampling.LANCZOS
+                            if grid.render_atlas is not None
+                            and gid >= grid.render_fill_start
+                            else Image.Resampling.NEAREST)
                 glyph = np.asarray(
-                    Image.fromarray(bm, "L").resize((width, height), Image.Resampling.NEAREST)
+                    Image.fromarray(bm, "L").resize((width, height), resample)
                 )
                 cache[key] = glyph
             tint = (glyph.astype(np.float32) * (1.0 / 255.0))[..., None]

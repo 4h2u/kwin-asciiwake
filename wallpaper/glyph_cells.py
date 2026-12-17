@@ -150,14 +150,17 @@ def main() -> int:
                 grid = EdgeGrid(cols, rows, ids, glyphs, atlas_image(bitmaps), int((ids > 0).sum()))
         if grid is None:
             grid = convert_image(src, cols, rows, **kw)
-            if args.style == 2:
-                grid = shade_grid(
-                    grid, chars, ramp, font_path=glyph_set.font,
-                    full_width=glyph_set.full_width,
-                    font_scale=glyph_set.font_scale)
+        if args.style == 2:
+            # Also rebuild the high-resolution display atlas on the cached
+            # index path. The 16 px matching bitmap alone is not enough.
+            grid = shade_grid(
+                grid, chars, ramp, font_path=glyph_set.font,
+                full_width=glyph_set.full_width,
+                font_scale=glyph_set.font_scale)
         chars = [grid.glyphs[int(i)] for i in grid.ids.reshape(-1)]
         write_index(out.with_name("glyph-index.png"), grid.ids)
-        write_atlas(out.with_name("edge-atlas.png"), grid.atlas)
+        atlas = grid.render_atlas if grid.render_atlas is not None else grid.atlas
+        write_atlas(out.with_name("edge-atlas.png"), atlas)
         out.with_name("edge-glyph-count.txt").write_text(
             index_stamp(args.style, len(grid.glyphs),
                         args.edge_threshold, args.edge_colors, glyph_set.index),
