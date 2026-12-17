@@ -449,6 +449,16 @@ def _dilate(mask: np.ndarray) -> np.ndarray:
     return out
 
 
+def _erode(mask: np.ndarray) -> np.ndarray:
+    pad = np.pad(mask, 1, constant_values=False)
+    h, w = mask.shape
+    out = mask.copy()
+    for dy in range(3):
+        for dx in range(3):
+            out &= pad[dy:dy + h, dx:dx + w]
+    return out
+
+
 def collapse_parallel(mask: np.ndarray, gap: int = 5) -> np.ndarray:
     """One line when a stroke's two borders landed a few pixels apart."""
     if not mask.any():
@@ -700,6 +710,76 @@ def drop_isolates(ids: np.ndarray) -> np.ndarray:
     return out
 
 
+def line_art_mask(rgb: np.ndarray, threshold: int) -> np.ndarray:
+    """Continuous ink support: thin strokes plus one-pixel blob boundaries."""
+    gray = Image.fromarray(rgb, "RGB").convert("L").filter(ImageFilter.GaussianBlur(0.55))
+    luma = np.asarray(gray, dtype=np.float32) / 255.0
+    pad = np.pad(luma, 1, mode="edge")
+    gx = pad[1:-1, 2:] - pad[1:-1, :-2]
+    gy = pad[2:, 1:-1] - pad[:-2, 1:-1]
+    magnitude = np.hypot(gx, gy)
+    sensitivity = 0.70
+    strong = (luma < 0.38) | (magnitude > 0.16 + threshold * 0.02)
+    weak = (luma < sensitivity) | (magnitude > 0.05 + threshold * 0.01)
+    ink = strong.copy()
+    for _ in range(4):
+        ink |= _dilate(ink) & weak
+    # A filled black tail/ear contributes its outline, never a solid block.
+    boundary = ink & ~_erode(ink)
+    boundary |= suggestive_valleys(rgb, max(0.65, threshold / 3.0))
+    return thin_width(boundary)
+
+
+def line_art_ids(mask: np.ndarray, cols: int, rows: int, cell: int = CELL) -> np.ndarray:
+    """Map cell-border crossings to connected existing box-drawing glyphs."""
+    cells = _cells(mask, cols, rows, cell)
+    ids = np.zeros((rows, cols), dtype=np.uint8)
+    glyphs, _ = rasterize()
+    for row in range(rows):
+        for col in range(cols):
+            current = cells[row, col]
+            if not current.any():
+                continue
+            north = bool(current[:2, 2:-2].any())
+            south = bool(current[-2:, 2:-2].any())
+            west = bool(current[2:-2, :2].any())
+            east = bool(current[2:-2, -2:].any())
+            count = north + south + west + east
+            glyph = ""
+            if count == 4:
+                glyph = "┼"
+            elif count == 3:
+                glyph = "┴" if not south else "┬" if not north else "├" if not west else "┤"
+            elif north and south:
+                glyph = "│"
+            elif west and east:
+                glyph = "─"
+            elif count == 2:
+                if north and east: glyph = "└"
+                elif north and west: glyph = "┘"
+                elif south and east: glyph = "┌"
+                elif south and west: glyph = "┐"
+            elif count == 1:
+                glyph = "╵" if north else "╷" if south else "╴" if west else "╶"
+            if not glyph:
+                # Curved/interior fragments still get a full cell-spanning
+                # dominant direction rather than a non-tiling short stub.
+                ys, xs = np.nonzero(current)
+                dx = int(xs.max()) - int(xs.min())
+                dy = int(ys.max()) - int(ys.min())
+                if max(dx, dy) < 2:
+                    glyph = "┼"
+                elif dx > dy * 1.8:
+                    glyph = "─"
+                elif dy > dx * 1.8:
+                    glyph = "│"
+                else:
+                    corr = float(np.corrcoef(xs.astype(np.float32), ys.astype(np.float32))[0, 1])
+                    glyph = "╲" if corr >= 0 else "╱"
+            ids[row, col] = glyphs.index(glyph)
+    return ids
+
+
 def convert_array(
     rgb: np.ndarray,
     cols: int,
@@ -724,13 +804,17 @@ def convert_array(
     k = max(2, min(8, int(colors)))
     # Full grid, not half resolution: a 1-2 px stroke has to survive quantize.
     # Denoise is a speckle pass, not a mode filter, so it does not eat that stroke.
+    if line_art:
+        edges = line_art_mask(work, threshold)
+        ids = line_art_ids(edges, cols, rows, cell)
+        return EdgeGrid(
+            cols=cols, rows=rows, ids=ids, glyphs=glyphs,
+            atlas=atlas_image(bitmaps), filled=int((ids > 0).sum()))
     labels, _palette = quantize(work, k)
     ridges = transfer_mask(thin_ridges(src), work.shape[0], work.shape[1])
     protect = _line_pixels(labels) | ridges
     labels = denoise(labels, _palette, denoise_radius, protect=protect)
     edges = label_edges(labels, work, MIN_CONTRAST)
-    if line_art:
-        edges |= suggestive_valleys(work)
     edges = merge_ridges(edges, thin_width(ridges))
     edges = collapse_parallel(thin_width(edges))
     # Glyph maps exclude the blank. A claimed cell stores that index plus one.
@@ -760,7 +844,7 @@ def convert_array(
     )
 
 
-def suggestive_valleys(rgb: np.ndarray) -> np.ndarray:
+def suggestive_valleys(rgb: np.ndarray, contrast_scale: float = 1.0) -> np.ndarray:
     """2D image-space dark-valley lines inspired by DeCarlo et al. (2003).
 
     A circular window approximates the paper's diffuse-shading valley test.
@@ -786,7 +870,7 @@ def suggestive_valleys(rgb: np.ndarray) -> np.ndarray:
             maximum = np.maximum(maximum, neighbor)
             minimum = np.minimum(minimum, neighbor)
             darker += neighbor < luma - 0.01
-    contrast = 0.25 * (radius / 4.0)
+    contrast = 0.25 * (radius / 4.0) * contrast_scale
     valleys = ((darker <= int(samples * 0.2))
                & (maximum - luma >= contrast)
                & (luma <= minimum + 0.025))
