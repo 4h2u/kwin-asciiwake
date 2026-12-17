@@ -87,6 +87,58 @@ CONVERT_LOCK = asyncio.Lock()
 VIDEO_LOCK = asyncio.Lock()
 VIDEO_GENERATION = 0
 VIDEO_ACTIVE_KEY = ""
+
+
+def load_video_cache(key: str) -> dict | None:
+    """Read the persistent video sidecar only if source and outputs still match."""
+    if not key:
+        return None
+    try:
+        data = json.loads((PLUGIN / "video-cache.json").read_text())
+        source = Path(data["source"])
+        stat = source.stat()
+        if (data.get("key") != key
+                or int(data["mtime_ns"]) != stat.st_mtime_ns
+                or int(data["size"]) != stat.st_size):
+            return None
+        if not Path(data["loop"]).is_file() or not Path(data["index"]).is_file():
+            return None
+        return data
+    except (OSError, KeyError, ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def save_video_cache(key: str, source: Path, loop: Path, index: Path) -> dict:
+    stat = source.stat()
+    data = {"key": key, "source": str(source), "mtime_ns": stat.st_mtime_ns,
+            "size": stat.st_size, "loop": str(loop), "index": str(index)}
+    target = PLUGIN / "video-cache.json"
+    temporary = PLUGIN / "video-cache.json.tmp"
+    temporary.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+    temporary.replace(target)
+    return data
+
+
+def cache_video_payload(data: dict) -> dict:
+    return {"videoCache": True, "videoReady": data["loop"],
+            "videoGlyphIndex": data["index"], "videoLineKey": data["key"],
+            "source": data["source"]}
+
+
+def prune_video_files(loop: Path, index: Path, mask: Path) -> None:
+    for pattern, current in (("video-loop-*.webp", loop),
+                             ("video-line-index-*.webp", index),
+                             ("video-mask-*.png", mask)):
+        files = sorted(PLUGIN.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
+        kept_previous = False
+        for old in files:
+            if old == current:
+                continue
+            # Keep at most one previous fallback beside the current hash.
+            if not kept_previous:
+                kept_previous = True
+                continue
+            old.unlink(missing_ok=True)
 POLL_MIN, POLL_MAX, POLL_DEFAULT = 16, 33, 16
 POLL_MS = POLL_DEFAULT
 # Newest convert request seen. A request that was overtaken while it waited
@@ -595,7 +647,13 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         script = TOOLS / "video_convert.py"
         if not script.is_file():
             script = Path(__file__).resolve().parent / "video_convert.py"
-        stamp = f"{int(time.time())}-{hashlib.sha1(source.encode()).hexdigest()[:6]}"
+        cached = load_video_cache(line_key)
+        if cached is not None:
+            await broadcast(cache_video_payload(cached))
+            return
+        stat = source_path.stat()
+        fingerprint = f"{line_key}:{stat.st_mtime_ns}:{stat.st_size}:av3"
+        stamp = hashlib.sha256(fingerprint.encode()).hexdigest()[:16]
         out = PLUGIN / f"video-loop-{stamp}.webp"
         await broadcast({"videoConverting": True, "source": source})
         if not source_path.is_file() or not script.is_file():
@@ -646,12 +704,16 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
             VIDEO_ACTIVE_KEY = ""
         mask_out = PLUGIN / f"video-mask-{stamp}.png"
         if ok:
+            if line_key:
+                save_video_cache(line_key, source_path, out, line_out)
             neutral = PLUGIN / "video-mask-neutral.png"
             if neutral.is_file():
                 mask_out.write_bytes(neutral.read_bytes())
             frame = PLUGIN / ".video-frame.png"
             frame.unlink(missing_ok=True)
-            (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
+            if mask_out.is_file():
+                (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
+            prune_video_files(out, line_out, mask_out)
         await broadcast({"videoConverted": ok,
                          "videoReady": str(out) if ok else "",
                           "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
@@ -675,6 +737,15 @@ async def ws_handler(ws) -> None:
     if ON_BATTERY is not None:
         await ws.send(json.dumps({"battery": ON_BATTERY}))
     await ws.send(json.dumps({"covered": COVERED, "paused": bool(PAUSED)}))
+    try:
+        # Only this style-agnostic cache key is persisted; the dialog's legacy
+        # config value is not read here. QML sends its current key on Apply.
+        cached = json.loads((PLUGIN / "video-cache.json").read_text())
+        cached = load_video_cache(str(cached.get("key", "")))
+        if cached is not None:
+            await ws.send(json.dumps(cache_video_payload(cached)))
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
     try:
         async for raw in ws:
             try:

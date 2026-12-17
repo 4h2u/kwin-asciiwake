@@ -92,7 +92,7 @@ Kirigami.FormLayout {
                     edgeColors: edgeColorsSpin.value,
                     videoLineKey: path + "|" + detail + "|auto|" + root.cfg_Style
                                   + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
-                                  + "|av2"
+                                  + "|av3"
                 }))
             } else {
                 videoStatus.text = "Bridge is not running."
@@ -115,9 +115,9 @@ Kirigami.FormLayout {
             try {
                 var p = JSON.parse(message)
                 if (p.videoReady) {
-                    videoLoopField.text = p.videoReady
-                    root.cfg_VideoGlyphIndex = p.videoGlyphIndex || ""
-                    root.cfg_VideoLineKey = p.videoLineKey || ""
+                    videoLoopField.text = p.source || videoLoopField.text
+                    root.cfg_VideoGlyphIndex = ""
+                    root.cfg_VideoLineKey = ""
                     root.cfg_VideoLineSource = p.source || ""
                     videoEnabledBox.checked = true
                     videoStatus.text = "Video converted."
