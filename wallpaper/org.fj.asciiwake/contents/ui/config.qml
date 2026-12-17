@@ -24,6 +24,7 @@ Kirigami.FormLayout {
     property int cfg_Conversion: 0
     property int cfg_Style: 0
     property int cfg_GlyphSet: 0
+    property bool cfg_RandomGlyphs: false
     property alias cfg_EdgeThreshold: edgeThresholdSpin.value
     property alias cfg_EdgeColors: edgeColorsSpin.value
     property alias cfg_Rows: rowsSpin.value
@@ -239,6 +240,20 @@ Kirigami.FormLayout {
         currentIndex: root.cfg_GlyphSet
         onActivated: root.cfg_GlyphSet = currentIndex
         enabled: root.cfg_Style !== 1
+    }
+    CheckBox {
+        id: randomGlyphsBox
+        Kirigami.FormData.label: "Glyph variation:"
+        text: "Random glyphs"
+        checked: root.cfg_RandomGlyphs
+        onClicked: root.cfg_RandomGlyphs = checked
+        enabled: root.cfg_Style !== 1
+    }
+    Label {
+        visible: randomGlyphsBox.checked && root.cfg_Style !== 1
+        text: "Different characters within matching brightness bands; stable for the same image and settings. Also applies to video. New random layout does not reroll glyphs."
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
     }
     SpinBox {
         id: edgeThresholdSpin
@@ -512,7 +527,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, and Style rebuild only after Apply or OK, and only if one of those changed. Shaded is the brightness ramp. Edges only draws outlines of flat colours. Edges + shading keeps those outlines and fills the other cells from the same ramp. Edge threshold and Edge colours apply to both edge styles, static images only, and also rebuild after Apply. Detail is the cell count of the longer side, 24–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, Style, and Random glyphs rebuild only after Apply or OK, and only if one of those changed. Shaded is the brightness ramp. Random glyphs varies characters inside ten measured ink-coverage bands and also works in video mode. Edges only ignores it. Edges + shading keeps outlines and randomizes only the fill glyphs. Edge threshold and Edge colours apply to both edge styles, static images only, and also rebuild after Apply. Detail is the cell count of the longer side, 24–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

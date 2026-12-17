@@ -18,6 +18,10 @@ The fragment shader samples a low-resolution colour video/loop. `atlasMode`
 `glyphMode` 0 is that luma ramp. `glyphMode` 1 reads a glyph id from
 `glyphIndexTexture` and samples that cell of the atlas. Style 1's atlas is
 edge glyphs. Style 2's atlas is those glyphs plus the brightness ramp, and
-`atlasLevels` is the combined count. Static images only.
+`atlasLevels` is the combined count. Random static Shaded images also use mode
+1, with their measured pool in `density-atlas.png`. `glyphMode` 2 is the video
+random mode: a stable cell hash selects within one of ten equal-count coverage
+bands, using `randomSeed` and the same sorted pool. No per-frame index upload is
+needed.
 
 QML resolves the `.qsb` files next to `VideoField.qml` (`contents/ui/shaders/`).

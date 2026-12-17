@@ -265,7 +265,10 @@ WallpaperItem {
             style,
             root.clampRows(root.configuration.Rows),
             root.clampPartialStyle(root.configuration.PartialStyle),
-            root.clampGlyphSet(root.configuration.GlyphSet)
+            root.clampGlyphSet(root.configuration.GlyphSet),
+            style !== 1 && (root.configuration.RandomGlyphs === true
+                            || String(root.configuration.RandomGlyphs) === "true"
+                            || Number(root.configuration.RandomGlyphs) === 1) ? 1 : 0
         ]
         if (style > 0) {
             parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
@@ -289,11 +292,12 @@ WallpaperItem {
             rows: Number(parts[10]),
             partialStyle: Number(parts[11]),
             glyphSet: Number(parts[12]),
+            randomGlyphs: Number(parts[13]),
             seq: (root.convertSeq += 1)
         }
-        if (parts.length > 14) {
-            body.edgeThreshold = Number(parts[13])
-            body.edgeColors = Number(parts[14])
+        if (parts.length > 15) {
+            body.edgeThreshold = Number(parts[14])
+            body.edgeColors = Number(parts[15])
         }
         return body
     }

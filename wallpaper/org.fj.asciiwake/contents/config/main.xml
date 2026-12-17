@@ -53,6 +53,10 @@
       <label>Brightness glyph set, 0 ASCII, 1 Kanji, 2 Katakana, 3 Hiragana, 4 Blocks</label>
       <default>0</default>
     </entry>
+    <entry name="RandomGlyphs" type="Bool">
+      <label>Use deterministic random glyphs within each brightness band</label>
+      <default>false</default>
+    </entry>
     <entry name="EdgeThreshold" type="Int">
       <label>Edge pixels a cell needs before it takes an edge glyph</label>
       <default>3</default>

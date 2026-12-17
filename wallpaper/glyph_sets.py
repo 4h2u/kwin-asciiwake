@@ -47,6 +47,45 @@ GLYPH_SETS = (
 )
 
 
+# Source pools for the optional random mode. glyph_random.py checks every
+# codepoint against the real font and sorts the pool by measured ink coverage.
+# Keep these as characters rather than glyph ids: the QML overlay uses the same
+# strings as the baked image. There are at most 128 entries per pool.
+_KANJI_POOL = (
+    " 一二三四五六七八九十"
+    "百千万上下左右中大小"
+    "日月火水木金土山川田"
+    "森林石空海花草雨雪風"
+    "天星雲電気車駅学先生"
+    "本語国人心手足目耳口"
+    "体力男女父母子供友達"
+    "読書食飲歩走開閉龍"
+)
+_KATAKANA_POOL = (
+    " ・ーァアィイゥウェエォオカガキギクグケゲコゴ"
+    "サザシジスズセゼソゾタダチヂッツヅテデトド"
+    "ナニヌネノハバパヒビピフブプヘベペホボポ"
+    "マミムメモャヤュユョヨラリルレロヮワヰヱヲン"
+)
+_HIRAGANA_POOL = (
+    " ・ーぁあぃいぅうぇえぉおかがきぎくぐけげこご"
+    "さざしじすずせぜそぞただちぢっつづてでとど"
+    "なにぬねのはばぱひびぴふぶぷへべぺほぼぽ"
+    "まみむめもゃやゅゆょよらりるれろゎわゐゑをん"
+)
+_BLOCK_POOL = (
+    " " + "".join(chr(cp) for cp in range(0x2580, 0x25A0))
+    + "■□▢▣▤▥▦▧▨▩▪▫▬▭▮▯▰▱◆◇○●◐◑◒◓◔◕"
+)
+RANDOM_POOLS = (
+    "".join(chr(cp) for cp in range(32, 127)),
+    _KANJI_POOL,
+    _KATAKANA_POOL,
+    _HIRAGANA_POOL,
+    _BLOCK_POOL,
+)
+
+
 def clamp_glyph_set(value) -> int:
     try:
         index = int(value)

@@ -31,8 +31,9 @@ Item {
     property real atlasMode: 0
     property real atlasLevels: 10
     // 0 keeps the luma ramp. 1 reads a glyph id from glyphIndexSource.
-    // Video leaves this at 0.
+    // 2 hashes the cell into one of ten coverage bands (random video mode).
     property real glyphMode: 0
+    property real randomSeed: 0
     property real tintHue: -1
     property url glyphIndexSource: ""
     property var videoTexture: colourTexture
@@ -227,6 +228,7 @@ Item {
         property real edgeBoost: root.edgeBoost
         property real dither: root.dither
         property real glyphMode: root.glyphMode
+        property real randomSeed: root.randomSeed
         property real tintHue: root.tintHue
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"

@@ -19,6 +19,7 @@ layout(std140, binding = 0) uniform buf {
     float dither;
     float glyphMode;
     float tintHue;
+    float randomSeed;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -85,6 +86,27 @@ float atlasInkIndexed(vec2 local, vec2 src) {
     vec2 auv = (vec2(g * cellPx.x, 0.0) + localPx) / atlasSize;
     return texture(atlasTexture, auv).r;
 }
+float randomHash(vec2 src) {
+    vec3 p = fract(vec3(src.xyx) * 0.1031 + randomSeed);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+// Random video glyphs use the same ten equal-count coverage bands as Python.
+// Static random images use glyphMode 1 so their ids exactly match glyphcells.js.
+float atlasInkRandom(vec2 local, float luma, vec2 src) {
+    float levels = max(atlasLevels, 2.0);
+    float rank = texture(lutTexture, vec2((clamp(luma, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).r;
+    rank = clamp(rank, 0.0, 1.0);
+    float band = clamp(floor(rank * 9.0 + 0.5), 0.0, 9.0);
+    float start = floor(band * levels / 10.0);
+    float end = max(start + 1.0, floor((band + 1.0) * levels / 10.0));
+    float g = min(end - 1.0, start + floor(randomHash(src) * (end - start)));
+    vec2 cellPx = vec2(atlasSize.x / levels, atlasSize.y);
+    vec2 localPx = clamp(local, vec2(0.0), vec2(1.0)) * cellPx;
+    localPx = clamp(localPx, vec2(0.5), cellPx - vec2(0.5));
+    vec2 auv = (vec2(g * cellPx.x, 0.0) + localPx) / atlasSize;
+    return texture(atlasTexture, auv).r;
+}
 vec2 cellOffset(vec2 src) {
     vec4 dtex = texture(displaceTexture, (src + 0.5) / grid);
     if (dtex.b < 0.1)
@@ -133,9 +155,11 @@ void main() {
                     e += abs(cellLuma(src + vec2(0.0, 1.0)) - cellLuma(src + vec2(0.0, -1.0)));
                     inkLuma = clamp(inkLuma + min(e * edgeBoost, 0.35), 0.0, 1.0);
                 }
-                // Uniform branch: style 0 must not sample the index texture.
+                // Ramp mode must not sample the index texture.
                 float ink;
-                if (glyphMode > 0.5)
+                if (glyphMode > 1.5)
+                    ink = atlasInkRandom(local, inkLuma, src);
+                else if (glyphMode > 0.5)
                     ink = atlasInkIndexed(local, src);
                 else
                     ink = atlasInkLocal(local, inkLuma, src);

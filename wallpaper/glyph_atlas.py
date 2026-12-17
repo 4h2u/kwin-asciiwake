@@ -235,6 +235,8 @@ def main() -> int:
     ap.add_argument("--font", default=None)
     ap.add_argument("--ramp", default=None,
                     help="custom brightness ramp (overrides the selected set)")
+    ap.add_argument("--random-glyphs", action="store_true",
+                    help="use the full coverage-sorted pool instead of the fixed ramp")
     ap.add_argument("--px", type=int, default=None)
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview", default="")
@@ -255,15 +257,24 @@ def main() -> int:
         glyph_set = get_glyph_set(args.glyph_set)
     except GlyphSetError as exc:
         ap.error(str(exc))
-    ramp = glyph_set.ramp if args.ramp is None else args.ramp
+    if args.random_glyphs:
+        from glyph_random import fitted_font_scale, get_random_pool
+
+        ramp = get_random_pool(glyph_set) if args.ramp is None else args.ramp
+    else:
+        ramp = glyph_set.ramp if args.ramp is None else args.ramp
     if not ramp:
         ap.error("glyph ramp must not be empty")
     font = glyph_set.font if args.font is None else args.font
-    px = glyph_set.atlas_px if args.px is None else args.px
+    if args.px is None and args.random_glyphs:
+        px = round(CELL * fitted_font_scale(glyph_set, ramp))
+    else:
+        px = glyph_set.atlas_px if args.px is None else args.px
     gray, chosen = render_glyphs(font, px, CELL, ramp)
     out = Path(args.out)
     legacy_default = (
         glyph_set.index == 0 and args.font is None and args.ramp is None
+        and not args.random_glyphs
         and px == 34
     )
     write_png(out, gray, len(ramp) * CELL, CELL, legacy_default)

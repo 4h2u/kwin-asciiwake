@@ -16,6 +16,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from glyph_fit import fit_grid, ink_and_fill, source_size
+from glyph_random import (
+    fitted_font_scale, get_random_pool, randomize_chars, selection_seed,
+)
 from glyph_sets import GlyphSetError, get_glyph_set
 
 RAMP = " .:-=+*#%@"
@@ -435,6 +438,8 @@ def main() -> int:
                     help="0 ASCII, 1 Kanji, 2 Katakana, 3 Hiragana, 4 Blocks")
     ap.add_argument("--ramp", default=None,
                     help="custom brightness ramp (overrides the selected set)")
+    ap.add_argument("--random-glyphs", action="store_true",
+                    help="vary glyphs deterministically within ten coverage bands")
     ap.add_argument("--scale", type=int, default=2,
                     help="render factor (2 = render at 2x, then downsample)")
     ap.add_argument("--partial-out", default="",
@@ -490,6 +495,12 @@ def main() -> int:
     order = sorted(range(count), key=lums.__getitem__)
     for rank, i in enumerate(order):
         chars[i] = ramp[round(rank / (count - 1) * (len(ramp) - 1))]
+    random_glyphs = args.random_glyphs and args.style != 1
+    pool = get_random_pool(glyph_set) if random_glyphs else ""
+    font_scale = fitted_font_scale(glyph_set, pool) if random_glyphs else glyph_set.font_scale
+    if random_glyphs:
+        chars = randomize_chars(
+            chars, ramp, pool, selection_seed(raw, glyph_set, cols, rows, args.style, pool))
     if count > 8:
         cutoff = sorted(lums)[int(count * 0.88)]
         for i, lum in enumerate(lums):
@@ -510,12 +521,13 @@ def main() -> int:
         kw = edge_overrides(args.edge_threshold, args.edge_colors)
         grid = convert_image(args.image, cols, rows, **kw)
         if args.style == 2:
-            # chars is the style 0 ramp. Empty edge cells take that glyph;
+            # chars is the style 0 assignment. Empty edge cells take that glyph;
             # a cell that already matched an edge glyph keeps it.
             grid = shade_grid(
-                grid, chars, ramp, font_path=glyph_set.font,
+                grid, chars, pool if random_glyphs else ramp,
+                font_path=glyph_set.font,
                 full_width=glyph_set.full_width,
-                font_scale=glyph_set.font_scale)
+                font_scale=font_scale, dedup=not random_glyphs)
         # Hand the analysis to glyph_cells.py, which runs right after this
         # and would otherwise repeat the same 6-10 s of work.
         write_index(Path(args.out).with_name("glyph-index.png"), grid.ids)
@@ -526,21 +538,24 @@ def main() -> int:
         # the old one-line count.
         Path(args.out).with_name("edge-glyph-count.txt").write_text(
             index_stamp(args.style, len(grid.glyphs),
-                        args.edge_threshold, args.edge_colors, glyph_set.index),
+                        args.edge_threshold, args.edge_colors, glyph_set.index,
+                        random_glyphs),
             encoding="utf-8")
         img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
     else:
-        font_px = max(4, round(ch * scale * glyph_set.font_scale))
+        font_px = max(4, round(ch * scale * font_scale))
         font = ImageFont.truetype(glyph_set.font, font_px)
-        if glyph_set.index:
+        fit_chars = pool if random_glyphs else ramp
+        if glyph_set.index or random_glyphs:
             cell_w = max(1, int(cw * scale))
             cell_h = max(1, int(ch * scale))
             # Rounding a small CJK cell up can otherwise add one pixel too
             # many. Fit the worst real glyph box, keeping one shared font.
             while font_px > 4:
-                boxes = [font.getbbox(ch, anchor="lm") for ch in ramp if ch != " "]
-                if all(box[2] - box[0] <= cell_w
-                       and box[3] - box[1] <= cell_h for box in boxes):
+                boxes = [font.getbbox(ch, anchor="lm") for ch in fit_chars if ch != " "]
+                margin = 2 if random_glyphs else 0
+                if all(box[2] - box[0] <= cell_w - margin
+                       and box[3] - box[1] <= cell_h - margin for box in boxes):
                     break
                 font_px -= 1
                 font = ImageFont.truetype(glyph_set.font, font_px)
@@ -554,9 +569,9 @@ def main() -> int:
                 ink, _fill = rgbs[i]
                 x = c * cw * scale
                 y = (r * ch + ch * 0.55) * scale
-                if glyph_set.index:
-                    # Centre the actual ink, not the font's ascender box. CJK
-                    # and block glyphs otherwise cross a rounded cell edge.
+                if glyph_set.index or random_glyphs:
+                    # Centre the actual ink, not the font's ascender box. CJK,
+                    # blocks and random ASCII otherwise cross a rounded cell edge.
                     box = font.getbbox(chars[i], anchor="lm")
                     x = (c + 0.5) * cw * scale - (box[0] + box[2]) / 2
                     y = (r + 0.5) * ch * scale - (box[1] + box[3]) / 2
@@ -564,6 +579,13 @@ def main() -> int:
 
         if scale > 1:
             img = img.resize((png_w, png_h), Image.Resampling.NEAREST)
+    if random_glyphs and args.style == 0:
+        import numpy as np
+        from glyph_edges import write_index
+
+        index = {ch: i for i, ch in enumerate(pool)}
+        ids = np.asarray([index[ch] for ch in chars], dtype=np.uint8).reshape(rows, cols)
+        write_index(Path(args.out).with_name("glyph-index.png"), ids)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)

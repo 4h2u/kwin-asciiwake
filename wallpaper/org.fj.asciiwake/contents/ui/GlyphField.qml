@@ -10,12 +10,15 @@ Item {
     property int videoColumns: 0
     property int videoRows: 0
     // 1 edges only, 2 edges plus shading, after a conversion wrote glyph ids.
-    // 0 is the luma ramp. Both edge styles sample the index texture.
+    // 0 is the luma ramp. Edge styles and random Shaded sample the index texture.
     property int renderedStyle: {
         var s = (typeof Cells.style === "number") ? Cells.style : 0
         return (s === 1 || s === 2) ? s : 0
     }
-    property bool glyphIndexed: renderedStyle === 1 || renderedStyle === 2
+    property bool randomGlyphs: (typeof Cells.randomGlyphs === "boolean")
+                                && Cells.randomGlyphs && renderedStyle !== 1
+    property bool glyphIndexed: renderedStyle === 1 || renderedStyle === 2 || randomGlyphs
+    property real randomSeed: (typeof Cells.randomSeed === "number") ? Cells.randomSeed : 0
     property int edgeGlyphs: (typeof Cells.glyphCount === "number" && Cells.glyphCount > 1) ? Cells.glyphCount : 17
     property int glyphSet: (typeof Cells.glyphSet === "number") ? Cells.glyphSet : 0
     property int densityLevels: (typeof Cells.levels === "number" && Cells.levels > 1) ? Cells.levels : 10
@@ -720,7 +723,8 @@ Item {
         atlasSource: "density-atlas.png"
         atlasMode: 1
         atlasLevels: root.densityLevels
-        glyphMode: 0
+        glyphMode: root.randomGlyphs ? 2 : 0
+        randomSeed: root.randomSeed / 4294967296.0
         columns: root.columns
         rows: root.rows
         fitMode: root.fitMode
@@ -747,9 +751,11 @@ Item {
         lutSource: "static-lut.png"
         nearestColor: true
         maskSource: root.videoMaskSource
-        atlasSource: root.glyphIndexed ? "edge-atlas.png" : "density-atlas.png"
+        atlasSource: (root.renderedStyle === 1 || root.renderedStyle === 2)
+                     ? "edge-atlas.png" : "density-atlas.png"
         atlasMode: 1
-        atlasLevels: root.glyphIndexed ? Math.max(2, root.edgeGlyphs) : root.densityLevels
+        atlasLevels: (root.renderedStyle === 1 || root.renderedStyle === 2)
+                     ? Math.max(2, root.edgeGlyphs) : root.densityLevels
         glyphMode: root.glyphIndexed ? 1 : 0
         glyphIndexSource: root.glyphIndexed ? "glyph-index.png" : ""
         columns: root.columns
@@ -790,6 +796,8 @@ Item {
         chars = p.chars
         colors = p.colors
         renderedStyle = (p.style === 1 || p.style === 2) ? p.style : 0
+        randomGlyphs = p.randomGlyphs === true && renderedStyle !== 1
+        randomSeed = Number(p.randomSeed) || 0
         if (p.glyphCount > 1)
             edgeGlyphs = p.glyphCount
         body = {}
@@ -802,12 +810,14 @@ Item {
         stillBase.lutSource = ""
         stillBase.colorSource = cell + "?t=" + p.reload
         stillBase.lutSource = lut + "?t=" + p.reload
-        if (renderedStyle === 1 || renderedStyle === 2) {
+        if (glyphIndexed) {
             var atlas = Qt.resolvedUrl("edge-atlas.png").toString().split("?")[0]
             var index = Qt.resolvedUrl("glyph-index.png").toString().split("?")[0]
+            if (renderedStyle === 0)
+                atlas = density
             stillBase.atlasSource = ""
             stillBase.glyphIndexSource = ""
-            stillBase.atlasLevels = edgeGlyphs
+            stillBase.atlasLevels = renderedStyle === 0 ? densityLevels : edgeGlyphs
             stillBase.glyphMode = 1
             stillBase.atlasSource = atlas + "?t=" + p.reload
             stillBase.glyphIndexSource = index + "?t=" + p.reload
@@ -855,7 +865,8 @@ Item {
                     b.x * b.x + b.y * b.y > 0.01)
                 // Style 2 centres its high-resolution ramp fills just like the
                 // baked atlas. Its ASCII edge glyphs retain the old baseline.
-                var rampFill = root.renderedStyle === 2 && root.glyphRamp.indexOf(glyph) >= 0
+                var rampFill = (root.renderedStyle === 2 || root.randomGlyphs)
+                               && root.glyphRamp.indexOf(glyph) >= 0
                 var centred = root.glyphSet !== 0 || rampFill
                 ctx.textAlign = centred ? "center" : "left"
                 var glyphX = lx + b.x + (centred ? root.cw / 2 : 0)

@@ -774,7 +774,7 @@ def edge_overrides(threshold: int | None = None, colors: int | None = None) -> d
 
 def index_stamp(style: int, glyph_count: int,
                 threshold: int | None = None, colors: int | None = None,
-                glyph_set: int = 0) -> str:
+                glyph_set: int = 0, random_glyphs: bool = False) -> str:
     """Style 1 with no overrides keeps the old one-line count.
 
     A cached index from before this branch still pairs with the edge atlas.
@@ -786,6 +786,8 @@ def index_stamp(style: int, glyph_count: int,
     th = "-" if threshold is None else str(max(1, min(12, int(threshold))))
     co = "-" if colors is None else str(max(2, min(8, int(colors))))
     suffix = f":gs:{glyph_set}" if glyph_set else ""
+    if random_glyphs:
+        suffix += ":random:1"
     return f"{style}:{glyph_count}:{th}:{co}{suffix}\n"
 
 
@@ -830,6 +832,7 @@ def extend_atlas(
     font_path: str = FONT,
     full_width: bool = False,
     font_scale: float | None = None,
+    dedup: bool = True,
 ) -> tuple[tuple[str, ...], np.ndarray, dict[str, int]]:
     """Append glyphs that are not already in the strip.
 
@@ -853,10 +856,11 @@ def extend_atlas(
             continue
         flat = ink.astype(np.int16).ravel()
         dup = None
-        for i, old in enumerate(flats):
-            if int(np.abs(flat - old).sum()) <= _DEDUP_SAD:
-                dup = i
-                break
+        if dedup:
+            for i, old in enumerate(flats):
+                if int(np.abs(flat - old).sum()) <= _DEDUP_SAD:
+                    dup = i
+                    break
         if dup is not None:
             index[ch] = dup
             continue
@@ -869,10 +873,11 @@ def extend_atlas(
 
 def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
                font_path: str = FONT, full_width: bool = False,
-               font_scale: float | None = None) -> EdgeGrid:
+               font_scale: float | None = None,
+               dedup: bool = True) -> EdgeGrid:
     """Keep an edge glyph where one was chosen. Fill the rest from `chars`.
 
-    `chars` is the style 0 ramp assignment (one character per cell). Cells
+    `chars` is the style 0 assignment (one character per cell). Cells
     that already have an edge id are not touched, so the contour stays the
     distance-map match.
     """
@@ -888,7 +893,7 @@ def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
         glyphs = grid.glyphs
     combined, bitmaps, index = extend_atlas(
         glyphs, bitmaps, ramp, font_path=font_path, full_width=full_width,
-        font_scale=font_scale)
+        font_scale=font_scale, dedup=dedup)
     ids = np.array(grid.ids, copy=True)
     flat = ids.reshape(-1)
     empty = np.flatnonzero(flat == 0)

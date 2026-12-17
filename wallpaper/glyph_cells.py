@@ -12,6 +12,9 @@ import subprocess
 from pathlib import Path
 
 from glyph_fit import fit_grid, ink_and_fill, source_size
+from glyph_random import (
+    fitted_font_scale, get_random_pool, randomize_chars, seed_number, selection_seed,
+)
 from glyph_sets import GlyphSetError, get_glyph_set
 
 RAMP = " .:-=+*#%@"
@@ -62,6 +65,8 @@ def main() -> int:
                     help="0 ASCII, 1 Kanji, 2 Katakana, 3 Hiragana, 4 Blocks")
     ap.add_argument("--ramp", default=None,
                     help="custom brightness ramp (overrides the selected set)")
+    ap.add_argument("--random-glyphs", action="store_true",
+                    help="vary glyphs deterministically within ten coverage bands")
     ap.add_argument("--gamma", type=float, default=1.0)
     ap.add_argument("--lift", type=float, default=0.35,
                     help="0..1, lift colors toward white (readability)")
@@ -116,6 +121,14 @@ def main() -> int:
             idx = round(rank / (len(order) - 1) * (len(ramp) - 1))
             chars[i] = ramp[idx]
 
+    random_glyphs = args.random_glyphs and args.style != 1
+    pool = get_random_pool(glyph_set) if random_glyphs else ""
+    font_scale = fitted_font_scale(glyph_set, pool) if random_glyphs else glyph_set.font_scale
+    seed = b""
+    if random_glyphs:
+        seed = selection_seed(raw, glyph_set, cols, rows, args.style, pool)
+        chars = randomize_chars(chars, ramp, pool, seed)
+
     colors = [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in rgbs]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -134,12 +147,13 @@ def main() -> int:
         glyphs, bitmaps = rasterize()
         if args.style == 2:
             glyphs, bitmaps, _ramp_index = extend_atlas(
-                glyphs, bitmaps, ramp, font_path=glyph_set.font,
+                glyphs, bitmaps, pool if random_glyphs else ramp,
+                font_path=glyph_set.font,
                 full_width=glyph_set.full_width,
-                font_scale=glyph_set.font_scale)
+                font_scale=font_scale, dedup=not random_glyphs)
         expected = index_stamp(
             args.style, len(glyphs), args.edge_threshold, args.edge_colors,
-            glyph_set.index).strip()
+            glyph_set.index, random_glyphs).strip()
         stamp_ok = stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == expected
         grid = None
         if cached.is_file() and stamp_ok and cached.stat().st_mtime >= src.stat().st_mtime:
@@ -154,16 +168,18 @@ def main() -> int:
             # Also rebuild the high-resolution display atlas on the cached
             # index path. The 16 px matching bitmap alone is not enough.
             grid = shade_grid(
-                grid, chars, ramp, font_path=glyph_set.font,
+                grid, chars, pool if random_glyphs else ramp,
+                font_path=glyph_set.font,
                 full_width=glyph_set.full_width,
-                font_scale=glyph_set.font_scale)
+                font_scale=font_scale, dedup=not random_glyphs)
         chars = [grid.glyphs[int(i)] for i in grid.ids.reshape(-1)]
         write_index(out.with_name("glyph-index.png"), grid.ids)
         atlas = grid.render_atlas if grid.render_atlas is not None else grid.atlas
         write_atlas(out.with_name("edge-atlas.png"), atlas)
         out.with_name("edge-glyph-count.txt").write_text(
             index_stamp(args.style, len(grid.glyphs),
-                        args.edge_threshold, args.edge_colors, glyph_set.index),
+                        args.edge_threshold, args.edge_colors, glyph_set.index,
+                        random_glyphs),
             encoding="utf-8")
         text_path = out.with_name("edge-glyphs.txt")
         text_path.write_text(as_text(grid) + "\n", encoding="utf-8")
@@ -171,18 +187,32 @@ def main() -> int:
         used = sorted({grid.glyphs[int(i)] for i in grid.ids.ravel() if i})
         print(f"edges: filled={grid.filled} atlas={len(grid.glyphs)} used={''.join(used)}")
 
+    if random_glyphs and args.style == 0:
+        import numpy as np
+        from glyph_edges import write_index
+
+        index = {ch: i for i, ch in enumerate(pool)}
+        ids = np.asarray([index[ch] for ch in chars], dtype=np.uint8).reshape(rows, cols)
+        write_index(out.with_name("glyph-index.png"), ids)
+
+    display_ramp = pool if random_glyphs else ramp
     metadata_js = ""
-    if glyph_set.index or ramp != glyph_set.ramp:
+    if glyph_set.index or ramp != glyph_set.ramp or random_glyphs:
         # ASCII keeps its historical generated file byte-identical. QML and
         # read_cells supply these same defaults when the metadata is absent.
         metadata_js = (
             f"var glyphSet = {glyph_set.index};\n"
             f"var fontFamily = {glyph_set.family!r};\n"
             f"var fontWeight = {glyph_set.weight!r};\n"
-            f"var fontScale = {glyph_set.font_scale};\n"
-            f"var levels = {len(ramp)};\n"
-            f"var ramp = {ramp!r};\n"
+            f"var fontScale = {font_scale};\n"
+            f"var levels = {len(display_ramp)};\n"
+            f"var ramp = {display_ramp!r};\n"
         )
+        if random_glyphs:
+            metadata_js += (
+                "var randomGlyphs = true;\n"
+                f"var randomSeed = {seed_number(seed)};\n"
+            )
     out.write_text(
         "// generated by tools/glyph_cells.py\n"
         f"var cols = {cols};\nvar rows = {rows};\n"

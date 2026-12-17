@@ -33,6 +33,7 @@ def read_cells(path: Path) -> dict:
         "reload": time.time(), "glyphSet": 0,
         "fontFamily": "DejaVu Sans Mono", "fontWeight": "bold",
         "fontScale": 1.2, "levels": 10, "ramp": " .:-=+*#%@",
+        "randomGlyphs": False, "randomSeed": 0,
     }
     style = re.search(r"^var style = (\d+);", text, re.M)
     count = re.search(r"^var glyphCount = (\d+);", text, re.M)
@@ -44,6 +45,10 @@ def read_cells(path: Path) -> dict:
     out["glyphSet"] = int(glyph_set.group(1)) if glyph_set else 0
     out["levels"] = int(levels.group(1)) if levels else 10
     out["fontScale"] = float(scale.group(1)) if scale else 1.2
+    random_glyphs = re.search(r"^var randomGlyphs = true;", text, re.M)
+    random_seed = re.search(r"^var randomSeed = (\d+);", text, re.M)
+    out["randomGlyphs"] = bool(random_glyphs)
+    out["randomSeed"] = int(random_seed.group(1)) if random_seed else 0
     for key, var in (("fontFamily", "fontFamily"),
                      ("fontWeight", "fontWeight"), ("ramp", "ramp")):
         match = re.search(rf"^var {var} = (.+);$", text, re.M)
@@ -279,6 +284,11 @@ def clamp_style(value) -> int:
     return n if n in (0, 1, 2) else 0
 
 
+def clamp_random_glyphs(value, style: int = 0) -> bool:
+    enabled = value is True or str(value).lower() == "true" or str(value) == "1"
+    return enabled and clamp_style(style) != 1
+
+
 def clamp_partial_style(value) -> int:
     try:
         n = int(value)
@@ -307,7 +317,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
                nonce: int = 0, style: int = 0, rows: int = 0,
                edge_threshold: int = 3, edge_colors: int = 8,
-                partial_style: int = 0, glyph_set: int = 0) -> str:
+                 partial_style: int = 0, glyph_set: int = 0,
+                 random_glyphs: bool = False) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
@@ -330,6 +341,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
     # Preserve the pre-GlyphSet hash for the default ASCII ramp.
     if glyph_set:
         base += f":glyph-set:{glyph_set}"
+    if clamp_random_glyphs(random_glyphs, style):
+        base += ":random-glyphs:1"
     if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
@@ -342,7 +355,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                      nonce: int = 0, style: int = 0, rows: int = 0,
                      edge_threshold: int = 3,
                      edge_colors: int = 8,
-                      partial_style: int = 0, glyph_set: int = 0) -> tuple[bool, str]:
+                      partial_style: int = 0, glyph_set: int = 0,
+                      random_glyphs: bool = False) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -351,6 +365,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     style = clamp_style(style)
     partial_style = clamp_partial_style(partial_style)
     glyph_set = clamp_glyph_set(glyph_set)
+    random_glyphs = clamp_random_glyphs(random_glyphs, style)
     try:
         get_glyph_set(glyph_set)
     except GlyphSetError as exc:
@@ -363,7 +378,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     if not src.is_file():
         return False, f"Bild fehlt: {image}"
     digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
-                        style, rows, edge_threshold, edge_colors, partial_style, glyph_set)
+                        style, rows, edge_threshold, edge_colors, partial_style, glyph_set,
+                        random_glyphs)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -386,9 +402,14 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     cells = PLUGIN / "glyphcells.js"
     common = ["--cols", str(clamp_cols(cols)), "--rows", str(clamp_rows(rows)), "--lift", str(LIFT)]
     common += ["--glyph-set", str(glyph_set)]
+    if random_glyphs:
+        common += ["--random-glyphs"]
+    atlas_args = [str(VENV), str(TOOLS / "glyph_atlas.py"),
+                  "--glyph-set", str(glyph_set), "--out", str(PLUGIN / "density-atlas.png")]
+    if random_glyphs:
+        atlas_args += ["--random-glyphs"]
     atlas = subprocess.run(
-        [str(VENV), str(TOOLS / "glyph_atlas.py"),
-         "--glyph-set", str(glyph_set), "--out", str(PLUGIN / "density-atlas.png")],
+        atlas_args,
         capture_output=True, text=True, timeout=180,
     )
     if atlas.returncode != 0:
@@ -467,7 +488,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                          style: int = 0, rows: int = 0, seq: int = 0,
                          edge_threshold: int = 3,
                          edge_colors: int = 8,
-                          partial_style: int = 0, glyph_set: int = 0) -> None:
+                          partial_style: int = 0, glyph_set: int = 0,
+                          random_glyphs: bool = False) -> None:
     global LATEST_CONVERT
     if seq:
         LATEST_CONVERT = seq
@@ -488,7 +510,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
             rects, real, nonce, style, rows, edge_threshold, edge_colors,
-            partial_style, glyph_set)
+            partial_style, glyph_set, random_glyphs)
         # A newer request arrived while this one ran. Its files are on disk,
         # but showing them would flash an intermediate state; the newer run
         # overwrites them right after.
@@ -601,7 +623,9 @@ async def ws_handler(ws) -> None:
                     clamp_edge_threshold(data.get("edgeThreshold", 3)),
                     clamp_edge_colors(data.get("edgeColors", 8)),
                     clamp_partial_style(data.get("partialStyle", 0)),
-                    clamp_glyph_set(data.get("glyphSet", 0))))
+                    clamp_glyph_set(data.get("glyphSet", 0)),
+                    clamp_random_glyphs(data.get("randomGlyphs", False),
+                                        data.get("style", 0))))
     except Exception:
         pass
     finally:
