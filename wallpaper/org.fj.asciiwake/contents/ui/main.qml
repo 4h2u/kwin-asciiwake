@@ -478,7 +478,10 @@ WallpaperItem {
         id: convertDebounce
         interval: 650
         repeat: false
-        onTriggered: root.tryConvert()
+        onTriggered: {
+            root.tryConvert()
+            root.maybeVideoConvert()
+        }
     }
 
     Timer {
@@ -536,7 +539,6 @@ WallpaperItem {
             if (root.clampStyle(root.configuration.Style) !== 3)
                 root.lastVideoAttempt = ""
             convertDebounce.restart()
-            Qt.callLater(root.maybeVideoConvert)
         }
     }
 
