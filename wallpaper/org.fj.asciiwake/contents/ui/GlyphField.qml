@@ -915,7 +915,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        // Letterbox bars follow the Line-art paper colour; other modes keep
+        // their black stage behind the picture.
+        color: root.lineArt ? root.lineBackground : "#000000"
         visible: !root.overlayOnly
     }
 
