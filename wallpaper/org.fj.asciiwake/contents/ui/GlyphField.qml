@@ -17,6 +17,9 @@ Item {
     }
     property bool glyphIndexed: renderedStyle === 1 || renderedStyle === 2
     property int edgeGlyphs: (typeof Cells.glyphCount === "number" && Cells.glyphCount > 1) ? Cells.glyphCount : 17
+    property int glyphSet: (typeof Cells.glyphSet === "number") ? Cells.glyphSet : 0
+    property int densityLevels: (typeof Cells.levels === "number" && Cells.levels > 1) ? Cells.levels : 10
+    property string glyphRamp: (typeof Cells.ramp === "string") ? Cells.ramp : " .:-=+*#%@"
     property int columns: videoColumns > 0 ? videoColumns : Cells.cols
     property int rows: videoRows > 0 ? videoRows : Cells.rows
     property string chars: Cells.chars
@@ -112,7 +115,7 @@ Item {
         // edge atlas is a binary 16 px mask, so approximate its final stroke
         // with two extra passes instead of a supersampled canvas. Ramp glyphs
         // already match glyph_png.py's bold rendering and stay single-pass.
-        if (!glyphIndexed || " .:-=+*#%@".indexOf(glyph) >= 0)
+        if (!glyphIndexed || root.glyphRamp.indexOf(glyph) >= 0)
             return
         var spread = Math.max(0.5, ch / 16)
         ctx.fillText(glyph, x + spread, y)
@@ -144,8 +147,10 @@ Item {
     readonly property real contentY: (height - contentH) / 2
     readonly property real cw: contentW / Math.max(1, columns)
     readonly property real ch: contentH / Math.max(1, rows)
-    readonly property real fontPx: ch
-    readonly property string family: "DejaVu Sans Mono"
+    property real fontScale: (typeof Cells.fontScale === "number") ? Cells.fontScale : 1.2
+    readonly property real fontPx: ch * fontScale
+    property string family: (typeof Cells.fontFamily === "string") ? Cells.fontFamily : "DejaVu Sans Mono"
+    property string fontWeight: (typeof Cells.fontWeight === "string") ? Cells.fontWeight : "bold"
     // Pixel values are built for a 1920 px width. fit is capped so a wrong
     // Screen.width cannot blow the canvas up to the full screen.
     readonly property real fit: {
@@ -358,7 +363,7 @@ Item {
                 var nx = hit.dx / d
                 var ny = hit.dy / d
                 var force = 1.4 * fit * step * (1 - d / R)
-                var ramp = " .:-=+*#%@"
+                var ramp = root.glyphRamp
                 if (mouseMode === 1) {
                     var pull = 3.6 * fit * step
                     b.vx -= nx * pull
@@ -715,7 +720,7 @@ Item {
         maskSource: root.videoMaskSource
         atlasSource: "density-atlas.png"
         atlasMode: 1
-        atlasLevels: 10
+        atlasLevels: root.densityLevels
         glyphMode: 0
         columns: root.columns
         rows: root.rows
@@ -745,7 +750,7 @@ Item {
         maskSource: root.videoMaskSource
         atlasSource: root.glyphIndexed ? "edge-atlas.png" : "density-atlas.png"
         atlasMode: 1
-        atlasLevels: root.glyphIndexed ? Math.max(2, root.edgeGlyphs) : 10
+        atlasLevels: root.glyphIndexed ? Math.max(2, root.edgeGlyphs) : root.densityLevels
         glyphMode: root.glyphIndexed ? 1 : 0
         glyphIndexSource: root.glyphIndexed ? "glyph-index.png" : ""
         columns: root.columns
@@ -767,10 +772,22 @@ Item {
     }
 
     function applyCells(p) {
-        if (!p || !p.chars || videoMode)
+        if (!p || !p.chars)
             return
-        columns = p.cols
-        rows = p.rows
+        glyphSet = (typeof p.glyphSet === "number") ? p.glyphSet : 0
+        densityLevels = p.levels > 1 ? p.levels : 10
+        family = p.fontFamily || "DejaVu Sans Mono"
+        fontWeight = p.fontWeight || "bold"
+        fontScale = Number(p.fontScale) > 0 ? Number(p.fontScale) : 1.2
+        glyphRamp = p.ramp || " .:-=+*#%@"
+        var density = Qt.resolvedUrl("density-atlas.png").toString().split("?")[0]
+        videoBase.atlasSource = ""
+        videoBase.atlasLevels = densityLevels
+        videoBase.atlasSource = density + "?t=" + p.reload
+        if (!videoMode) {
+            columns = p.cols
+            rows = p.rows
+        }
         chars = p.chars
         colors = p.colors
         renderedStyle = (p.style === 1 || p.style === 2) ? p.style : 0
@@ -797,8 +814,9 @@ Item {
             stillBase.glyphIndexSource = index + "?t=" + p.reload
         } else {
             stillBase.glyphMode = 0
-            stillBase.atlasLevels = 10
-            stillBase.atlasSource = "density-atlas.png"
+            stillBase.atlasLevels = densityLevels
+            stillBase.atlasSource = ""
+            stillBase.atlasSource = density + "?t=" + p.reload
             stillBase.glyphIndexSource = ""
         }
     }
@@ -815,8 +833,8 @@ Item {
             var size = Math.max(7, Math.round(root.fontPx))
             // glyph_png.py uses DejaVu Sans Mono Bold. Match its final 1x
             // weight without a FontLoader or a supersampled canvas buffer.
-            ctx.font = "bold " + size + "px '" + root.family + "'"
-            ctx.textAlign = "left"
+            ctx.font = root.fontWeight + " " + size + "px '" + root.family + "'"
+            ctx.textAlign = root.glyphSet === 0 ? "left" : "center"
             ctx.textBaseline = "middle"
             var ox = overlay.x
             var oy = overlay.y
@@ -836,7 +854,9 @@ Item {
                 ctx.fillRect(lx - 1, ly - 1, root.cw + 2, root.ch + 2)
                 ctx.fillStyle = root.movedColor(root.colors[i], b.burst,
                     b.x * b.x + b.y * b.y > 0.01)
-                root.drawOverlayGlyph(ctx, glyph, lx + b.x, ly + b.y + root.ch * 0.55)
+                var glyphX = lx + b.x + (root.glyphSet === 0 ? 0 : root.cw / 2)
+                var glyphY = ly + b.y + root.ch * (root.glyphSet === 0 ? 0.55 : 0.5)
+                root.drawOverlayGlyph(ctx, glyph, glyphX, glyphY)
             }
             if (root.burstLeft > 0 && root.burstR > 0) {
                 ctx.strokeStyle = "#7ffcff"
@@ -884,15 +904,15 @@ Item {
             var ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
             var size = Math.max(7, Math.round(root.fontPx))
-            ctx.font = size + "px '" + root.family + "'"
-            ctx.textAlign = "left"
+            ctx.font = root.fontWeight + " " + size + "px '" + root.family + "'"
+            ctx.textAlign = root.glyphSet === 0 ? "left" : "center"
             ctx.textBaseline = "middle"
             for (var key in root.body) {
                 var b = root.body[key]
                 var i = +key
                 var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
                 if (!glyph || glyph === " ")
-                    glyph = ".:-=+*#%@".charAt(i % 9)
+                    glyph = root.glyphRamp.charAt(1 + i % Math.max(1, root.glyphRamp.length - 1))
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
                 var ex = root.contentX + col * root.cw
@@ -900,7 +920,9 @@ Item {
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
                 ctx.fillStyle = "#ffffff"
-                ctx.fillText(glyph, ex + b.x, ey + b.y + root.ch * 0.55)
+                var gx = ex + b.x + (root.glyphSet === 0 ? 0 : root.cw / 2)
+                var gy = ey + b.y + root.ch * (root.glyphSet === 0 ? 0.55 : 0.5)
+                ctx.fillText(glyph, gx, gy)
             }
         }
     }

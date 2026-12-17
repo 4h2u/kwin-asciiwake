@@ -12,7 +12,8 @@ url='https://github.com/4h2u/kwin-asciiwake'
 license=('GPL-2.0-or-later')
 depends=('kwin' 'bash' 'cmake' 'ninja' 'extra-cmake-modules' 'git' 'patchelf' 'qt6-tools')
 optdepends=('plasma-wayland-protocols: rebuild against the installed kwin'
-            'wayland-protocols: rebuild against the installed kwin')
+            'wayland-protocols: rebuild against the installed kwin'
+            'noto-fonts-cjk: Kanji, Katakana and Hiragana glyph sets')
 provides=()
 conflicts=()
 install=kwin-asciiwake.install
@@ -30,7 +31,7 @@ package() {
   cp -a "$startdir/effect/package" "$dest/effect/package"
   cp -a "$startdir/systemd/." "$dest/systemd/"
   mkdir -p "$dest/wallpaper"
-  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/grade.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
+  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_atlas.py" "$startdir/wallpaper/glyph_edges.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/glyph_sets.py" "$startdir/wallpaper/grade.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
   cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
   rm -rf "$dest/effect/build"
 

@@ -23,6 +23,7 @@ Kirigami.FormLayout {
     property int cfg_Mouse: 0
     property int cfg_Conversion: 0
     property int cfg_Style: 0
+    property int cfg_GlyphSet: 0
     property alias cfg_EdgeThreshold: edgeThresholdSpin.value
     property alias cfg_EdgeColors: edgeColorsSpin.value
     property alias cfg_Rows: rowsSpin.value
@@ -229,6 +230,14 @@ Kirigami.FormLayout {
             currentIndex = Qt.binding(function() { return root.cfg_Style })
         }
         onActivated: root.cfg_Style = currentIndex
+    }
+    ComboBox {
+        id: glyphSetBox
+        Kirigami.FormData.label: "Glyph set:"
+        model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]
+        currentIndex: root.cfg_GlyphSet
+        onActivated: root.cfg_GlyphSet = currentIndex
+        enabled: root.cfg_Style !== 1
     }
     SpinBox {
         id: edgeThresholdSpin

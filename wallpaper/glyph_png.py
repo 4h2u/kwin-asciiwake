@@ -16,6 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from glyph_fit import fit_grid, ink_and_fill, source_size
+from glyph_sets import GlyphSetError, get_glyph_set
 
 RAMP = " .:-=+*#%@"
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
@@ -430,7 +431,10 @@ def main() -> int:
     ap.add_argument("--height", type=int, default=0,
                     help="ignored; the ratio comes from the photo")
     ap.add_argument("--lift", type=float, default=0.35)
-    ap.add_argument("--ramp", default=RAMP)
+    ap.add_argument("--glyph-set", type=int, default=0,
+                    help="0 ASCII, 1 Kanji, 2 Katakana, 3 Hiragana, 4 Blocks")
+    ap.add_argument("--ramp", default=None,
+                    help="custom brightness ramp (overrides the selected set)")
     ap.add_argument("--scale", type=int, default=2,
                     help="render factor (2 = render at 2x, then downsample)")
     ap.add_argument("--partial-out", default="",
@@ -455,6 +459,13 @@ def main() -> int:
                     help="k-means colours (2-8); omitted keeps the converter default")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    try:
+        glyph_set = get_glyph_set(args.glyph_set)
+    except GlyphSetError as exc:
+        ap.error(str(exc))
+    ramp = glyph_set.ramp if args.ramp is None else args.ramp
+    if not ramp:
+        ap.error("glyph ramp must not be empty")
 
     src_w, src_h = source_size(Path(args.image))
     cols, rows, png_w, png_h = fit_grid(
@@ -466,7 +477,6 @@ def main() -> int:
     if len(raw) != cols * rows * 3:
         raise SystemExit(f"rgb size {len(raw)} != {cols * rows * 3}")
 
-    ramp = args.ramp
     count = cols * rows
     lums = []
     rgbs = []
@@ -502,7 +512,9 @@ def main() -> int:
         if args.style == 2:
             # chars is the style 0 ramp. Empty edge cells take that glyph;
             # a cell that already matched an edge glyph keeps it.
-            grid = shade_grid(grid, chars, args.ramp)
+            grid = shade_grid(
+                grid, chars, ramp, font_path=glyph_set.font,
+                full_width=glyph_set.full_width)
         # Hand the analysis to glyph_cells.py, which runs right after this
         # and would otherwise repeat the same 6-10 s of work.
         write_index(Path(args.out).with_name("glyph-index.png"), grid.ids)
@@ -512,11 +524,24 @@ def main() -> int:
         # the old one-line count.
         Path(args.out).with_name("edge-glyph-count.txt").write_text(
             index_stamp(args.style, len(grid.glyphs),
-                        args.edge_threshold, args.edge_colors),
+                        args.edge_threshold, args.edge_colors, glyph_set.index),
             encoding="utf-8")
         img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
     else:
-        font = ImageFont.truetype(FONT, max(4, round(ch * scale * 1.2)))
+        font_px = max(4, round(ch * scale * glyph_set.font_scale))
+        font = ImageFont.truetype(glyph_set.font, font_px)
+        if glyph_set.index:
+            cell_w = max(1, int(cw * scale))
+            cell_h = max(1, int(ch * scale))
+            # Rounding a small CJK cell up can otherwise add one pixel too
+            # many. Fit the worst real glyph box, keeping one shared font.
+            while font_px > 4:
+                boxes = [font.getbbox(ch, anchor="lm") for ch in ramp if ch != " "]
+                if all(box[2] - box[0] <= cell_w
+                       and box[3] - box[1] <= cell_h for box in boxes):
+                    break
+                font_px -= 1
+                font = ImageFont.truetype(glyph_set.font, font_px)
         img = Image.new("RGB", (png_w * scale, png_h * scale), (0, 0, 0))
         draw = ImageDraw.Draw(img)
         for r in range(rows):
@@ -525,8 +550,15 @@ def main() -> int:
                 if chars[i] == " ":
                     continue
                 ink, _fill = rgbs[i]
-                draw.text((c * cw * scale, (r * ch + ch * 0.55) * scale), chars[i],
-                          font=font, fill=ink, anchor="lm")
+                x = c * cw * scale
+                y = (r * ch + ch * 0.55) * scale
+                if glyph_set.index:
+                    # Centre the actual ink, not the font's ascender box. CJK
+                    # and block glyphs otherwise cross a rounded cell edge.
+                    box = font.getbbox(chars[i], anchor="lm")
+                    x = (c + 0.5) * cw * scale - (box[0] + box[2]) / 2
+                    y = (r + 0.5) * ch * scale - (box[1] + box[3]) / 2
+                draw.text((x, y), chars[i], font=font, fill=ink, anchor="lm")
 
         if scale > 1:
             img = img.resize((png_w, png_h), Image.Resampling.NEAREST)

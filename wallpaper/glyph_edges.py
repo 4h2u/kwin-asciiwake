@@ -69,10 +69,13 @@ class EdgeGrid:
     filled: int
 
 
-def _font_cell(px: int) -> tuple[ImageFont.FreeTypeFont, int, int, int]:
-    font = ImageFont.truetype(FONT, px)
+def _font_cell(px: int, font_path: str = FONT,
+               full_width: bool = False) -> tuple[ImageFont.FreeTypeFont, int, int, int]:
+    font = ImageFont.truetype(font_path, px)
     ascent, descent = font.getmetrics()
     advance = max(1, int(round(font.getlength("M"))))
+    if full_width:
+        advance = max(advance, px)
     return font, advance, ascent, ascent + descent
 
 
@@ -763,22 +766,25 @@ def edge_overrides(threshold: int | None = None, colors: int | None = None) -> d
 
 
 def index_stamp(style: int, glyph_count: int,
-                threshold: int | None = None, colors: int | None = None) -> str:
+                threshold: int | None = None, colors: int | None = None,
+                glyph_set: int = 0) -> str:
     """Style 1 with no overrides keeps the old one-line count.
 
     A cached index from before this branch still pairs with the edge atlas.
     Any other style, or an explicit threshold/colours, names both so a hybrid
     index is not reused as edges-only.
     """
-    if style == 1 and threshold is None and colors is None:
+    if style == 1 and threshold is None and colors is None and not glyph_set:
         return f"{glyph_count}\n"
     th = "-" if threshold is None else str(max(1, min(12, int(threshold))))
     co = "-" if colors is None else str(max(2, min(8, int(colors))))
-    return f"{style}:{glyph_count}:{th}:{co}\n"
+    suffix = f":gs:{glyph_set}" if glyph_set else ""
+    return f"{style}:{glyph_count}:{th}:{co}{suffix}\n"
 
 
-def _draw_char(ch: str, cell: int = CELL) -> np.ndarray:
-    font, advance, ascent, height = _font_cell(128)
+def _draw_char(ch: str, cell: int = CELL, font_path: str = FONT,
+               full_width: bool = False) -> np.ndarray:
+    font, advance, ascent, height = _font_cell(128, font_path, full_width)
     img = Image.new("L", (advance, height), 0)
     if ch != " ":
         ImageDraw.Draw(img).text((0, ascent), ch, font=font, fill=255, anchor="ls")
@@ -790,6 +796,8 @@ def extend_atlas(
     glyphs: tuple[str, ...],
     bitmaps: np.ndarray,
     extra: str = RAMP,
+    font_path: str = FONT,
+    full_width: bool = False,
 ) -> tuple[tuple[str, ...], np.ndarray, dict[str, int]]:
     """Append glyphs that are not already in the strip.
 
@@ -807,7 +815,7 @@ def extend_atlas(
     for ch in extra:
         if ch in index:
             continue
-        ink = _draw_char(ch, cell)
+        ink = _draw_char(ch, cell, font_path, full_width)
         if int(ink.sum()) == 0:
             index[ch] = 0
             continue
@@ -827,7 +835,8 @@ def extend_atlas(
     return tuple(kept), np.stack(bms), index
 
 
-def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP) -> EdgeGrid:
+def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
+               font_path: str = FONT, full_width: bool = False) -> EdgeGrid:
     """Keep an edge glyph where one was chosen. Fill the rest from `chars`.
 
     `chars` is the style 0 ramp assignment (one character per cell). Cells
@@ -842,7 +851,8 @@ def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP) -> EdgeGrid:
             for i in range(len(grid.glyphs))
         ])
         glyphs = grid.glyphs
-    combined, bitmaps, index = extend_atlas(glyphs, bitmaps, ramp)
+    combined, bitmaps, index = extend_atlas(
+        glyphs, bitmaps, ramp, font_path=font_path, full_width=full_width)
     ids = np.array(grid.ids, copy=True)
     flat = ids.reshape(-1)
     empty = np.flatnonzero(flat == 0)

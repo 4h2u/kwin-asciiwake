@@ -64,6 +64,11 @@ WallpaperItem {
         return n === 1 || n === 2 ? n : 0
     }
 
+    function clampGlyphSet(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) && n >= 0 && n < 5 ? n : 0
+    }
+
     function clampPartialStyle(v) {
         var n = Math.round(Number(v))
         return isFinite(n) && n >= 0 && n < 18 ? n : 0
@@ -261,7 +266,8 @@ WallpaperItem {
             root.clampDetail(root.configuration.Columns),
             style,
             root.clampRows(root.configuration.Rows),
-            root.clampPartialStyle(root.configuration.PartialStyle)
+            root.clampPartialStyle(root.configuration.PartialStyle),
+            root.clampGlyphSet(root.configuration.GlyphSet)
         ]
         if (style > 0) {
             parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
@@ -284,6 +290,7 @@ WallpaperItem {
             style: Number(parts[9]),
             rows: Number(parts[10]),
             partialStyle: Number(parts[11]),
+            glyphSet: Number(parts[12]),
             seq: (root.convertSeq += 1)
         }
         if (parts.length > 13) {

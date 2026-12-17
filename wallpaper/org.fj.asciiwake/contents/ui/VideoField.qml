@@ -125,7 +125,7 @@ Item {
         x: -4096
         // Style 0 is the 320x32 density ramp. Edge atlases are a different
         // size, so only that mode follows the file or the glyphs squash.
-        width: root.glyphMode > 0.5 ? Math.max(1, sourceSize.width) : 320
+        width: root.glyphMode > 0.5 ? Math.max(1, sourceSize.width) : Math.max(32, Math.round(root.atlasLevels) * 32)
         height: root.glyphMode > 0.5 ? Math.max(1, sourceSize.height) : 32
         source: root.atlasSource
         fillMode: Image.Stretch
@@ -139,9 +139,9 @@ Item {
     ShaderEffectSource {
         id: atlasTexture
         sourceItem: atlas
-        width: root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.width) : 320
+        width: root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.width) : Math.max(32, Math.round(root.atlasLevels) * 32)
         height: root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.height) : 32
-        textureSize: Qt.size(root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.width) : 320,
+        textureSize: Qt.size(root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.width) : Math.max(32, Math.round(root.atlasLevels) * 32),
                               root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.height) : 32)
         live: true
         smooth: false

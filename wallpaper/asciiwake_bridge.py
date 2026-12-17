@@ -20,17 +20,35 @@ import sys
 import time
 from pathlib import Path
 
+from glyph_sets import GlyphSetError, get_glyph_set, clamp_glyph_set
+
 def read_cells(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     cols = int(re.search(r"^var cols = (\d+);", text, re.M).group(1))
     rows = int(re.search(r"^var rows = (\d+);", text, re.M).group(1))
     chars = ast.literal_eval(re.search(r"^var chars = (.+);$", text, re.M).group(1))
     colors = json.loads(re.search(r"^var colors = (\[.*\]);$", text, re.M).group(1))
-    out = {"cols": cols, "rows": rows, "chars": chars, "colors": colors, "reload": time.time()}
+    out = {
+        "cols": cols, "rows": rows, "chars": chars, "colors": colors,
+        "reload": time.time(), "glyphSet": 0,
+        "fontFamily": "DejaVu Sans Mono", "fontWeight": "bold",
+        "fontScale": 1.2, "levels": 10, "ramp": " .:-=+*#%@",
+    }
     style = re.search(r"^var style = (\d+);", text, re.M)
     count = re.search(r"^var glyphCount = (\d+);", text, re.M)
     out["style"] = int(style.group(1)) if style else 0
     out["glyphCount"] = int(count.group(1)) if count else 0
+    glyph_set = re.search(r"^var glyphSet = (\d+);", text, re.M)
+    levels = re.search(r"^var levels = (\d+);", text, re.M)
+    scale = re.search(r"^var fontScale = ([0-9.]+);", text, re.M)
+    out["glyphSet"] = int(glyph_set.group(1)) if glyph_set else 0
+    out["levels"] = int(levels.group(1)) if levels else 10
+    out["fontScale"] = float(scale.group(1)) if scale else 1.2
+    for key, var in (("fontFamily", "fontFamily"),
+                     ("fontWeight", "fontWeight"), ("ramp", "ramp")):
+        match = re.search(rf"^var {var} = (.+);$", text, re.M)
+        if match:
+            out[key] = ast.literal_eval(match.group(1))
     return out
 
 import websockets
@@ -289,7 +307,7 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
                nonce: int = 0, style: int = 0, rows: int = 0,
                edge_threshold: int = 3, edge_colors: int = 8,
-               partial_style: int = 0) -> str:
+                partial_style: int = 0, glyph_set: int = 0) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
@@ -297,6 +315,7 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
     cols = clamp_cols(cols)
     style = clamp_style(style)
     partial_style = clamp_partial_style(partial_style)
+    glyph_set = clamp_glyph_set(glyph_set)
     base = f"{image}:{mtime}:{cols}:rows:{clamp_rows(rows)}:fit:{rects}:{real}:{nonce}"
     # Style 0 keeps the old hash so an unchanged shaded image is not rebuilt.
     # Edge sliders are part of the hash only when an edge style is selected.
@@ -308,6 +327,9 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
     # Keep the pre-PartialStyle hash unchanged for the default mosaic.
     if partial_style:
         base += f":partial-style:{partial_style}"
+    # Preserve the pre-GlyphSet hash for the default ASCII ramp.
+    if glyph_set:
+        base += f":glyph-set:{glyph_set}"
     if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
@@ -320,7 +342,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                      nonce: int = 0, style: int = 0, rows: int = 0,
                      edge_threshold: int = 3,
                      edge_colors: int = 8,
-                     partial_style: int = 0) -> tuple[bool, str]:
+                      partial_style: int = 0, glyph_set: int = 0) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -328,6 +350,11 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     brightness = clamp_grade(brightness, -100, 100)
     style = clamp_style(style)
     partial_style = clamp_partial_style(partial_style)
+    glyph_set = clamp_glyph_set(glyph_set)
+    try:
+        get_glyph_set(glyph_set)
+    except GlyphSetError as exc:
+        return False, str(exc)
     edge_threshold = clamp_edge_threshold(edge_threshold)
     edge_colors = clamp_edge_colors(edge_colors)
     if not image:
@@ -336,7 +363,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     if not src.is_file():
         return False, f"Bild fehlt: {image}"
     digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
-                        style, rows, edge_threshold, edge_colors, partial_style)
+                        style, rows, edge_threshold, edge_colors, partial_style, glyph_set)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -358,6 +385,14 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     partial = PLUGIN / "partial.png"
     cells = PLUGIN / "glyphcells.js"
     common = ["--cols", str(clamp_cols(cols)), "--rows", str(clamp_rows(rows)), "--lift", str(LIFT)]
+    common += ["--glyph-set", str(glyph_set)]
+    atlas = subprocess.run(
+        [str(VENV), str(TOOLS / "glyph_atlas.py"),
+         "--glyph-set", str(glyph_set), "--out", str(PLUGIN / "density-atlas.png")],
+        capture_output=True, text=True, timeout=180,
+    )
+    if atlas.returncode != 0:
+        return False, f"glyph_atlas.py: {(atlas.stderr or atlas.stdout or 'fehlgeschlagen')[-300:]}"
     for script, out in ((TOOLS / "glyph_png.py", png),
                         (TOOLS / "glyph_cells.py", cells)):
         args = [str(VENV), str(script), str(work), *common]
@@ -432,7 +467,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                          style: int = 0, rows: int = 0, seq: int = 0,
                          edge_threshold: int = 3,
                          edge_colors: int = 8,
-                         partial_style: int = 0) -> None:
+                          partial_style: int = 0, glyph_set: int = 0) -> None:
     global LATEST_CONVERT
     if seq:
         LATEST_CONVERT = seq
@@ -452,7 +487,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         await broadcast({"converting": True, "image": image})
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
-            rects, real, nonce, style, rows, edge_threshold, edge_colors, partial_style)
+            rects, real, nonce, style, rows, edge_threshold, edge_colors,
+            partial_style, glyph_set)
         # A newer request arrived while this one ran. Its files are on disk,
         # but showing them would flash an intermediate state; the newer run
         # overwrites them right after.
@@ -564,7 +600,8 @@ async def ws_handler(ws) -> None:
                     int(data.get("seq", 0) or 0),
                     clamp_edge_threshold(data.get("edgeThreshold", 3)),
                     clamp_edge_colors(data.get("edgeColors", 8)),
-                    clamp_partial_style(data.get("partialStyle", 0))))
+                    clamp_partial_style(data.get("partialStyle", 0)),
+                    clamp_glyph_set(data.get("glyphSet", 0))))
     except Exception:
         pass
     finally:

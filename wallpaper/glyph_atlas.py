@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Classic ASCII ramp for the video experiment.
+"""Brightness-ramp atlas for the still and video shaders.
 
 Same characters as the static wallpaper (` .:-=+*#%@`), drawn at cell size
 so a 16 px cell reads as a letter instead of a dilated blob.
@@ -14,10 +14,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+from glyph_sets import GlyphSetError, get_glyph_set
+
 RAMP = " .:-=+*#%@"
 LEVELS = len(RAMP)
 CELL = 32
 FONT = "/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"
+LEGACY_PNG_DATE = "2026-12-02T13:31:37+00:00"
 
 
 class Bitmap(ctypes.Structure):
@@ -112,7 +115,8 @@ def _ft():
     return lib
 
 
-def render_glyphs(font: str, px: int, cell: int) -> tuple[bytes, list[tuple[int, float]]]:
+def render_glyphs(font: str, px: int, cell: int,
+                  ramp: str = RAMP) -> tuple[bytes, list[tuple[int, float]]]:
     """Gray atlas (levels * cell) by cell, plus the codepoint chosen per level."""
     ft = _ft()
     lib = ctypes.c_void_p()
@@ -124,9 +128,10 @@ def render_glyphs(font: str, px: int, cell: int) -> tuple[bytes, list[tuple[int,
     if ft.FT_Set_Pixel_Sizes(face_p, 0, px):
         raise SystemExit("FT_Set_Pixel_Sizes failed")
     face = ctypes.cast(face_p, ctypes.POINTER(Face)).contents
-    atlas = bytearray(LEVELS * CELL * CELL)
+    levels = len(ramp)
+    atlas = bytearray(levels * CELL * CELL)
     chosen: list[tuple[int, float]] = []
-    for lv, ch in enumerate(RAMP):
+    for lv, ch in enumerate(ramp):
         cp = ord(ch)
         buf = bytearray(cell * cell)
         if ch != " " and not ft.FT_Load_Char(face_p, cp, 4):
@@ -149,18 +154,28 @@ def render_glyphs(font: str, px: int, cell: int) -> tuple[bytes, list[tuple[int,
         chosen.append((cp, cov))
         off = lv * cell
         for y in range(cell):
-            start = y * LEVELS * cell + off
+            start = y * levels * cell + off
             atlas[start : start + cell] = buf[y * cell : (y + 1) * cell]
     ft.FT_Done_Face(face_p)
     ft.FT_Done_FreeType(lib)
     return bytes(atlas), chosen
 
 
-def write_png(path: Path, gray: bytes, width: int, height: int) -> None:
+def write_png(path: Path, gray: bytes, width: int, height: int,
+              legacy_dates: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    # ImageMagick otherwise writes the wall clock into three tEXt chunks.
+    # Preserve the committed ASCII atlas exactly; new sets omit those chunks.
+    metadata = (
+        ["-set", "date:create", LEGACY_PNG_DATE,
+         "-set", "date:modify", LEGACY_PNG_DATE,
+         "-set", "date:timestamp", LEGACY_PNG_DATE]
+        if legacy_dates else
+        ["+set", "date:create", "+set", "date:modify", "+set", "date:timestamp"]
+    )
     subprocess.run(
         ["magick", "-size", f"{width}x{height}", "-depth", "8", "gray:-",
-         "-type", "TrueColor", "PNG24:" + str(path)],
+         "-type", "TrueColor", *metadata, "PNG24:" + str(path)],
         input=gray, check=True,
     )
 
@@ -180,7 +195,8 @@ def load_rgb(path: Path) -> tuple[int, int, bytes]:
     return w, h, raw
 
 
-def preview(frame: Path, atlas: bytes, out: Path, mode: str) -> None:
+def preview(frame: Path, atlas: bytes, out: Path, mode: str,
+            levels: int = LEVELS) -> None:
     import numpy as np
 
     fw, fh, raw = load_rgb(frame)
@@ -193,8 +209,8 @@ def preview(frame: Path, atlas: bytes, out: Path, mode: str) -> None:
         density = rank.reshape(luma.shape)
     else:
         density = np.clip(luma, 0, 1) ** 0.8
-    idx = np.clip(np.rint(density * (LEVELS - 1)).astype(np.int32), 0, LEVELS - 1)
-    sheet = np.frombuffer(atlas, dtype=np.uint8).reshape(CELL, LEVELS * CELL)
+    idx = np.clip(np.rint(density * (levels - 1)).astype(np.int32), 0, levels - 1)
+    sheet = np.frombuffer(atlas, dtype=np.uint8).reshape(CELL, levels * CELL)
     image = np.zeros((fh * CELL, fw * CELL, 3), dtype=np.uint8)
     for y in range(fh):
         for x in range(fw):
@@ -214,8 +230,12 @@ def preview(frame: Path, atlas: bytes, out: Path, mode: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--font", default=FONT)
-    ap.add_argument("--px", type=int, default=34)
+    ap.add_argument("--glyph-set", type=int, default=0,
+                    help="0 ASCII, 1 Kanji, 2 Katakana, 3 Hiragana, 4 Blocks")
+    ap.add_argument("--font", default=None)
+    ap.add_argument("--ramp", default=None,
+                    help="custom brightness ramp (overrides the selected set)")
+    ap.add_argument("--px", type=int, default=None)
     ap.add_argument("--out", required=True)
     ap.add_argument("--preview", default="")
     ap.add_argument("--preview-out", default="")
@@ -231,13 +251,27 @@ def main() -> int:
         write_atlas(out, atlas_image(bitmaps))
         print(f"{out}: {bitmaps.shape[2] * len(glyphs)}x{bitmaps.shape[1]} glyphs={''.join(glyphs)}")
         return 0
-    gray, chosen = render_glyphs(args.font, args.px, CELL)
+    try:
+        glyph_set = get_glyph_set(args.glyph_set)
+    except GlyphSetError as exc:
+        ap.error(str(exc))
+    ramp = glyph_set.ramp if args.ramp is None else args.ramp
+    if not ramp:
+        ap.error("glyph ramp must not be empty")
+    font = glyph_set.font if args.font is None else args.font
+    px = glyph_set.atlas_px if args.px is None else args.px
+    gray, chosen = render_glyphs(font, px, CELL, ramp)
     out = Path(args.out)
-    write_png(out, gray, LEVELS * CELL, CELL)
+    legacy_default = (
+        glyph_set.index == 0 and args.font is None and args.ramp is None
+        and px == 34
+    )
+    write_png(out, gray, len(ramp) * CELL, CELL, legacy_default)
     uniq = sorted({chr(cp) for cp, _ in chosen if cp != 32})
-    print(f"{out}: {LEVELS * CELL}x{CELL} unique={len(uniq)} {''.join(uniq)}")
+    print(f"{out}: {len(ramp) * CELL}x{CELL} levels={len(ramp)} unique={len(uniq)} {''.join(uniq)}")
     if args.preview:
-        preview(Path(args.preview), gray, Path(args.preview_out or "/tmp/atlas-preview.png"), args.mode)
+        preview(Path(args.preview), gray, Path(args.preview_out or "/tmp/atlas-preview.png"),
+                args.mode, len(ramp))
     return 0
 
 
