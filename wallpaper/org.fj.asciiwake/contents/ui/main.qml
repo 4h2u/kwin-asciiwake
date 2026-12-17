@@ -144,7 +144,14 @@ WallpaperItem {
         var key = path + "|" + detail + "|" + videoRows + "|3|"
                   + root.clampEdgeThreshold(root.configuration.EdgeThreshold) + "|"
                   + root.clampEdgeColors(root.configuration.EdgeColors)
-        if (String(root.configuration.VideoLineKey || "") === key || root.lastVideoAttempt === key)
+        // The config dialog stores the original video source in the key,
+        // while this automatic path only knows the converted loop. Compare
+        // the grid/style/edge parameters after the path so a freshly
+        // converted line-art loop is not converted a second time.
+        var stored = String(root.configuration.VideoLineKey || "")
+        var keyParams = key.split("|").slice(1).join("|")
+        var storedParams = stored.length ? stored.split("|").slice(1).join("|") : ""
+        if ((stored && storedParams === keyParams) || root.lastVideoAttempt === key)
             return
         root.lastVideoAttempt = key
         bridge.sendTextMessage(JSON.stringify({

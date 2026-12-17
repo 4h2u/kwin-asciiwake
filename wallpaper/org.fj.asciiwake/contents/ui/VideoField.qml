@@ -40,6 +40,9 @@ Item {
     property color lineEdge: "#000000"
     property real tintHue: -1
     property url glyphIndexSource: ""
+    // Static glyph-index PNGs load through Image; video line art uses an
+    // animated WebP index and therefore needs AnimatedImage.
+    property bool glyphIndexAnimated: false
     property var videoTexture: colourTexture
     property var displaceSource: null
     property real displaceScale: 3.0
@@ -184,12 +187,25 @@ Item {
     }
 
     AnimatedImage {
-        id: glyphIndex
+        id: glyphIndexLoop
         x: -4096
         width: Math.max(1, sourceSize.width)
         height: Math.max(1, sourceSize.height)
-        source: root.glyphIndexSource
+        source: root.glyphIndexAnimated ? root.glyphIndexSource : ""
         playing: root.playing && !root.paused
+        fillMode: Image.Stretch
+        smooth: false
+        asynchronous: false
+        cache: false
+        visible: true
+        opacity: 0
+    }
+    Image {
+        id: glyphIndexImage
+        x: -4096
+        width: Math.max(1, sourceSize.width)
+        height: Math.max(1, sourceSize.height)
+        source: root.glyphIndexAnimated ? "" : root.glyphIndexSource
         fillMode: Image.Stretch
         smooth: false
         asynchronous: false
@@ -200,11 +216,14 @@ Item {
 
     ShaderEffectSource {
         id: glyphIndexTex
-        sourceItem: glyphIndex
-        width: Math.max(1, glyphIndex.sourceSize.width)
-        height: Math.max(1, glyphIndex.sourceSize.height)
-        textureSize: Qt.size(Math.max(1, glyphIndex.sourceSize.width),
-                              Math.max(1, glyphIndex.sourceSize.height))
+        sourceItem: root.glyphIndexAnimated ? glyphIndexLoop : glyphIndexImage
+        width: Math.max(1, root.glyphIndexAnimated
+                        ? glyphIndexLoop.sourceSize.width
+                        : glyphIndexImage.sourceSize.width)
+        height: Math.max(1, root.glyphIndexAnimated
+                         ? glyphIndexLoop.sourceSize.height
+                         : glyphIndexImage.sourceSize.height)
+        textureSize: Qt.size(width, height)
         live: true
         smooth: false
         hideSource: true
@@ -217,7 +236,10 @@ Item {
         property variant mosaicTexture: mosaicTexture
         property variant atlasTexture: atlasTexture
         property variant lutTexture: lutTexture
-        property variant glyphIndexTexture: glyphIndex.status === Image.Ready ? glyphIndexTex : lutTexture
+        property variant glyphIndexTexture: (root.glyphIndexAnimated
+                                             ? glyphIndexLoop.status === Image.Ready
+                                             : glyphIndexImage.status === Image.Ready)
+                                            ? glyphIndexTex : lutTexture
         property variant displaceTexture: root.displaceSource
         property real displaceScale: root.displaceScale
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))

@@ -999,6 +999,7 @@ Item {
         atlasLevels: root.lineArt ? root.edgeGlyphs : root.densityLevels
         glyphMode: root.lineArt ? 1 : (root.randomGlyphs ? 2 : 0)
         glyphIndexSource: root.lineArt ? root.videoGlyphIndexSource : ""
+        glyphIndexAnimated: true
         randomSeed: root.randomSeed / 4294967296.0
         holeMode: root.mouseMode === 8 ? 1 : 0
         lineArt: root.lineArt ? 1 : 0
@@ -1036,6 +1037,7 @@ Item {
         atlasLevels: (root.renderedStyle === 1 || root.renderedStyle === 2 || root.renderedStyle === 3)
                      ? Math.max(2, root.edgeGlyphs) : root.densityLevels
         glyphMode: root.glyphIndexed ? 1 : 0
+        glyphIndexAnimated: false
         holeMode: root.mouseMode === 8 ? 1 : 0
         lineArt: root.lineArt ? 1 : 0
         lineBackground: root.lineBackground
@@ -1069,9 +1071,12 @@ Item {
         fontScale = Number(p.fontScale) > 0 ? Number(p.fontScale) : 1.2
         glyphRamp = p.ramp || " .:-=+*#%@"
         var density = Qt.resolvedUrl("density-atlas.png").toString().split("?")[0]
+        var edgeAtlas = Qt.resolvedUrl("edge-atlas.png").toString().split("?")[0]
+        var lineArtMode = p.style === 3
+        var edgeCount = p.glyphCount > 1 ? p.glyphCount : edgeGlyphs
         videoBase.atlasSource = ""
-        videoBase.atlasLevels = densityLevels
-        videoBase.atlasSource = density + "?t=" + p.reload
+        videoBase.atlasLevels = lineArtMode ? edgeCount : densityLevels
+        videoBase.atlasSource = (lineArtMode ? edgeAtlas : density) + "?t=" + p.reload
         if (!videoMode) {
             columns = p.cols
             rows = p.rows
