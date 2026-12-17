@@ -1001,7 +1001,10 @@ def render_png(
             big[ya:yb, xa:xb] = (tint * ink[r * cols + c]).astype(np.uint8)
     img = Image.fromarray(big, "RGB")
     if scale > 1:
-        img = img.resize((png_w, png_h), Image.Resampling.NEAREST)
+        # Native-size output stays sharp without the blocky final nearest
+        # downsample. Edge masks were already nearest-resized above; Lanczos
+        # only removes the second aliasing step and smooths ramp fills.
+        img = img.resize((png_w, png_h), Image.Resampling.LANCZOS)
     return img
 
 

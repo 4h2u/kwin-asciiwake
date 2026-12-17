@@ -20,6 +20,7 @@ def fit_grid(
     long_cells: int = 300,
     long_px: int = 1920,
     rows_override: int = 0,
+    target_height: int = 0,
 ) -> tuple[int, int, int, int]:
     """The long side gets long_cells. The short side follows the photo.
 
@@ -30,24 +31,40 @@ def fit_grid(
     src_h = max(1, int(src_h))
     long_cells = max(8, int(long_cells))
     long_px = max(64, int(long_px))
+    target_height = max(0, int(target_height))
     if rows_override > 0:
         # Rows anchor: the row count is fixed, the columns follow the photo,
         # so cells stay square and the picture keeps its aspect.
         rows = max(4, int(rows_override))
         cols = max(8, round(rows * src_w / src_h))
-        png_h = long_px
-        png_w = max(1, round(png_h * cols / rows))
+        if target_height:
+            # Native content pixels from QML. This avoids rendering at 1920
+            # pixels high and then bilinearly shrinking the partial PNG.
+            png_w = long_px
+            png_h = target_height
+        else:
+            # CLI/backward-compatible fallback: long_px is the long side.
+            png_h = long_px
+            png_w = max(1, round(png_h * cols / rows))
         return cols, rows, png_w, png_h
     if src_w >= src_h:
         cols = long_cells
         rows = max(4, round(long_cells * src_h / src_w))
-        png_w = long_px
-        png_h = max(1, round(long_px * rows / cols))
+        if target_height:
+            # QML supplies the letterboxed content rectangle, whose aspect
+            # follows this same grid. Use it exactly in either orientation.
+            png_w, png_h = long_px, target_height
+        else:
+            png_w = long_px
+            png_h = max(1, round(long_px * rows / cols))
     else:
         rows = long_cells
         cols = max(8, round(long_cells * src_w / src_h))
-        png_h = long_px
-        png_w = max(1, round(long_px * cols / rows))
+        if target_height:
+            png_w, png_h = long_px, target_height
+        else:
+            png_h = long_px
+            png_w = max(1, round(long_px * cols / rows))
     return cols, rows, png_w, png_h
 
 def _snap(c: float) -> float:

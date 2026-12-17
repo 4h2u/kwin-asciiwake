@@ -527,7 +527,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, Style, and Random glyphs rebuild only after Apply or OK, and only if one of those changed. Shaded is the brightness ramp. Random glyphs varies characters inside ten measured ink-coverage bands and also works in video mode. Edges only ignores it. Edges + shading keeps outlines and randomizes only the fill glyphs. Edge threshold and Edge colours apply to both edge styles, static images only, and also rebuild after Apply. Detail is the cell count of the longer side, 24–300. That takes a few seconds. The picture updates in place and this window stays open. Fit, smoothness, effect size, and sample rate do not rebuild. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
+        text: "Choose the original photo. Choosing a new image resets contrast, hue, saturation, and brightness to 0. The desktop picture is already ASCII, so the sliders cannot change it by themselves. Contrast, hue, saturation, brightness, detail, Style, and Random glyphs rebuild only after Apply or OK, and only if one of those changed. Shaded is the brightness ramp. Random glyphs varies characters inside ten measured ink-coverage bands and also works in video mode. Edges only ignores it. Edges + shading keeps outlines and randomizes only the fill glyphs. Edge threshold and Edge colours apply to both edge styles, static images only, and also rebuild after Apply. Detail is the cell count of the longer side, 24–300. That takes a few seconds. The picture updates in place and this window stays open. Smoothness, effect size, and sample rate do not rebuild. Fit and Downscale rebuild only when they change the native content pixel size. Keep aspect leaves black bars. Stretched fills the screen and distorts the picture. Effect size is 8–32, sample rate 16–33 ms. Below that the timer spins; above that the canvas gets large enough to hang the session."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
@@ -540,6 +540,12 @@ Kirigami.FormLayout {
 
     Label {
         text: "Fluid is a small local interaction with the wallpaper's existing glyph cells only. Moving over picture cells bends them elastically; strong strokes or clicks can tear small spinning chunks and healing holes. Every moved or detached cell keeps its original glyph and photo colour—no smoke glyphs, substitute characters or unrelated colors are added. It works over full images, partial conversions and video without rebuilding. After chunks expire and wounds heal, the unchanged picture is restored and the ticker stops."
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+
+    Label {
+        text: "Base and partial images render at the desktop content's real physical pixel size, including device pixel ratio. This avoids a second blurry QML downscale. Changing screens, content size or pixel ratio rebuilds the same glyph selection at the new native resolution."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

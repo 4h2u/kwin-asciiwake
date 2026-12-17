@@ -432,7 +432,7 @@ def main() -> int:
     ap.add_argument("--width", type=int, default=1920,
                     help="pixel length of the long side")
     ap.add_argument("--height", type=int, default=0,
-                    help="ignored; the ratio comes from the photo")
+                    help="native content height; 0 keeps the legacy long-side sizing")
     ap.add_argument("--lift", type=float, default=0.35)
     ap.add_argument("--glyph-set", type=int, default=0,
                     help="0 ASCII, 1 Kanji, 2 Katakana, 3 Hiragana, 4 Blocks")
@@ -474,7 +474,8 @@ def main() -> int:
 
     src_w, src_h = source_size(Path(args.image))
     cols, rows, png_w, png_h = fit_grid(
-        src_w, src_h, max(8, args.cols), max(64, args.width), max(0, args.rows))
+        src_w, src_h, max(8, args.cols), max(64, args.width), max(0, args.rows),
+        max(0, args.height))
     raw = subprocess.run(
         ["convert", str(args.image), "-colorspace", "sRGB",
          "-resize", f"{cols}x{rows}!", "-depth", "8", "rgb:-"],
@@ -578,7 +579,7 @@ def main() -> int:
                 draw.text((x, y), chars[i], font=font, fill=ink, anchor="lm")
 
         if scale > 1:
-            img = img.resize((png_w, png_h), Image.Resampling.NEAREST)
+            img = img.resize((png_w, png_h), Image.Resampling.LANCZOS)
     if random_glyphs and args.style == 0:
         import numpy as np
         from glyph_edges import write_index

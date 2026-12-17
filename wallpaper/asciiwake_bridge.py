@@ -276,6 +276,14 @@ def clamp_rows(value) -> int:
     return max(0, min(300, n))
 
 
+def clamp_pixel(value) -> int:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return 0 if n <= 0 else max(64, min(8192, n))
+
+
 def clamp_style(value) -> int:
     try:
         n = int(value)
@@ -318,7 +326,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                nonce: int = 0, style: int = 0, rows: int = 0,
                edge_threshold: int = 3, edge_colors: int = 8,
                  partial_style: int = 0, glyph_set: int = 0,
-                 random_glyphs: bool = False) -> str:
+                 random_glyphs: bool = False, pixel_width: int = 0,
+                 pixel_height: int = 0) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
@@ -343,6 +352,9 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
         base += f":glyph-set:{glyph_set}"
     if clamp_random_glyphs(random_glyphs, style):
         base += ":random-glyphs:1"
+    pixel_width, pixel_height = clamp_pixel(pixel_width), clamp_pixel(pixel_height)
+    if pixel_width and pixel_height:
+        base += f":pixels:{pixel_width}x{pixel_height}"
     if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
@@ -356,7 +368,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                      edge_threshold: int = 3,
                      edge_colors: int = 8,
                       partial_style: int = 0, glyph_set: int = 0,
-                      random_glyphs: bool = False) -> tuple[bool, str]:
+                      random_glyphs: bool = False, pixel_width: int = 0,
+                      pixel_height: int = 0) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -366,6 +379,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     partial_style = clamp_partial_style(partial_style)
     glyph_set = clamp_glyph_set(glyph_set)
     random_glyphs = clamp_random_glyphs(random_glyphs, style)
+    pixel_width, pixel_height = clamp_pixel(pixel_width), clamp_pixel(pixel_height)
     try:
         get_glyph_set(glyph_set)
     except GlyphSetError as exc:
@@ -379,7 +393,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
         return False, f"Bild fehlt: {image}"
     digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
                         style, rows, edge_threshold, edge_colors, partial_style, glyph_set,
-                        random_glyphs)
+                        random_glyphs, pixel_width, pixel_height)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -423,7 +437,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
             # changes when the user presses "New random layout".
             partial_seed = int(hashlib.sha256(
                 f"asciiwake-partial:{int(nonce)}".encode()).hexdigest()[:8], 16)
-            args += ["--width", "1920", "--height", "1080",
+            args += ["--width", str(pixel_width or 1920),
+                     "--height", str(pixel_height),
                      "--partial-out", str(partial),
                      "--partial-rects", str(rects),
                      "--partial-real-prob", str(real / 100.0),
@@ -489,7 +504,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                          edge_threshold: int = 3,
                          edge_colors: int = 8,
                           partial_style: int = 0, glyph_set: int = 0,
-                          random_glyphs: bool = False) -> None:
+                          random_glyphs: bool = False, pixel_width: int = 0,
+                          pixel_height: int = 0) -> None:
     global LATEST_CONVERT
     if seq:
         LATEST_CONVERT = seq
@@ -510,7 +526,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         ok, message = await asyncio.get_running_loop().run_in_executor(
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
             rects, real, nonce, style, rows, edge_threshold, edge_colors,
-            partial_style, glyph_set, random_glyphs)
+            partial_style, glyph_set, random_glyphs, pixel_width, pixel_height)
         # A newer request arrived while this one ran. Its files are on disk,
         # but showing them would flash an intermediate state; the newer run
         # overwrites them right after.
@@ -625,7 +641,9 @@ async def ws_handler(ws) -> None:
                     clamp_partial_style(data.get("partialStyle", 0)),
                     clamp_glyph_set(data.get("glyphSet", 0)),
                     clamp_random_glyphs(data.get("randomGlyphs", False),
-                                        data.get("style", 0))))
+                                        data.get("style", 0)),
+                    clamp_pixel(data.get("pixelWidth", 0)),
+                    clamp_pixel(data.get("pixelHeight", 0))))
     except Exception:
         pass
     finally:

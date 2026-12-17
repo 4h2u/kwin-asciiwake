@@ -248,9 +248,23 @@ WallpaperItem {
         return Math.max(lo, Math.min(hi, n))
     }
 
+    function contentPixelSize() {
+        if (!(field.contentW >= 1) || !(field.contentH >= 1))
+            return [0, 0]
+        var ratio = root.desk ? Number(root.desk.devicePixelRatio) : 1
+        if (!(ratio > 0) && Number(Screen.devicePixelRatio) > 0)
+            ratio = Number(Screen.devicePixelRatio)
+        if (!(ratio > 0) || !isFinite(ratio))
+            ratio = 1
+        ratio = Math.max(0.5, Math.min(4, ratio))
+        return [Math.max(64, Math.round(field.contentW * ratio)),
+                Math.max(64, Math.round(field.contentH * ratio))]
+    }
+
     function convertKey() {
         var img = root.configuration.Image || ""
         var style = root.clampStyle(root.configuration.Style)
+        var pixels = root.contentPixelSize()
         // Edge sliders stay out of the style 0 key, so an unchanged shaded
         // image still matches and is not rebuilt.
         var parts = [
@@ -269,7 +283,9 @@ WallpaperItem {
             root.clampGlyphSet(root.configuration.GlyphSet),
             style !== 1 && (root.configuration.RandomGlyphs === true
                             || String(root.configuration.RandomGlyphs) === "true"
-                            || Number(root.configuration.RandomGlyphs) === 1) ? 1 : 0
+                            || Number(root.configuration.RandomGlyphs) === 1) ? 1 : 0,
+            pixels[0],
+            pixels[1]
         ]
         if (style > 0) {
             parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
@@ -294,11 +310,13 @@ WallpaperItem {
             partialStyle: Number(parts[11]),
             glyphSet: Number(parts[12]),
             randomGlyphs: Number(parts[13]),
+            pixelWidth: Number(parts[14]),
+            pixelHeight: Number(parts[15]),
             seq: (root.convertSeq += 1)
         }
-        if (parts.length > 15) {
-            body.edgeThreshold = Number(parts[14])
-            body.edgeColors = Number(parts[15])
+        if (parts.length > 17) {
+            body.edgeThreshold = Number(parts[16])
+            body.edgeColors = Number(parts[17])
         }
         return body
     }
