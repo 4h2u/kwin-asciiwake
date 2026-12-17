@@ -30,13 +30,19 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 | Partial style | 10 geometric layouts plus Contour ink, Texture mosaic, Heavy strokes, Shadow cut, Highlight cut, Subject spotlight, Directional hatch, Chroma pop | Random mosaic |
 | Edge threshold | 1–12 edge pixels before a cell takes an edge glyph | 3 |
 | Edge colours | 2–8 flat colours the edges are taken from | 8 |
-| Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave | Wave |
+| Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave, Fluid | Wave |
 | Click shockwave | on or off | on |
 | On battery | Full, 3/4, half, paused | half |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
 | Image tint | on/off plus a hue 0–359 | off |
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
+
+### Fluid smoke
+
+**Mouse → Fluid** adds a hover-driven stable-fluids smoke overlay to full images, partial conversions and video. Pointer motion injects density and velocity; vorticity confinement, buoyancy, velocity/density diffusion, pressure projection, advection and decay form a fading trail. The simulation uses typed arrays, at most 4800 cells, ten pressure iterations and three diffusion iterations. Bayer-dithered ASCII smoke uses a subtle white-cyan palette, or **Effect color** when selected. Only the active density bounds are painted; once the smoke has faded the overlay disappears and the animation ticker stops.
+
+The solver is adapted from [asciifluid](https://github.com/excepterr/asciifluid), copyright © 2026 excepterr, under the MIT license. The attribution and MIT notice are retained in `contents/ui/fluid.js`. Jelly/chunk physics are not part of this smoke-only stage.
 
 The effect only follows the pointer on the bare desktop; over any window it stays still. While a fullscreen window covers the desktop the simulation stops instead of running unseen. On battery the simulation follows the **On battery** setting: full speed, 3/4, half (default) or paused.
 

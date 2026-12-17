@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import "glyphcells.js" as Cells
+import "fluid.js" as Fluid
 
 // Resting picture is one PNG. Moved glyphs are redrawn on a small canvas
 // around the cursor, not a fullscreen one uploaded every frame.
@@ -60,6 +61,7 @@ Item {
         wave = ({})
         waveLive = 0
         burstLeft = 0
+        clearFluid()
     }
     onVideoPausedChanged: if (videoPaused) suspendMotion()
     // The pointer is over a window, not the desktop. Stop reacting there.
@@ -69,6 +71,12 @@ Item {
     property real gradeSaturation: 0
     property real gradeBrightness: 0
     property bool clickBurst: true
+    property var fluidSolver: Fluid.createSolver()
+    property bool fluidActive: false
+    property real fluidLastX: -1
+    property real fluidLastY: -1
+    property real fluidLastTime: 0
+    readonly property bool fluidRunning: mouseMode === 8 && ticker.running
     property bool videoMosaic: false
     property var videoMosaicRects: []
     property var asciiRects: []
@@ -173,6 +181,74 @@ Item {
             return 24
         return Math.max(8, Math.min(32, n))
     }
+
+    function clearFluid() {
+        fluidActive = false
+        fluidLastX = -1
+        fluidLastY = -1
+        fluidLastTime = 0
+        if (fluidSolver)
+            fluidSolver.clear()
+        fluidOverlay.visible = false
+    }
+
+    function emitFluid(px, py) {
+        if (mouseMode !== 8 || videoPaused || covered || contentW <= 0 || contentH <= 0)
+            return
+        fluidSolver.resize(columns, rows)
+        var now = Date.now()
+        var gx = (px - contentX) / Math.max(0.001, cw) + 0.5
+        var gy = (py - contentY) / Math.max(0.001, ch) + 0.5
+        var vx = 0, vy = 0
+        var dt = 1 / 60
+        if (fluidLastTime > 0) {
+            dt = Math.max(1 / 240, Math.min(0.08, (now - fluidLastTime) / 1000))
+            vx = (gx - fluidLastX) / dt
+            vy = (gy - fluidLastY) / dt
+        }
+        vx = Math.max(-220, Math.min(220, vx))
+        vy = Math.max(-220, Math.min(220, vy))
+        var speed = Math.sqrt(vx * vx + vy * vy)
+        fluidSolver.splat(gx, gy, vx, vy, 0.8 + Math.min(0.8, speed / 160))
+        fluidLastX = gx
+        fluidLastY = gy
+        fluidLastTime = now
+        fluidActive = true
+    }
+
+    function placeFluidOverlay() {
+        var bounds = fluidSolver.bounds
+        if (!bounds || contentW <= 0 || contentH <= 0) {
+            fluidOverlay.visible = false
+            return
+        }
+        var fw = contentW / fluidSolver.width
+        var fh = contentH / fluidSolver.height
+        var x0 = Math.max(0, Math.floor(contentX + (bounds.minX - 2) * fw))
+        var y0 = Math.max(0, Math.floor(contentY + (bounds.minY - 2) * fh))
+        var x1 = Math.min(width, Math.ceil(contentX + (bounds.maxX + 1) * fw))
+        var y1 = Math.min(height, Math.ceil(contentY + (bounds.maxY + 1) * fh))
+        if (x1 <= x0 || y1 <= y0) {
+            fluidOverlay.visible = false
+            return
+        }
+        fluidOverlay.x = x0
+        fluidOverlay.y = y0
+        fluidOverlay.width = x1 - x0
+        fluidOverlay.height = y1 - y0
+    }
+
+    function stepFluid() {
+        fluidSolver.step()
+        fluidActive = fluidSolver.active.length > 0
+        if (!fluidActive) {
+            fluidOverlay.visible = false
+            return
+        }
+        placeFluidOverlay()
+        fluidOverlay.visible = true
+        fluidOverlay.requestPaint()
+    }
     // 48 px is the hard cap for the loop. Above that it is thousands of
     // cells per frame and plasmashell hangs.
     readonly property real radius: Math.max(6, Math.min(48, clampRadius(radiusSetting) * fit))
@@ -188,6 +264,8 @@ Item {
             pointerY = -1
             aimX = -1
             aimY = -1
+            if (mouseMode === 8)
+                clearFluid()
             return
         }
         aimX = px
@@ -196,6 +274,7 @@ Item {
             pointerX = px
             pointerY = py
         }
+        emitFluid(px, py)
         lastInput = Date.now()
         ticker.running = true
     }
@@ -304,9 +383,14 @@ Item {
         live = 0
         wave = ({})
         waveLive = 0
+        clearFluid()
     }
 
     function physics() {
+        if (mouseMode === 8) {
+            stepFluid()
+            return
+        }
         var hasPointer = pointerX >= 0 && pointerY >= 0
         if (!hasPointer && live <= 0 && waveLive <= 0 && burstLeft <= 0)
             return
@@ -483,7 +567,9 @@ Item {
         aimX = x
         aimY = y
         lastInput = Date.now()
-        if (clickBurst)
+        if (mouseMode === 8)
+            emitFluid(x, y)
+        if (clickBurst && mouseMode !== 8)
             burst(x, y)
         ticker.running = true
     }
@@ -964,6 +1050,54 @@ Item {
         fragmentShader: "shaders/video-overlay.frag.qsb"
     }
 
+    // Additive smoke, independent of the picture's glyph set. Its geometry is
+    // set imperatively from the live density bounds, never from its own paint
+    // size, so the Canvas cannot enter a width/paint feedback loop.
+    Canvas {
+        id: fluidOverlay
+        width: 1
+        height: 1
+        visible: false
+        renderStrategy: Canvas.Immediate
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            if (root.mouseMode !== 8 || !root.fluidActive)
+                return
+            var solver = root.fluidSolver
+            var list = solver.active
+            var density = solver.density
+            var fw = root.contentW / solver.width
+            var fh = root.contentH / solver.height
+            var size = Math.max(7, Math.round(Math.min(fw, fh) * 1.05))
+            ctx.font = "bold " + size + "px 'DejaVu Sans Mono'"
+            ctx.textAlign = "center"
+            ctx.textBaseline = "middle"
+            var color = [0.62, 0.91, 0.94]
+            if (root.effectHue >= 0)
+                color = root.neonChannels(root.effectHue)
+            ctx.fillStyle = "rgb(" + Math.round(color[0] * 255) + ","
+                                  + Math.round(color[1] * 255) + ","
+                                  + Math.round(color[2] * 255) + ")"
+            var ramp = " .:-=+*#%@"
+            var bayer = [0, 8, 2, 10, 12, 4, 14, 6,
+                         3, 11, 1, 9, 15, 7, 13, 5]
+            for (var n = 0; n < list.length; ++n) {
+                var k = list[n]
+                var value = density[k]
+                var i = k % solver.stride
+                var j = (k / solver.stride) | 0
+                var dither = bayer[(i & 3) | ((j & 3) << 2)] / 16 - 0.5
+                var level = Math.max(1, Math.min(9, Math.floor(value * 7 + dither + 1)))
+                var x = root.contentX + (i - 0.5) * fw - fluidOverlay.x
+                var y = root.contentY + (j - 0.5) * fh - fluidOverlay.y
+                ctx.globalAlpha = Math.min(0.82, 0.12 + value * 0.40)
+                ctx.fillText(ramp.charAt(level), x, y)
+            }
+            ctx.globalAlpha = 1
+        }
+    }
+
     FrameAnimation {
         id: ticker
         running: false
@@ -982,6 +1116,13 @@ Item {
                 root.batteryAccum = 0
             }
             physics()
+            if (root.mouseMode === 8) {
+                if (!root.fluidActive && Date.now() - root.lastInput > 120) {
+                    running = false
+                    root.clearFluid()
+                }
+                return
+            }
             var moving = false
             for (var k in root.body) {
                 var b = root.body[k]

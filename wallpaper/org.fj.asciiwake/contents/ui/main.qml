@@ -208,7 +208,7 @@ WallpaperItem {
             // configured default for this wallpaper, Repel is an explicit 0.
             if (m === undefined || m === null)
                 return 7
-            return Math.max(0, Math.min(7, Math.round(m)))
+            return Math.max(0, Math.min(8, Math.round(m)))
         }
         effectHue: {
             root.configEpoch

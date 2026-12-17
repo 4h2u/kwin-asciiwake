@@ -321,7 +321,7 @@ Kirigami.FormLayout {
         currentIndex: root.cfg_Mouse
         onActivated: root.cfg_Mouse = currentIndex
         Kirigami.FormData.label: "Mouse:"
-        model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave"]
+        model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave", "Fluid"]
     }
     Button {
         text: "Reset colors"
@@ -534,6 +534,12 @@ Kirigami.FormLayout {
 
     Label {
         text: "Partial style mixes the real photo with ASCII. Random mosaic is the default; Scattered adds many small boxes. Two face, Top / bottom, Diagonal split, Spotlight, and ASCII frame are fixed layouts. Horizontal and Vertical bands use both partial sliders; Checkerboard uses Partial rectangles for tile density. The image-driven styles analyse the actual photo: Contour ink selects strong Sobel edges, Texture mosaic selects local detail, Heavy strokes estimates line width, Shadow cut and Highlight cut select dark or bright regions, Subject spotlight fits an ellipse around detailed areas, Directional hatch follows local edge orientation, and Chroma pop selects saturated colours. For styles 10–17, Partial rectangles controls analysis-grid resolution and Real photo share controls ASCII coverage; both are deterministic and do not use New random layout. New random layout rerolls only Random mosaic and Scattered. Each cell reacts to the pointer inside ASCII areas. This preview shows the image only, not the pointer."
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+
+    Label {
+        text: "Fluid is a hover effect: moving the pointer injects smoke density and velocity, with buoyancy, vorticity, diffusion and projection creating a fading ASCII trail. It overlays full images, partial conversions and video without rebuilding. Smoke uses a white-cyan ASCII ramp, or the selected Effect color, and stops animating after it fades."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
