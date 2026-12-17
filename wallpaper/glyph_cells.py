@@ -135,7 +135,8 @@ def main() -> int:
         if args.style == 2:
             glyphs, bitmaps, _ramp_index = extend_atlas(
                 glyphs, bitmaps, ramp, font_path=glyph_set.font,
-                full_width=glyph_set.full_width)
+                full_width=glyph_set.full_width,
+                font_scale=glyph_set.font_scale)
         expected = index_stamp(
             args.style, len(glyphs), args.edge_threshold, args.edge_colors,
             glyph_set.index).strip()
@@ -152,7 +153,8 @@ def main() -> int:
             if args.style == 2:
                 grid = shade_grid(
                     grid, chars, ramp, font_path=glyph_set.font,
-                    full_width=glyph_set.full_width)
+                    full_width=glyph_set.full_width,
+                    font_scale=glyph_set.font_scale)
         chars = [grid.glyphs[int(i)] for i in grid.ids.reshape(-1)]
         write_index(out.with_name("glyph-index.png"), grid.ids)
         write_atlas(out.with_name("edge-atlas.png"), grid.atlas)

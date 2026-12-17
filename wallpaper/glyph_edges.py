@@ -783,11 +783,27 @@ def index_stamp(style: int, glyph_count: int,
 
 
 def _draw_char(ch: str, cell: int = CELL, font_path: str = FONT,
-               full_width: bool = False) -> np.ndarray:
-    font, advance, ascent, height = _font_cell(128, font_path, full_width)
-    img = Image.new("L", (advance, height), 0)
+               full_width: bool = False,
+               font_scale: float | None = None) -> np.ndarray:
+    if font_scale is None:
+        font, advance, ascent, height = _font_cell(128, font_path, full_width)
+        img = Image.new("L", (advance, height), 0)
+        if ch != " ":
+            ImageDraw.Draw(img).text((0, ascent), ch, font=font, fill=255, anchor="ls")
+        small = np.asarray(img.resize((cell, cell), Image.Resampling.BOX))
+        return (small >= _INK_CUTOFF).astype(np.uint8)
+    # CJK and block glyphs have a square em box. The old non-square
+    # advance x line-height canvas squashed them into the 16 px cell. Render
+    # on a square canvas at the same font scale glyph_png.py uses and keep the
+    # ink bbox centred, so the atlas matches the Shaded rendering.
+    hi = max(64, cell * 10)
+    font = ImageFont.truetype(font_path, max(4, round(hi * font_scale)))
+    img = Image.new("L", (hi, hi), 0)
     if ch != " ":
-        ImageDraw.Draw(img).text((0, ascent), ch, font=font, fill=255, anchor="ls")
+        box = font.getbbox(ch, anchor="lm")
+        x = hi / 2.0 - (box[0] + box[2]) / 2.0
+        y = hi / 2.0 - (box[1] + box[3]) / 2.0
+        ImageDraw.Draw(img).text((x, y), ch, font=font, fill=255, anchor="lm")
     small = np.asarray(img.resize((cell, cell), Image.Resampling.BOX))
     return (small >= _INK_CUTOFF).astype(np.uint8)
 
@@ -798,6 +814,7 @@ def extend_atlas(
     extra: str = RAMP,
     font_path: str = FONT,
     full_width: bool = False,
+    font_scale: float | None = None,
 ) -> tuple[tuple[str, ...], np.ndarray, dict[str, int]]:
     """Append glyphs that are not already in the strip.
 
@@ -815,7 +832,7 @@ def extend_atlas(
     for ch in extra:
         if ch in index:
             continue
-        ink = _draw_char(ch, cell, font_path, full_width)
+        ink = _draw_char(ch, cell, font_path, full_width, font_scale)
         if int(ink.sum()) == 0:
             index[ch] = 0
             continue
@@ -836,7 +853,8 @@ def extend_atlas(
 
 
 def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
-               font_path: str = FONT, full_width: bool = False) -> EdgeGrid:
+               font_path: str = FONT, full_width: bool = False,
+               font_scale: float | None = None) -> EdgeGrid:
     """Keep an edge glyph where one was chosen. Fill the rest from `chars`.
 
     `chars` is the style 0 ramp assignment (one character per cell). Cells
@@ -852,7 +870,8 @@ def shade_grid(grid: EdgeGrid, chars: list[str], ramp: str = RAMP,
         ])
         glyphs = grid.glyphs
     combined, bitmaps, index = extend_atlas(
-        glyphs, bitmaps, ramp, font_path=font_path, full_width=full_width)
+        glyphs, bitmaps, ramp, font_path=font_path, full_width=full_width,
+        font_scale=font_scale)
     ids = np.array(grid.ids, copy=True)
     flat = ids.reshape(-1)
     empty = np.flatnonzero(flat == 0)

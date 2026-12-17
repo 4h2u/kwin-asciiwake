@@ -514,7 +514,8 @@ def main() -> int:
             # a cell that already matched an edge glyph keeps it.
             grid = shade_grid(
                 grid, chars, ramp, font_path=glyph_set.font,
-                full_width=glyph_set.full_width)
+                full_width=glyph_set.full_width,
+                font_scale=glyph_set.font_scale)
         # Hand the analysis to glyph_cells.py, which runs right after this
         # and would otherwise repeat the same 6-10 s of work.
         write_index(Path(args.out).with_name("glyph-index.png"), grid.ids)
