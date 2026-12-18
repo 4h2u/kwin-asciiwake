@@ -22,6 +22,9 @@ Item {
     property var styleItems: []
     property int tab: 0
     property string menuFont: backend.font()
+    property string accentMode: "off"
+    property string accentColor: "#7a173a"
+    property var accentPreview: ({hex: "#7a173a", source: "Sakura accent"})
     property var perf: ({})
     property real perfFps: 0
     property var wake: ({})
@@ -60,9 +63,25 @@ Item {
             root.busy = false
             root.resultText = "Failed to apply settings"
             videoStatus = "Could not apply settings"
+            return
         }
+        if (!backend.applyAccent(root.accentMode, root.accentColor)) {
+            root.busy = false
+            root.resultText = "System accent could not be applied"
+            return
+        }
+        root.refreshAccentPreview()
     }
     function baseName(path) { return String(path || "").split("/").pop() }
+    function normalizeAccent(value) {
+        var text = String(value || "").trim()
+        if (text.length === 7 && text.charAt(0) === "#" && /^[0-9A-Fa-f]{6}$/.test(text.substring(1)))
+            return text.toLowerCase()
+        return ""
+    }
+    function refreshAccentPreview() {
+        root.accentPreview = backend.wallpaperAccent(String(settings.Image || ""))
+    }
     function syncPerfWatch() {
         if (videoSocket.status === WebSocket.Open)
             videoSocket.sendTextMessage(JSON.stringify({perfWatch: root.tab === 1}))
@@ -185,6 +204,9 @@ Item {
     }
     Component.onCompleted: {
         ready = true
+        root.accentMode = backend.accentMode()
+        root.accentColor = backend.accentColor()
+        root.refreshAccentPreview()
         if (backend.testTab === 1)
             root.tab = 1
         styleItems = [styleRepeater.itemAt(0), styleRepeater.itemAt(1), styleRepeater.itemAt(2), styleRepeater.itemAt(3)]
@@ -678,6 +700,45 @@ Item {
                         HueSlider { label: "Effect hue"; from: 0; to: 359; value: settings.EffectHue < 0 ? 200 : settings.EffectHue; onModified: root.set("EffectHue", value); enabled: settings.EffectHue >= 0 && settings.Style !== 3 }
                     }
                 }
+                Section {
+                    title: "System accent"
+                    RowLayout {
+                        Label { font.family: root.menuFont; text: "Mode"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice {
+                            model: ["Off", "Wallpaper accent", "Manual"]
+                            currentIndex: root.accentMode === "auto" ? 1 : root.accentMode === "manual" ? 2 : 0
+                            onActivated: root.accentMode = ["off", "auto", "manual"][currentIndex]
+                        }
+                    }
+                    RowLayout {
+                        visible: root.accentMode === "manual"
+                        Label { font.family: root.menuFont; text: "Accent color"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Rectangle {
+                            width: 28; height: 28; radius: 1; color: root.accentColor; border.color: "#c4a4ae"
+                            MouseArea { anchors.fill: parent; onClicked: { accentColorDialog.selectedColor = root.accentColor; accentColorDialog.open() } }
+                        }
+                        InputField {
+                            Layout.fillWidth: true
+                            text: root.accentColor
+                            onEditingFinished: {
+                                var c = root.normalizeAccent(text)
+                                if (c) root.accentColor = c; else text = root.accentColor
+                            }
+                        }
+                        AppButton { text: "Choose…"; onClicked: { accentColorDialog.selectedColor = root.accentColor; accentColorDialog.open() } }
+                    }
+                    RowLayout {
+                        visible: root.accentMode === "auto"
+                        Label { font.family: root.menuFont; text: "Preview"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Rectangle { width: 28; height: 28; radius: 1; color: String(root.accentPreview.hex || "#7a173a"); border.color: "#c4a4ae" }
+                        Label { font.family: root.menuFont; Layout.fillWidth: true; elide: Text.ElideRight; color: "#3d2730"; text: String(root.accentPreview.hex || "#7a173a") + (root.accentPreview.source ? " · " + root.accentPreview.source : "") }
+                    }
+                    Text {
+                        font.family: root.menuFont
+                        text: "Off leaves the system accent unchanged. Wallpaper accent derives it from the current wallpaper image; Manual uses the chosen color. Applied system-wide with Apply."
+                        color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                    }
+                }
                 Item { Layout.preferredHeight: 8 }
             }
         }
@@ -800,6 +861,12 @@ Item {
         MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 6; z: 20; onPressed: backend.startMove() }
+    }
+    ColorDialog {
+        id: accentColorDialog
+        title: "System accent color"
+        selectedColor: root.accentColor
+        onAccepted: { root.accentColor = selectedColor.toString().toLowerCase(); root.markDirty() }
     }
     FileDialog {
         id: imageDialog

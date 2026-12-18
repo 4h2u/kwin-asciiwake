@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize, Qt
 from PyQt6.QtCore import pyqtProperty
-from PyQt6.QtGui import QGuiApplication, QFont, QFontDatabase, QColor
+from PyQt6.QtGui import QGuiApplication, QFont, QFontDatabase, QColor, QImage
 from PyQt6.QtQuick import QQuickView
 
 HOME = Path.home()
@@ -69,6 +69,111 @@ def read_config(path: Path = APPLET) -> dict:
         if groups:
             break
     return result
+
+
+ACCENT_FALLBACK = "#7a173a"
+
+
+def read_ui_config() -> dict:
+    try:
+        data = json.loads(UI_CONFIG.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def write_ui_config(updates: dict) -> None:
+    data = read_ui_config()
+    data.update(updates)
+    UI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    temporary = UI_CONFIG.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data), encoding="utf-8")
+    temporary.replace(UI_CONFIG)
+
+
+def normalized_accent(value: str) -> str:
+    text = str(value or "").strip()
+    if len(text) == 7 and text.startswith("#"):
+        text = text[1:]
+    elif len(text) == 4 and text.startswith("#"):
+        text = "".join(ch * 2 for ch in text[1:])
+    if len(text) != 6:
+        return ACCENT_FALLBACK
+    try:
+        int(text, 16)
+    except ValueError:
+        return ACCENT_FALLBACK
+    return "#" + text.lower()
+
+
+def accent_from_image(path: str) -> str:
+    """Dominanter gesättigter Farbton des aktuellen Wallpaper-Bilds."""
+    if not path:
+        return ACCENT_FALLBACK
+    image = QImage(str(path))
+    if image.isNull():
+        return ACCENT_FALLBACK
+    image = image.scaled(64, 64, Qt.AspectRatioMode.KeepAspectRatio,
+                         Qt.TransformationMode.SmoothTransformation)
+    buckets = {}
+    for y in range(image.height()):
+        for x in range(image.width()):
+            c = image.pixelColor(x, y)
+            if c.alpha() < 64:
+                continue
+            h, s, v, a = c.getHsv()
+            if h < 0 or s < 38 or v < 30:
+                continue
+            bucket = h // 15
+            weight = (s / 255.0) * (v / 255.0)
+            entry = buckets.setdefault(bucket, [0.0, 0.0, 0.0, 0.0])
+            entry[0] += h * weight
+            entry[1] += s * weight
+            entry[2] += v * weight
+            entry[3] += weight
+    if not buckets:
+        return ACCENT_FALLBACK
+    _, (h_sum, s_sum, v_sum, w_sum) = max(buckets.items(), key=lambda item: item[1][3])
+    if w_sum <= 0:
+        return ACCENT_FALLBACK
+    h = int((h_sum / w_sum) % 360)
+    s = max(135, min(225, int(s_sum / w_sum)))
+    v = max(95, min(205, int(v_sum / w_sum)))
+    color = QColor.fromHsv(h, s, v)
+    return color.name() if color.isValid() else ACCENT_FALLBACK
+
+
+def accent_preview(image: str = "") -> dict:
+    cfg = read_config()
+    path = image or str(cfg.get("Image") or "")
+    color = accent_from_image(path)
+    qcolor = QColor(color)
+    valid_path = bool(path) and not QImage(str(path)).isNull()
+    return {
+        "hex": color if qcolor.isValid() else ACCENT_FALLBACK,
+        "r": qcolor.red() if qcolor.isValid() else 122,
+        "g": qcolor.green() if qcolor.isValid() else 23,
+        "b": qcolor.blue() if qcolor.isValid() else 58,
+        "source": Path(path).name if valid_path else "Sakura accent",
+    }
+
+
+def apply_kde_accent(color: str) -> bool:
+    """Setzt den Plasma-System-Akzent und schaltet die Wallpaper-Automatik aus."""
+    qcolor = QColor(normalized_accent(color))
+    if not qcolor.isValid():
+        return False
+    rgb = f"{qcolor.red()},{qcolor.green()},{qcolor.blue()}"
+    commands = [
+        ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor", rgb, "--notify"],
+        ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "accentColorFromWallpaper", "false", "--notify"],
+    ]
+    for command in commands:
+        try:
+            subprocess.run(command, check=True, capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return False
+    return True
 
 
 def _plasma_script(values: dict) -> str:
@@ -137,6 +242,11 @@ class Backend(QObject):
         except (OSError, ValueError, TypeError):
             pass
         QGuiApplication.setFont(QFont(self._font))
+        # Persisted accent mode is re-applied when the settings window starts.
+        if not self.test_mode:
+            mode = str(read_ui_config().get("accentMode", "off") or "off")
+            if mode in ("auto", "manual"):
+                self.applyAccent(mode, str(read_ui_config().get("accentColor", ACCENT_FALLBACK) or ACCENT_FALLBACK))
 
     def _cpu_percent(self) -> float:
         try:
@@ -300,10 +410,7 @@ class Backend(QObject):
         self._font = family
         QGuiApplication.setFont(QFont(family))
         self._apply_font_to_window(family)
-        UI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        temporary = UI_CONFIG.with_suffix(".tmp")
-        temporary.write_text(json.dumps({"font": family}), encoding="utf-8")
-        temporary.replace(UI_CONFIG)
+        write_ui_config({"font": family})
         self.fontChanged.emit(family)
 
     @pyqtSlot(str)
@@ -326,6 +433,35 @@ class Backend(QObject):
     @pyqtSlot(result="QVariantMap")
     def config(self) -> dict:
         return read_config()
+
+    @pyqtSlot(result=str)
+    def accentMode(self) -> str:
+        mode = str(read_ui_config().get("accentMode", "off") or "off")
+        return mode if mode in ("off", "auto", "manual") else "off"
+
+    @pyqtSlot(result=str)
+    def accentColor(self) -> str:
+        return normalized_accent(str(read_ui_config().get("accentColor", ACCENT_FALLBACK)))
+        # Note: normalized_accent falls back on malformed values.
+
+    @pyqtSlot(str, result="QVariantMap")
+    def wallpaperAccent(self, image: str) -> dict:
+        return accent_preview(image)
+
+    @pyqtSlot(str, str, result=bool)
+    def applyAccent(self, mode: str, color: str) -> bool:
+        if mode not in ("off", "auto", "manual"):
+            mode = "off"
+        if mode == "off":
+            write_ui_config({"accentMode": "off"})
+            return True
+        target = normalized_accent(color) if mode == "manual" else accent_preview("")["hex"]
+        if not self.test_mode and not apply_kde_accent(target):
+            self._status = "System accent could not be applied"
+            self.statusChanged.emit(self._status)
+            return False
+        write_ui_config({"accentMode": mode, "accentColor": target})
+        return True
 
     @pyqtSlot(str, result=bool)
     def save(self, text: str) -> bool:
