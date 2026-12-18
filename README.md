@@ -33,7 +33,7 @@ Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallp
 
 The **Open ASCII Wake Settings** button or the standalone **ASCII Wake Settings** application opens the custom settings window. Apply writes all ASCII Wake containments through Plasma in one operation and sends a `configPush` refresh to the running wallpaper; it never writes the appletsrc file directly. Video conversion starts only on Convert/Apply, and its sidecar survives application/shell restarts. Escape closes the window without cancelling bridge work.
 
-### 🏮 Extra tools & settings extras
+###  Extra tools & settings extras
 
 The custom settings window bundles and wires the small companion tools we use:
 
@@ -74,7 +74,7 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
 
-### 🍃 Fluid, jelly and chunks
+###  Fluid, jelly and chunks
 
 **Mouse → Fluid** is a local, picture-only hover interaction. An internal density/velocity field bends a soft-body version of the wallpaper's own glyph cells. No smoke glyphs, substitute characters, white-cyan clouds or Effect-hue recolouring are drawn: every visible moved or detached cell keeps its original glyph and photo colour. Away from existing picture cells the pointer creates no visible effect.
 
@@ -84,7 +84,7 @@ The simulation uses typed arrays, at most 1600 cells, six pressure iterations, t
 
 The effect only follows the pointer on the bare desktop; hidden or off-desktop windows never count as cover, while a visible normal window on the current desktop still pauses the effect. Coverage is debounced over three samples and uncovering resends the current cursor position so the effect recovers even without pointer movement. Fullscreen pauses apply only to the current desktop; over any ordinary window it stays still. On battery the simulation follows the **On battery** setting: full speed, 3/4, half (default) or paused.
 
-### 🖌 Glyph styles
+### Glyph styles
 
 - **Shaded** (default) – the brightness ramp. Every cell picks a glyph by luminance, so photos and gradients stay recognisable.
 - **Edges only** – quantises the picture to a few flat colours and draws only the borders between them with box-drawing glyphs. Made for line art, comics, logos and cel shading; a photo becomes a contour map.
@@ -92,7 +92,7 @@ The effect only follows the pointer on the bare desktop; hidden or off-desktop w
 
 Edge threshold controls how much edge a cell needs before it takes an edge glyph; Edge colours sets how many flat colours the borders come from (more colours = more detail, more lines, slower). Both only apply to the two edge styles and are static-image only. Video uses the brightness ramp unless **Random glyphs** is enabled.
 
-### ✒️ Line art (2D image space)
+### Line art (2D image space)
 
 **Style → Line art** shows only the existing box-drawing edge glyphs in one solid **Edge color** on one solid **Background color** (default black on white). There are no photo tiles, shading/fill glyphs, random glyphs, tint, neon or foreign particles. Partial conversion is ignored/disabled and the generated partial PNG is the same full-frame monochrome image with an empty mask. Pointer effects can move or tear only visible edge cells; holes reveal the solid background and chunks keep the edge color.
 
@@ -100,23 +100,23 @@ The static detector uses image-relative difference-of-Gaussians hysteresis, adap
 
 Video is supported by converting each frame to the same adaptive ink/contour grid and storing a synchronized lossless animated glyph-index WebP. Video follows the static Columns/Rows rule, including portrait and fixed-row aspect anchoring. A 4× ink mask is max-pooled into the vectorized 2× topology grid to retain thin strokes, while adjacent duplicate straight port rows are collapsed. QML samples it through the existing edge atlas, so animation uses only edge glyphs and the two current colors. Source/grid/edge changes reconvert the index; color changes are shader uniforms. A successful conversion atomically writes `video-cache.json` with the versioned key, original source, mtime/size and output paths. Runtime and shell restarts use this sidecar instead of treating wallpaper QML as the KConfig owner, so unchanged videos do not reconvert and replaced source files do. Other styles' video paths are unchanged.
 
-### 🈶 Glyph sets
+### Glyph sets
 
 **Glyph set** selects the ten-level brightness ramp used by **Shaded**, the fill cells of **Edges + shading**, and video. **ASCII ramp** is the original ` .:-=+*#%@`; **Kanji**, **Katakana**, and **Hiragana** use Noto Sans CJK JP Bold; **Blocks** uses DejaVu Sans Mono Bold. The non-ASCII characters are curated in measured ink-coverage order. **Edges only** always uses its box-drawing glyphs, so the glyph-set selector is disabled for that style.
 
 The CJK sets need the optional **noto-fonts-cjk** package. If its font is unavailable, conversion reports the missing dependency instead of rendering fallback boxes. ASCII and Blocks need only the existing DejaVu font.
 
-### 📐 Native rendering resolution
+### Native rendering resolution
 
 Base and partial PNGs are rendered at the actual letterboxed content size in physical pixels, including the window's device pixel ratio. Rows Auto and fixed Rows both use this native width and height in landscape and portrait. A screen, content-size or DPR change is part of the conversion key and rebuilds the textures; the random glyph choice remains identical because its seed depends only on the source pixels, cell grid and glyph settings. Both direct and edge/ramp PNG rendering use 2× supersampling followed by Lanczos rather than a final nearest-neighbour downsample. Full-mode shader atlases and glyph indices are unchanged. Standalone converter calls without an explicit height retain the legacy long-side sizing.
 
-### 🎲 Random glyphs
+### Random glyphs
 
 **Random glyphs** replaces the ten fixed ramp characters with a larger pool: printable ASCII (95), curated common Kanji (80), full Katakana/Hiragana pools (86 each, including archaic kana), or all block elements plus geometric fillers (61). Every codepoint is checked against the selected font, then the pool is sorted by measured ink coverage and divided into ten equal-count bands. A cell keeps its original luminance band but receives a deterministic hash-selected character inside it, so equal-brightness neighbours can differ without losing the photo's light/dark structure.
 
 Static Shaded images and partial conversions bake those exact characters; an index texture drives the full-screen shader, and `glyphcells.js` supplies the same characters to moved-glyph overlays. Edges + shading randomizes only the 64 px grayscale fill glyphs, leaving edge matching and box-drawing unchanged. Video uses the same coverage bands and a stable per-cell shader hash. The seed comes from the image pixels, glyph set, grid and style, so rebuilds and reboots are stable; there is no separate glyph reroll button, and **New random layout** changes only the partial layout. Edges only ignores/disables this option.
 
-### 🌸 Partial conversion styles
+### Partial conversion styles
 
 **Conversion → Partial (photo + ASCII)** mixes the unchanged photo with the rendered ASCII image. **Partial style** selects the layout: **Random mosaic** (default) keeps the original random split rectangles; **Scattered** places many small boxes; **Two face** makes the left half ASCII; **Top / bottom** makes the top half ASCII; **Diagonal split** uses an ASCII triangle; **Spotlight** opens a central ASCII circle; **Horizontal bands** and **Vertical bands** distribute ASCII strips; **Checkerboard** alternates ASCII tiles; **ASCII frame** leaves the photo in the centre.
 
@@ -155,7 +155,7 @@ On the next KWin start, `kwin-alpha-launch` compares the installed KWin version 
 
 The effect also checks the mapped library. It loads only if that path contains `kwin-alpha` and the SHA-256 matches `~/.local/share/kwin-alpha/lib.sha256`. A system library, even a patched one dropped into `/usr`, does not pass that check.
 
-## 🍵 Requirements
+## Requirements
 
 Plasma 6. The wallpaper plugin needs a Plasma 6 session. The installer prefers `pacman -Q kwin` and, if that is missing, reads `/usr/lib/libkwin.so.6`. It will not run as root.
 
@@ -205,7 +205,7 @@ Log out and back in so the patched KWin loads. Restart plasmashell once if **ASC
 | `~/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf` | session drop-in |
 | `~/.local/share/kwin-alpha/lib.sha256` | hash the effect requires |
 
-## 🔄 Updates
+## Updates
 
 `kwin-alpha-check.timer` only notifies. It does not pull and it does not restart anything. Every 6 hours, and once after boot, it checks two things: whether pacman `kwin` still matches `~/.local/share/kwin-alpha/version`, and whether the git checkout has new commits.
 
@@ -219,7 +219,7 @@ A wallpaper, script, or effect-QML change is copied and plasmashell restarts, so
 
 A package install has no git history. After `pacman -Syu`, run `kwin-asciiwake-update`. That applies the files pacman already installed. It still does not restart KWin.
 
-## 🧹 Uninstall
+## Uninstall
 
 ```bash
 ./uninstall.sh
