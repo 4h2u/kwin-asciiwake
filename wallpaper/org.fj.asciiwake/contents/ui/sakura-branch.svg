@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original artwork for ASCII Wake. Not copied from a third-party asset. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 420" fill="none">
+  <g stroke="#7a173a" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M168 400 C162 330 150 280 118 240 C86 200 70 150 78 96" stroke-width="2.2"/>
+    <path d="M118 240 C96 228 70 232 48 214" stroke-width="1.4"/>
+    <path d="M118 240 C140 214 146 176 132 146" stroke-width="1.4"/>
+    <path d="M78 96 C58 78 36 74 22 86" stroke-width="1.2"/>
+    <path d="M78 96 C98 70 126 62 148 74" stroke-width="1.2"/>
+    <path d="M132 146 C154 128 176 132 190 150" stroke-width="1.1"/>
+    <path d="M48 214 C34 198 28 176 38 162" stroke-width="1.1"/>
+  </g>
+  <g fill="#e7a3b4">
+    <circle cx="22" cy="86" r="5.5"/>
+    <circle cx="40" cy="74" r="4"/>
+    <circle cx="148" cy="74" r="5"/>
+    <circle cx="166" cy="88" r="3.5"/>
+    <circle cx="190" cy="150" r="5"/>
+    <circle cx="176" cy="166" r="3.5"/>
+    <circle cx="38" cy="162" r="4.5"/>
+    <circle cx="28" cy="176" r="3"/>
+    <circle cx="96" cy="214" r="4"/>
+    <circle cx="140" cy="206" r="3.5"/>
+    <circle cx="154" cy="128" r="4"/>
+  </g>
+  <g fill="#f6d5dc">
+    <circle cx="30" cy="92" r="3"/>
+    <circle cx="136" cy="68" r="3"/>
+    <circle cx="182" cy="142" r="2.6"/>
+    <circle cx="52" cy="208" r="2.8"/>
+    <circle cx="110" cy="168" r="2.4"/>
+  </g>
+</svg>

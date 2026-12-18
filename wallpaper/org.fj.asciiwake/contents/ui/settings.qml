@@ -182,6 +182,8 @@ Item {
     }
     Component.onCompleted: {
         ready = true
+        if (backend.testTab === 1)
+            root.tab = 1
         styleItems = [styleRepeater.itemAt(0), styleRepeater.itemAt(1), styleRepeater.itemAt(2), styleRepeater.itemAt(3)]
         if (backend.testMode)
             Qt.callLater(function() { root.runInteractiveTest(); backend.recordTestResult(root.testResult) })
@@ -192,6 +194,34 @@ Item {
         color: "#3d2730"
         palette { base: "#ffffff"; text: "#3d2730"; placeholderText: "#80656e"; highlight: "#7a173a"; highlightedText: "#ffffff" }
         background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
+    }
+    component TabLabel: Item {
+        property string label: ""
+        property bool selected: false
+        signal clicked()
+        implicitWidth: labelText.implicitWidth + 2
+        implicitHeight: 32
+        Text {
+            id: labelText
+            anchors.left: parent.left
+            anchors.bottom: underline.top
+            anchors.bottomMargin: 6
+            text: parent.label
+            color: parent.selected ? "#7a173a" : "#8a6a74"
+            font.pixelSize: 12
+            font.letterSpacing: 1.4
+            font.bold: parent.selected
+            font.family: root.menuFont
+        }
+        Rectangle {
+            id: underline
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: parent.selected ? labelText.implicitWidth : 0
+            height: 2
+            color: "#7a173a"
+        }
+        MouseArea { anchors.fill: parent; onClicked: parent.clicked() }
     }
     component AppButton: Button {
         property bool selected: false
@@ -342,6 +372,16 @@ Item {
     }
 
     Rectangle { anchors.fill: parent; color: "#fbe7ea" }
+    Image {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        width: 340
+        height: 480
+        source: "sakura-branch.svg"
+        fillMode: Image.PreserveAspectFit
+        opacity: 0.55
+        asynchronous: false
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -354,13 +394,52 @@ Item {
             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
             height: 106
             color: "#fffafb"
-            Rectangle { x: 28; y: 20; width: 42; height: 42; radius: 21; color: "#7a173a"; Text { anchors.centerIn: parent; text: "朝"; color: "#ffffff"; font.pixelSize: 22 } }
-            Text { anchors.top: parent.top; anchors.topMargin: 16; anchors.horizontalCenter: parent.horizontalCenter; text: "ASCII WAKE"; font.letterSpacing: 5; font.pixelSize: 20; font.bold: true; color: "#5c3144" }
-            Text { anchors.top: parent.top; anchors.topMargin: 48; anchors.horizontalCenter: parent.horizontalCenter; text: "桜 · Sakura Editorial"; color: "#80656e"; font.pixelSize: 11; font.letterSpacing: 2 }
+            MouseArea {
+                anchors.left: parent.left
+                anchors.right: closeMark.left
+                anchors.top: parent.top
+                height: 64
+                onPressed: backend.startMove()
+            }
+            Text {
+                id: closeMark
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 14
+                text: "×"
+                color: "#8a6a74"
+                font.pixelSize: 18
+                font.family: root.menuFont
+                MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: Qt.quit() }
+            }
+            Text {
+                anchors.top: parent.top
+                anchors.topMargin: 16
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "ASCII WAKE"
+                font.letterSpacing: 5
+                font.pixelSize: 20
+                font.bold: true
+                font.family: root.menuFont
+                color: "#5c3144"
+            }
+            Text {
+                anchors.top: parent.top
+                anchors.topMargin: 46
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "桜 · Sakura Editorial"
+                color: "#80656e"
+                font.pixelSize: 11
+                font.letterSpacing: 2
+                font.family: root.menuFont
+            }
             Row {
-                anchors.left: parent.left; anchors.leftMargin: 28; anchors.bottom: parent.bottom; anchors.bottomMargin: 8; spacing: 8
-                AppButton { text: "01 SETTINGS"; selected: root.tab === 0; onClicked: root.tab = 0 }
-                AppButton { text: "02 PERFORMANCE"; selected: root.tab === 1; onClicked: root.tab = 1 }
+                anchors.left: parent.left
+                anchors.leftMargin: 28
+                anchors.bottom: parent.bottom
+                spacing: 28
+                TabLabel { label: "01 SETTINGS"; selected: root.tab === 0; onClicked: root.tab = 0 }
+                TabLabel { label: "02 PERFORMANCE"; selected: root.tab === 1; onClicked: root.tab = 1 }
             }
         }
         Rectangle {
@@ -371,7 +450,19 @@ Item {
             Text { anchors.centerIn: parent; text: root.tab === 0 ? "01\n/\n02" : "02\n/\n02"; color: "#7a173a"; font.pixelSize: 16; font.letterSpacing: 3; horizontalAlignment: Text.AlignHCenter }
         }
         Text { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "桜\nま\nつ\nり"; color: "#7a173a"; opacity: 0.42; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter }
-        Text { anchors.right: rail.left; anchors.bottom: footer.top; anchors.rightMargin: 24; anchors.bottomMargin: 10; text: "桜"; color: "#f8e8ec"; font.pixelSize: 150; opacity: 0.55 }
+        Image {
+            anchors.right: parent.right
+            anchors.bottom: footer.top
+            anchors.rightMargin: 12
+            anchors.bottomMargin: 4
+            width: 250
+            height: 360
+            source: "sakura-branch.svg"
+            fillMode: Image.PreserveAspectFit
+            opacity: 0.22
+            asynchronous: false
+        }
+        Text { anchors.right: rail.left; anchors.bottom: footer.top; anchors.rightMargin: 36; anchors.bottomMargin: 18; text: "桜"; color: "#f8e8ec"; font.pixelSize: 96; opacity: 0.18 }
         ScrollView {
             anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
             clip: true

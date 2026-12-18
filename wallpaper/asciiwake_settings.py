@@ -9,9 +9,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize
+from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize, Qt
 from PyQt6.QtCore import pyqtProperty
-from PyQt6.QtGui import QGuiApplication, QFont, QFontDatabase
+from PyQt6.QtGui import QGuiApplication, QFont, QFontDatabase, QColor
 from PyQt6.QtQuick import QQuickView
 
 HOME = Path.home()
@@ -106,6 +106,8 @@ class Backend(QObject):
         self.test_shot = os.environ.get("AW_TEST_SHOT", "")
         self.test_interactive = bool(os.environ.get("AW_TEST_INTERACTIVE"))
         self.qtest_mode = bool(os.environ.get("AW_QTEST"))
+        self.test_tab = int(os.environ.get("AW_TEST_TAB", "0") or 0)
+        self._window = None
         self._cpu_prev = None
         self._fonts = []
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
@@ -120,7 +122,12 @@ class Backend(QObject):
             {"name": "Noto Serif JP (system)", "family": "Noto Serif CJK JP"},
         ]
         available = [entry["family"] for entry in self._fonts]
-        self._font = "Shippori Mincho" if "Shippori Mincho" in available else "Noto Sans CJK JP"
+        if "Zen Kaku Gothic New" in available:
+            self._font = "Zen Kaku Gothic New"
+        elif "Noto Sans CJK JP" in available:
+            self._font = "Noto Sans CJK JP"
+        else:
+            self._font = available[0] if available else "Noto Sans CJK JP"
         try:
             requested = json.loads(UI_CONFIG.read_text()).get("font", "")
             if requested:
@@ -236,6 +243,16 @@ class Backend(QObject):
     def font(self) -> str:
         return self._font
 
+    @pyqtProperty(int, constant=True)
+    def testTab(self) -> int:
+        return self.test_tab
+
+    @pyqtSlot()
+    def startMove(self) -> None:
+        window = self._window or QGuiApplication.focusWindow()
+        if window is not None:
+            window.startSystemMove()
+
     @pyqtSlot(str)
     def setFont(self, family: str) -> None:
         self._font = family
@@ -318,6 +335,9 @@ def main() -> int:
     backend = Backend()
     backend.test_shot = ""
     view = QQuickView()
+    view.setFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+    view.setColor(QColor("#fbe7ea"))
+    backend._window = view
     view.rootContext().setContextProperty("backend", backend)
     default_qml = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/settings.qml"
     qml = Path(os.environ.get("AW_SETTINGS_QML", default_qml))
