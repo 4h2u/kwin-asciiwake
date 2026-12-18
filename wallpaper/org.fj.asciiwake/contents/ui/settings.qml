@@ -27,8 +27,8 @@ Item {
     property var accentPreview: ({hex: "#7a173a", source: "Sakura accent"})
     property var recentImages: []
     property var recentVideos: []
-    property bool recentImagesExpanded: true
-    property bool recentVideosExpanded: true
+    property bool recentImagesExpanded: false
+    property bool recentVideosExpanded: false
     property bool deskAvailable: false
     property bool deskHidden: false
     property bool deskBusy: false
