@@ -791,6 +791,14 @@ async def ws_handler(ws) -> None:
                 subprocess.Popen([str(app)], cwd=HOME, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                  start_new_session=True, env=gui_env())
+            if "openVpaint" in data:
+                app = HOME / ".local/bin/vpaint"
+                if not app.is_file():
+                    app = HOME / ".local/lib/vpaint/vpaint"
+                if app.is_file():
+                    subprocess.Popen([str(app)], cwd=HOME, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True, env=gui_env())
             if "videoConvert" in data:
                 asyncio.get_running_loop().create_task(handle_video_convert(
                     ws, str(data.get("videoConvert") or ""),

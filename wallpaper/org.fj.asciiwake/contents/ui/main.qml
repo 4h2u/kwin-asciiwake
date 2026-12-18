@@ -10,11 +10,20 @@ WallpaperItem {
     // Wallpaper items can contribute actions to the desktop context menu.
     // The action opens our standalone settings window through the bridge.
     property bool settingsRequestPending: false
+    property bool vpaintRequestPending: false
     function requestSettings() {
         if (bridge.status === WebSocket.Open) {
             bridge.sendTextMessage(JSON.stringify({openSettings: true}))
         } else {
             settingsRequestPending = true
+            bridgeRetry.restart()
+        }
+    }
+    function requestVpaint() {
+        if (bridge.status === WebSocket.Open) {
+            bridge.sendTextMessage(JSON.stringify({openVpaint: true}))
+        } else {
+            vpaintRequestPending = true
             bridgeRetry.restart()
         }
     }
@@ -24,6 +33,12 @@ WallpaperItem {
             icon.name: "asciiwake-settings"
             enabled: true
             onTriggered: root.requestSettings()
+        },
+        PlasmaCore.Action {
+            text: "Open Vulkan Paint"
+            icon.name: "vpaint"
+            enabled: true
+            onTriggered: root.requestVpaint()
         }
     ]
 
@@ -438,6 +453,10 @@ WallpaperItem {
                 if (root.settingsRequestPending) {
                     root.settingsRequestPending = false
                     bridge.sendTextMessage(JSON.stringify({openSettings: true}))
+                }
+                if (root.vpaintRequestPending) {
+                    root.vpaintRequestPending = false
+                    bridge.sendTextMessage(JSON.stringify({openVpaint: true}))
                 }
                 root.tryConvert()
                 root.pushPoll()
