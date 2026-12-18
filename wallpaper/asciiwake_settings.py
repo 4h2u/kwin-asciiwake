@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
+from importlib.machinery import SourceFileLoader
 import json
 import os
 import subprocess
@@ -227,6 +229,9 @@ class Backend(QObject):
         self._cpu_prev = None
         self._proc_prev = {}
         self._fonts = []
+        self._accent_engine = None
+        self._accent_engine_loaded = False
+        self._accent_backup_done = False
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
             font_dir = Path(__file__).resolve().parent / "org.fj.asciiwake/contents/ui/fonts"
@@ -458,6 +463,53 @@ class Backend(QObject):
     def wallpaperAccent(self, image: str) -> dict:
         return accent_preview(image)
 
+    def accent_engine(self):
+        """Lädt das optionale Darkwater/Akzent-Engine-Modul, falls vorhanden."""
+        if self._accent_engine_loaded:
+            return self._accent_engine
+        self._accent_engine_loaded = True
+        path = HOME / ".local/bin/darkwater"
+        if not path.is_file():
+            return None
+        try:
+            loader = SourceFileLoader("asciiwake_accent_engine", str(path))
+            spec = importlib.util.spec_from_loader(loader.name, loader)
+            module = importlib.util.module_from_spec(spec)
+            loader.exec_module(module)
+            self._accent_engine = module
+        except Exception:
+            self._accent_engine = None
+        return self._accent_engine
+
+    def apply_accent_engine(self, color: str) -> bool:
+        """Versucht alle Darkwater-Oberflächen; fehlende Ziele werden übersprungen."""
+        engine = self.accent_engine()
+        if engine is None:
+            return False
+        try:
+            rgb = engine.parse_color(color)
+            palette = engine.palette(rgb)
+            if not self._accent_backup_done:
+                try:
+                    engine.backup(HOME)
+                except Exception:
+                    pass
+                self._accent_backup_done = True
+            try:
+                engine.write_files(HOME, palette)
+            except Exception:
+                # A single unavailable surface must not abort the rest; the
+                # engine itself skips missing templates, but be defensive.
+                pass
+            accent = engine.hx(palette["accent"])
+            try:
+                engine.live_reload(HOME, accent)
+            except (Exception, SystemExit):
+                return False
+            return True
+        except (Exception, SystemExit):
+            return False
+
     @pyqtSlot(str, str, result=bool)
     def applyAccent(self, mode: str, color: str) -> bool:
         if mode not in ("off", "auto", "manual"):
@@ -466,10 +518,14 @@ class Backend(QObject):
             write_ui_config({"accentMode": "off"})
             return True
         target = normalized_accent(color) if mode == "manual" else accent_preview("")["hex"]
-        if not self.test_mode and not apply_kde_accent(target):
-            self._status = "System accent could not be applied"
-            self.statusChanged.emit(self._status)
-            return False
+        if not self.test_mode:
+            applied = self.apply_accent_engine(target)
+            if not applied:
+                applied = apply_kde_accent(target)
+            if not applied:
+                self._status = "System accent could not be applied"
+                self.statusChanged.emit(self._status)
+                return False
         write_ui_config({"accentMode": mode, "accentColor": target})
         return True
 

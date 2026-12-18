@@ -735,7 +735,7 @@ Item {
                     }
                     Text {
                         font.family: root.menuFont
-                        text: "Off leaves the system accent unchanged. Wallpaper accent derives it from the current wallpaper image; Manual uses the chosen color. Applied system-wide with Apply."
+                        text: "Off leaves the system accent unchanged. Wallpaper accent derives it from the current wallpaper image; Manual uses the chosen color. Apply also recolors the optional accent surfaces (Plasma, Kitty, Konsole, Starship, fastfetch, cava, visualizer, Firefox, cursors, Aurorae, folder icons, panel bars, hexagon glow); missing targets are skipped."
                         color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
                     }
                 }
