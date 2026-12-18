@@ -430,11 +430,13 @@ Item {
             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
             height: 132
             color: "#fffafb"
-            Image {
-                x: 24; y: 2; width: 112; height: 88
-                source: "sakura-cat.png"
+            AnimatedImage {
+                x: 24; y: 2; width: 100; height: 90
+                source: "sakura-cat.webp"
                 fillMode: Image.PreserveAspectFit
                 opacity: 1.0
+                playing: true
+                cache: false
                 asynchronous: false
             }
             MouseArea {
