@@ -160,6 +160,7 @@ refuse_dest "$BRIDGE"
 rm -rf "$WALL"
 mkdir -p "$WALL" "$BRIDGE" "$HOME/.local/share/kwin/scripts" "$HOME/.config/autostart" "$PREFIX/bin"
 cp -a "$ROOT/wallpaper/org.fj.asciiwake/." "$WALL/"
+install -Dm644 "$ROOT/wallpaper/asciiwake-settings-icon.png" "$WALL/contents/ui/asciiwake-settings-icon.png"
 # The desktop right-click entry is supplied by the wallpaper's contextualActions.
 grep -q 'contextualActions' "$WALL/contents/ui/main.qml" || {
   echo "ERROR: desktop context-menu action missing from installed main.qml" >&2
@@ -176,6 +177,7 @@ install -Dm755 "$ROOT/wallpaper/glyph_random.py" "$BRIDGE/glyph_random.py"
 install -Dm755 "$ROOT/wallpaper/video_convert.py" "$BRIDGE/video_convert.py"
 install -Dm755 "$ROOT/wallpaper/asciiwake_settings.py" "$PREFIX/bin/asciiwake-settings"
 install -Dm644 "$ROOT/wallpaper/asciiwake-settings.desktop" "$HOME/.local/share/applications/asciiwake-settings.desktop"
+install -Dm644 "$ROOT/wallpaper/asciiwake-settings-icon.png" "$HOME/.local/share/icons/hicolor/256x256/apps/asciiwake-settings.png"
 rm -f "$PREFIX/bin/deskclear"
 install -Dm755 "$ROOT/deskclear/deskclear" "$PREFIX/bin/deskclear"
 install -Dm644 "$ROOT/deskclear/deskclear.desktop" "$HOME/.local/share/applications/deskclear.desktop"

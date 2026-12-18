@@ -15,7 +15,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize, Qt
 from PyQt6.QtCore import pyqtProperty
-from PyQt6.QtGui import QGuiApplication, QFont, QFontDatabase, QColor, QImage
+from PyQt6.QtGui import QGuiApplication, QFont, QFontDatabase, QColor, QImage, QIcon
 from PyQt6.QtQuick import QQuickView
 
 HOME = Path.home()
@@ -694,6 +694,12 @@ def main() -> int:
     backend = Backend()
     backend.test_shot = ""
     view = QQuickView()
+    icon_path = HOME / ".local/share/icons/hicolor/256x256/apps/asciiwake-settings.png"
+    if icon_path.is_file():
+        try:
+            view.setIcon(QIcon(str(icon_path)))
+        except Exception:
+            pass
     view.setFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
     view.setColor(QColor("#fbe7ea"))
     backend._window = view

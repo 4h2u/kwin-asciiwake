@@ -21,7 +21,7 @@ WallpaperItem {
     contextualActions: [
         PlasmaCore.Action {
             text: "ASCII Wake Settings…"
-            icon.name: "preferences-desktop-wallpaper"
+            icon.name: "asciiwake-settings"
             onTriggered: root.requestSettings()
         }
     ]

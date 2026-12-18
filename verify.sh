@@ -77,6 +77,11 @@ if [[ -f "$wall_main" ]] && grep -q 'contextualActions' "$wall_main"; then
 else
   bad "desktop context-menu action missing from main.qml: $wall_main"
 fi
+if [[ -f "$HOME/.local/share/icons/hicolor/256x256/apps/asciiwake-settings.png" ]]; then
+  ok "ASCII Wake Settings icon"
+else
+  bad "ASCII Wake Settings icon missing"
+fi
 if [[ -x "$PREFIX/bin/deskclear" && -f "$HOME/.local/share/applications/deskclear.desktop" ]]; then
   ok "Desk Clear"
 else
