@@ -907,11 +907,11 @@ Item {
             highlighted: choiceRoot.highlightedIndex === index
             hoverEnabled: true
             background: Rectangle {
-                color: choiceItem.highlighted ? "#7a173a" : (choiceItem.hovered ? "#f2dce1" : "#fffafb")
+                color: choiceItem.highlighted ? "#fbe7ea" : (choiceItem.hovered ? "#f2dce1" : "#fffafb")
             }
             contentItem: Text {
                 text: choiceItem.text
-                color: choiceItem.highlighted ? "#fffafb" : "#3d2730"
+                color: choiceItem.highlighted ? "#7a173a" : "#3d2730"
                 font.family: root.menuFont
                 font.pixelSize: 13
                 verticalAlignment: Text.AlignVCenter
