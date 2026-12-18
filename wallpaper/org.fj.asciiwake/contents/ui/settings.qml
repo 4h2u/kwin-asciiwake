@@ -334,7 +334,8 @@ Item {
         signal clicked()
         implicitWidth: 104; implicitHeight: 80; radius: 2
         color: chipMouse.containsMouse ? "#f2dce1" : "#fff7f9"
-        border.color: chipMouse.containsMouse ? "#7a173a" : "#e5cbd2"
+        border.color: "#7a173a"
+        border.width: chipMouse.containsMouse ? 2 : 1
         clip: true
         Image {
             id: chipImage
