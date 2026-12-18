@@ -200,6 +200,7 @@ WallpaperItem {
     property string runtimeVideoIndex: ""
     property string runtimeVideoSource: ""
     property bool runtimeVideoDirect: false
+    property bool videoModeDirty: false
     property int directLineRevision: 0
 
     readonly property bool directLineArt: {
@@ -208,12 +209,10 @@ WallpaperItem {
                && !root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)
     }
     onDirectLineArtChanged: {
-        // A mode switch invalidates the previous mode's runtime video. Never
-        // let the glyph field reuse a direct-line loop (and vice versa).
-        root.runtimeVideoDirect = false
-        root.runtimeVideoLoop = ""
-        root.runtimeVideoIndex = ""
-        root.runtimeVideoKey = ""
+        // Keep the old runtime as a fallback, but force a fresh conversion for
+        // the new rendering mode. Clearing the loop caused the video to vanish
+        // when the saved key was still from the other mode.
+        root.videoModeDirty = true
         root.lastVideoAttempt = ""
         root.configEpoch++
         root.tryConvert()
@@ -244,8 +243,9 @@ WallpaperItem {
         }
         key += "|av4"
         var stored = String(root.runtimeVideoKey || root.configuration.VideoLineKey || "")
-        if (stored === key || root.lastVideoAttempt === key)
+        if (!root.videoModeDirty && (stored === key || root.lastVideoAttempt === key))
             return
+        root.videoModeDirty = false
         root.lastVideoAttempt = key
         bridge.sendTextMessage(JSON.stringify({
             videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10,
@@ -371,8 +371,11 @@ WallpaperItem {
         videoGlyphIndexSource: {
             root.configEpoch
             if (root.clampStyle(root.configuration.Style) === 3
-                    && root.runtimeVideoDirect !== root.directLineArt)
-                return String(root.configuration.VideoGlyphIndex || "")
+                    && root.runtimeVideoDirect !== root.directLineArt) {
+                var configDirect = String(root.configuration.VideoLineKey || "").indexOf("|direct:") >= 0
+                return configDirect === root.directLineArt
+                    ? String(root.configuration.VideoGlyphIndex || "") : ""
+            }
             return String(root.runtimeVideoIndex || root.configuration.VideoGlyphIndex || "")
         }
         fluidBackdropSource: { root.configEpoch; return String(root.configuration.Image || "") }
@@ -401,8 +404,11 @@ WallpaperItem {
         videoLoop: {
             root.configEpoch
             if (root.clampStyle(root.configuration.Style) === 3
-                    && root.runtimeVideoDirect !== root.directLineArt)
-                return String(root.configuration.VideoLoop || "")
+                    && root.runtimeVideoDirect !== root.directLineArt) {
+                var configDirect = String(root.configuration.VideoLineKey || "").indexOf("|direct:") >= 0
+                return configDirect === root.directLineArt
+                    ? String(root.configuration.VideoLoop || "") : ""
+            }
             return String(root.runtimeVideoLoop || root.configuration.VideoLoop || "")
         }
         videoPaused: root.videoPaused
