@@ -136,6 +136,9 @@ WallpaperItem {
     property int lastResponseSeq: 0
     property real lastSentTime: 0
     property string lastVideoAttempt: ""
+    property bool perfWatch: false
+    property int perfFrames: 0
+    property real perfStart: 0
     property string runtimeVideoKey: ""
     property string runtimeVideoLoop: ""
     property string runtimeVideoIndex: ""
@@ -449,6 +452,11 @@ WallpaperItem {
                     root.configEpoch++
                     configPushTimer.restart()
                 }
+                if (p.perfWatch !== undefined) {
+                    root.perfWatch = p.perfWatch === true
+                    root.perfFrames = 0
+                    root.perfStart = Date.now()
+                }
                 if (p.videoMask) {
                     root.videoPaused = false
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
@@ -574,5 +582,23 @@ WallpaperItem {
         interval: 700
         repeat: false
         onTriggered: root.configEpoch = root.configEpoch + 1
+    }
+    // Live FPS is only counted while the settings Performance tab requests it.
+    FrameAnimation {
+        id: perfFrameAnimation
+        running: root.perfWatch
+        onTriggered: {
+            root.perfFrames++
+            if (root.perfStart === 0)
+                root.perfStart = Date.now()
+            var elapsed = Date.now() - root.perfStart
+            if (elapsed >= 1000) {
+                var fps = Math.round(root.perfFrames * 10000 / elapsed) / 10
+                if (bridge.status === WebSocket.Open)
+                    bridge.sendTextMessage(JSON.stringify({perf: {fps: fps}}))
+                root.perfFrames = 0
+                root.perfStart = Date.now()
+            }
+        }
     }
 }

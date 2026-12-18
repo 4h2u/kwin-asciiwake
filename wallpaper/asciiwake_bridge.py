@@ -83,6 +83,7 @@ APPLETS = Path(os.environ.get("AW_APPLETS",
     HOME / ".config/plasma-org.kde.plasma.desktop-appletsrc"))
 COLS, ROWS, LIFT = 300, 101, 0.35
 CLIENTS: set = set()
+PERF_WATCHERS: set = set()
 CONVERT_LOCK = asyncio.Lock()
 VIDEO_LOCK = asyncio.Lock()
 VIDEO_GENERATION = 0
@@ -754,6 +755,14 @@ async def ws_handler(ws) -> None:
                 continue
             if "pollMs" in data:
                 note_poll(data.get("pollMs"))
+            if "perfWatch" in data:
+                if data.get("perfWatch"):
+                    PERF_WATCHERS.add(ws)
+                else:
+                    PERF_WATCHERS.discard(ws)
+                await broadcast({"perfWatch": bool(PERF_WATCHERS)})
+            if "perf" in data:
+                await broadcast({"perf": data.get("perf") or {}})
             if "openSettings" in data:
                 app = HOME / ".local/bin/asciiwake-settings"
                 if not app.is_file():
@@ -797,6 +806,13 @@ async def ws_handler(ws) -> None:
     except Exception:
         pass
     finally:
+        if ws in PERF_WATCHERS:
+            PERF_WATCHERS.discard(ws)
+            if not PERF_WATCHERS:
+                try:
+                    await broadcast({"perfWatch": False})
+                except Exception:
+                    pass
         CLIENTS.discard(ws)
 
 

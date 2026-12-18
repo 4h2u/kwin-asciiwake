@@ -22,6 +22,12 @@ Item {
     property var styleItems: []
     property int tab: 0
     property string menuFont: backend.font()
+    property var perf: ({})
+    property real perfFps: 0
+    property real lastImageMs: -1
+    property real lastVideoMs: -1
+    property real imageStart: 0
+    property real videoStart: 0
     property int styleSelectionCount: {
         if (!ready) return 0
         var n = 0
@@ -56,6 +62,19 @@ Item {
         }
     }
     function baseName(path) { return String(path || "").split("/").pop() }
+    function syncPerfWatch() {
+        if (videoSocket.status === WebSocket.Open)
+            videoSocket.sendTextMessage(JSON.stringify({perfWatch: root.tab === 1}))
+        if (root.tab === 1)
+            root.perf = backend.perf()
+        else
+            root.perfFps = 0
+    }
+    onTabChanged: root.syncPerfWatch()
+    Component.onDestruction: {
+        if (videoSocket.status === WebSocket.Open)
+            videoSocket.sendTextMessage(JSON.stringify({perfWatch: false}))
+    }
     function showResult(text) { resultText = text; resultTimer.restart() }
     function finishWork(ok, message) {
         busy = false
@@ -66,21 +85,34 @@ Item {
         try {
             var p = JSON.parse(message)
             if (p.converting) {
+                root.imageStart = Date.now()
                 busy = true; busyHadEvent = true; busyText = "Bild wird konvertiert · " + baseName(p.image)
                 busyFallback.restart()
             }
             if (p.videoConverting) {
+                root.videoStart = Date.now()
                 busy = true; busyHadEvent = true; busyText = "Video wird konvertiert · " + baseName(p.source)
                 busyFallback.restart()
             }
-            if (p.converted !== undefined && !p.superseded)
+            if (p.converted !== undefined && !p.superseded) {
+                if (root.imageStart > 0) {
+                    root.lastImageMs = Date.now() - root.imageStart
+                    root.imageStart = 0
+                }
                 finishWork(p.converted, p.converted ? "Bild fertig" : (p.message || "Bildkonvertierung fehlgeschlagen"))
+            }
             if (p.videoConverted !== undefined) {
+                if (root.videoStart > 0) {
+                    root.lastVideoMs = Date.now() - root.videoStart
+                    root.videoStart = 0
+                }
                 if (p.videoConverted && settings.Style === 3 && !p.videoGlyphIndex)
                     finishWork(false, "Video-Index fehlt")
                 else
                     finishWork(p.videoConverted, p.videoConverted ? "Video fertig" : (p.message || "Videokonvertierung fehlgeschlagen"))
             }
+            if (p.perf)
+                root.perfFps = Number(p.perf.fps || 0)
             if (p.videoReady && !p.videoCache && (settings.Style !== 3 || p.videoGlyphIndex)) {
                 root.set("VideoLoop", p.videoReady)
                 root.set("VideoGlyphIndex", settings.Style === 3 ? p.videoGlyphIndex : "")
@@ -274,6 +306,28 @@ Item {
                 currentIndex: choiceRoot.highlightedIndex
                 palette { text: "#3d2730"; windowText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
                 ScrollIndicator.vertical: ScrollIndicator { }
+            }
+        }
+    }
+    component PerfBar: ColumnLayout {
+        property string jp: ""
+        property string en: ""
+        property real value: 0
+        property real max: 100
+        property bool unavailable: false
+        Layout.fillWidth: true
+        spacing: 4
+        RowLayout {
+            Layout.fillWidth: true
+            Text { text: jp + " / " + en; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 1 }
+            Text { text: unavailable ? "—" : Math.round(value) + "%"; color: "#7a173a"; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+        }
+        Rectangle {
+            Layout.fillWidth: true; height: 8; radius: 4; color: "#f7e3e8"
+            Rectangle {
+                width: parent.width * Math.min(1, Math.max(0, value / Math.max(1, max)))
+                height: parent.height; radius: 4; color: "#7a173a"
+                Behavior on width { NumberAnimation { duration: 220 } }
             }
         }
     }
@@ -474,10 +528,45 @@ Item {
         Rectangle {
             anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
             visible: root.tab === 1; color: "#ffffff"
-            Column {
-                anchors.centerIn: parent; spacing: 12
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "02 PERFORMANCE"; color: "#7a173a"; font.bold: true; font.letterSpacing: 3 }
-                Text { text: "Live telemetry is active only while this tab is visible."; color: "#80656e" }
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 36; spacing: 22
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 34
+                    Rectangle {
+                        width: 168; height: 168; radius: 84; color: "#fff5f7"; border.color: "#7a173a"; border.width: 2
+                        Column {
+                            anchors.centerIn: parent; spacing: 4
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.perfFps > 0 ? root.perfFps.toFixed(1) : "—"; color: "#7a173a"; font.pixelSize: 38; font.bold: true }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "描画 / FPS"; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 2 }
+                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "間隔 " + (1000 / Math.max(8, Number(settings.PollMs))).toFixed(1) + " Hz"; color: "#80656e"; font.pixelSize: 10 }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 14
+                        PerfBar { jp: "処理"; en: "CPU"; value: Number(root.perf.cpu || 0) }
+                        PerfBar { jp: "画像"; en: "GPU"; value: root.perf.gpu !== undefined && Number(root.perf.gpu) >= 0 ? Number(root.perf.gpu) : 0; unavailable: root.perf.gpu === undefined || Number(root.perf.gpu) < 0 }
+                        PerfBar { jp: "記憶"; en: "RAM"; value: Number(root.perf.ram || 0) }
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#f2dce1" }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 34
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 8
+                        Text { text: "変換 / CONVERT"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
+                        Text { text: "画像  " + (root.lastImageMs >= 0 ? Math.round(root.lastImageMs) + " ms" : "—"); color: "#3d2730" }
+                        Text { text: "動画  " + (root.lastVideoMs >= 0 ? (root.lastVideoMs / 1000).toFixed(2) + " s" : "—"); color: "#3d2730" }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 8
+                        Text { text: "記憶 / MEMORY"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
+                        Text { text: "RAM  " + (root.perf.ram_used !== undefined ? Number(root.perf.ram_used).toFixed(1) + " / " + Number(root.perf.ram_total).toFixed(1) + " GB" : "—"); color: "#3d2730" }
+                        Text { text: "plasmashell  " + (root.perf.rss_plasma !== undefined ? Math.round(root.perf.rss_plasma) + " MB" : "—"); color: "#3d2730" }
+                        Text { text: "bridge  " + (root.perf.rss_bridge !== undefined ? Math.round(root.perf.rss_bridge) + " MB" : "—"); color: "#3d2730" }
+                    }
+                }
+                Item { Layout.fillHeight: true }
+                Text { text: "計測 / LIVE TELEMETRY · このタブでのみ有効"; color: "#b993a0"; font.pixelSize: 10; font.letterSpacing: 2 }
             }
         }
         Rectangle {
@@ -547,6 +636,7 @@ Item {
         id: videoSocket
         url: "ws://127.0.0.1:8765"
         active: !backend.testMode
+        onStatusChanged: function(status) { if (status === WebSocket.Open) root.syncPerfWatch() }
         onTextMessageReceived: function(message) { root.handleBridgeText(message) }
     }
     Connections {
@@ -569,6 +659,13 @@ Item {
         interval: 2500
         repeat: false
         onTriggered: root.resultText = ""
+    }
+    Timer {
+        id: perfTimer
+        interval: 1000
+        repeat: true
+        running: root.tab === 1
+        onTriggered: root.perf = backend.perf()
     }
     Timer {
         running: backend.testShot.length > 0

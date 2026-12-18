@@ -106,6 +106,7 @@ class Backend(QObject):
         self.test_shot = os.environ.get("AW_TEST_SHOT", "")
         self.test_interactive = bool(os.environ.get("AW_TEST_INTERACTIVE"))
         self.qtest_mode = bool(os.environ.get("AW_QTEST"))
+        self._cpu_prev = None
         self._fonts = []
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
@@ -127,6 +128,89 @@ class Backend(QObject):
         except (OSError, ValueError, TypeError):
             pass
         QGuiApplication.setFont(QFont(self._font))
+
+    def _cpu_percent(self) -> float:
+        try:
+            fields = Path("/proc/stat").read_text().splitlines()[0].split()
+            values = [int(v) for v in fields[1:]]
+            idle = values[3] + (values[4] if len(values) > 4 else 0)
+            total = sum(values)
+            previous = self._cpu_prev
+            self._cpu_prev = (total, idle)
+            if previous is None or total <= previous[0]:
+                return 0.0
+            return max(0.0, min(100.0, 100.0 * (1.0 - (idle - previous[1]) / max(1, total - previous[0]))))
+        except (OSError, ValueError, IndexError):
+            return 0.0
+
+    @staticmethod
+    def _gpu_percent() -> int:
+        values = []
+        try:
+            for path in Path("/sys/class/drm").glob("card*/device/gpu_busy_percent"):
+                try:
+                    values.append(int(path.read_text().strip()))
+                except (OSError, ValueError):
+                    pass
+        except OSError:
+            pass
+        return max(values) if values else -1
+
+    @staticmethod
+    def _memory() -> tuple[float, float]:
+        values = {}
+        try:
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                parts = line.split()
+                if len(parts) >= 2:
+                    values[parts[0].rstrip(":")] = int(parts[1])
+        except (OSError, ValueError):
+            return 0.0, 0.0
+        total = values.get("MemTotal", 0)
+        available = values.get("MemAvailable", 0)
+        return max(0, total - available) / 1048576.0, total / 1048576.0
+
+    @staticmethod
+    def _rss() -> tuple[float, float]:
+        plasma = bridge = 0
+        try:
+            entries = list(Path("/proc").iterdir())
+        except OSError:
+            return 0.0, 0.0
+        for entry in entries:
+            if not entry.name.isdigit():
+                continue
+            try:
+                comm = (entry / "comm").read_text().strip()
+                cmdline = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
+                if comm != "plasmashell" and "asciiwake_bridge.py" not in cmdline:
+                    continue
+                rss = 0
+                for line in (entry / "status").read_text().splitlines():
+                    if line.startswith("VmRSS:"):
+                        rss = int(line.split()[1])
+                        break
+                if comm == "plasmashell":
+                    plasma += rss
+                else:
+                    bridge += rss
+            except (OSError, ValueError):
+                pass
+        return plasma / 1024.0, bridge / 1024.0
+
+    @pyqtSlot(result="QVariantMap")
+    def perf(self) -> dict:
+        used, total = self._memory()
+        plasma, bridge = self._rss()
+        return {
+            "cpu": round(self._cpu_percent(), 1),
+            "gpu": self._gpu_percent(),
+            "ram": round(100.0 * used / max(1.0, total), 1),
+            "ram_used": round(used, 1),
+            "ram_total": round(total, 1),
+            "rss_plasma": round(plasma, 1),
+            "rss_bridge": round(bridge, 1),
+        }
 
     @pyqtProperty(bool, constant=True)
     def testMode(self) -> bool:
