@@ -102,6 +102,8 @@ The static detector uses image-relative difference-of-Gaussians hysteresis, adap
 
 **Use glyphs** switches between the existing box-drawing glyph rendering (on, default) and the direct line mask image (off), colored with the existing Edge and Background colors. Direct mode works for static images and video; pointer/particle simulation is intentionally disabled there.
 
+**Line-art glyphs** selects the glyph set used when Use glyphs is on: Box drawing (default, preserving the existing line-art look), ASCII, Kanji, Katakana, Hiragana, or Blocks. The line topology is preserved and mapped to characters from the selected set; changing the set invalidates static and video caches.
+
 Video is supported by converting each frame to the same adaptive ink/contour grid and storing a synchronized lossless animated glyph-index WebP. Video follows the static Columns/Rows rule, including portrait and fixed-row aspect anchoring. A 4× ink mask is max-pooled into the vectorized 2× topology grid to retain thin strokes, while adjacent duplicate straight port rows are collapsed. QML samples it through the existing edge atlas, so animation uses only edge glyphs and the two current colors. Source/grid/edge changes reconvert the index; color changes are shader uniforms. A successful conversion atomically writes `video-cache.json` with the versioned key, original source, mtime/size and output paths. Runtime and shell restarts use this sidecar instead of treating wallpaper QML as the KConfig owner, so unchanged videos do not reconvert and replaced source files do. Other styles' video paths are unchanged.
 
 ### Glyph sets

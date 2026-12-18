@@ -78,6 +78,10 @@
       <label>Use glyphs for line art instead of the direct line mask</label>
       <default>true</default>
     </entry>
+    <entry name="LineArtGlyphSet" type="Int">
+      <label>Line-art glyphs, 0 box drawing, 1 ASCII, 2 Kanji, 3 Katakana, 4 Hiragana, 5 Blocks</label>
+      <default>0</default>
+    </entry>
     <entry name="EdgeThreshold" type="Int">
       <label>Edge pixels a cell needs before it takes an edge glyph</label>
       <default>3</default>

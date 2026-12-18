@@ -437,6 +437,44 @@ def clamp_line_art_effect(value) -> int:
         return DEFAULT_LINE_ART_EFFECT
 
 
+def clamp_line_art_glyph_set(value) -> int:
+    """0 keeps box drawing; 1..5 reuse the five existing glyph sets."""
+    try:
+        index = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return index if 0 <= index <= 5 else 0
+
+
+def line_art_rasterize(selection: int = 0) -> tuple[tuple[str, ...], np.ndarray]:
+    """Box topology IDs with either the exact default or a selected ramp atlas.
+
+    Non-box sets reuse the existing box IDs, so static and video indices stay
+    identical. Equal-coverage strokes map to the same ramp level; denser
+    strokes select denser characters from the chosen set and its real font.
+    """
+    box_glyphs, box_bitmaps = rasterize()
+    selection = clamp_line_art_glyph_set(selection)
+    if selection == 0:
+        return box_glyphs, box_bitmaps
+    from glyph_sets import get_glyph_set
+
+    spec = get_glyph_set(selection - 1)
+    coverage = box_bitmaps.mean(axis=(1, 2))
+    bands = np.unique(coverage[1:])
+    glyphs = [box_glyphs[0]]
+    for i in range(1, len(box_glyphs)):
+        band = int(np.searchsorted(bands, coverage[i]))
+        level = 1 + round(band * (len(spec.ramp) - 2) / max(1, len(bands) - 1))
+        glyphs.append(spec.ramp[level])
+    bitmaps = np.stack([
+        box_bitmaps[0],
+        *(_draw_char(ch, CELL, spec.font, spec.full_width, spec.font_scale)
+          for ch in glyphs[1:]),
+    ])
+    return tuple(glyphs), bitmaps
+
+
 def clamp_sobel_strength(value) -> float:
     try:
         strength = float(value)
@@ -917,9 +955,11 @@ def convert_array(
     line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
     sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
     sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD,
+    line_art_glyph_set: int = 0,
 ) -> EdgeGrid:
     if glyphs is None or bitmaps is None:
-        glyphs, bitmaps = rasterize()
+        glyphs, bitmaps = (line_art_rasterize(line_art_glyph_set)
+                           if line_art else rasterize())
     cell = int(bitmaps.shape[1])
     src = rgb if rgb.dtype == np.uint8 else np.asarray(rgb, dtype=np.uint8)
     work = np.asarray(
@@ -1018,8 +1058,10 @@ def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
                   threshold: int = 3,
                   line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
                   sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
-                  sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD) -> np.ndarray:
-    """Selected 4x ink mask, max-pooled to the vectorized 2x port grid."""
+                  sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD,
+                  line_art_glyph_set: int = 0) -> np.ndarray:
+    """Selected 4x mask and shared topology IDs for every line-art atlas."""
+    clamp_line_art_glyph_set(line_art_glyph_set)
     work = np.asarray(Image.fromarray(rgb, "RGB").resize(
         (cols * 2, rows * 2), Image.Resampling.BOX))
     # Evaluate ink before BOX downsampling, then max-pool so 1-px whiskers
@@ -1039,7 +1081,8 @@ def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
 def edge_overrides(threshold: int | None = None, colors: int | None = None,
                    line_art_effect: int | None = None,
                    sobel_strength: float | None = None,
-                   sobel_threshold: float | None = None) -> dict:
+                   sobel_threshold: float | None = None,
+                   line_art_glyph_set: int | None = None) -> dict:
     """Keyword args for convert_image. None keeps that converter default."""
     kw: dict = {}
     if threshold is not None:
@@ -1052,6 +1095,8 @@ def edge_overrides(threshold: int | None = None, colors: int | None = None,
         kw["sobel_strength"] = clamp_sobel_strength(sobel_strength)
     if sobel_threshold is not None:
         kw["sobel_threshold"] = clamp_sobel_threshold(sobel_threshold)
+    if line_art_glyph_set is not None:
+        kw["line_art_glyph_set"] = clamp_line_art_glyph_set(line_art_glyph_set)
     return kw
 
 
@@ -1062,7 +1107,8 @@ def index_stamp(style: int, glyph_count: int,
                  line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
                  sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
                  sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD,
-                 line_art_glyphs: bool = True) -> str:
+                 line_art_glyphs: bool = True,
+                 line_art_glyph_set: int = 0) -> str:
     """Style 1 with no overrides keeps the old one-line count.
 
     A cached index from before this branch still pairs with the edge atlas.
@@ -1083,6 +1129,8 @@ def index_stamp(style: int, glyph_count: int,
                        f":{clamp_sobel_threshold(sobel_threshold):.6g}")
         if not line_art_glyphs:
             suffix += ":direct"
+        elif clamp_line_art_glyph_set(line_art_glyph_set):
+            suffix += f":lgs:{clamp_line_art_glyph_set(line_art_glyph_set)}"
     return f"{style}:{glyph_count}:{th}:{co}{suffix}\n"
 
 

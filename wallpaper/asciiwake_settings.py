@@ -34,6 +34,7 @@ DEFAULTS = {
     "EdgeThreshold": 3, "EdgeColors": 8, "LineBackground": "#ffffff", "LineEdge": "#000000",
     "LineArtEffect": 0, "SobelStrength": 1.2, "SobelThreshold": 0.12,
     "LineArtGlyphs": True,
+    "LineArtGlyphSet": 0,
     "Contrast": 0, "Hue": 0, "Saturation": 0, "Brightness": 0,
     "ImageTint": False, "ImageTintHue": 200, "EffectHue": -1,
     "ClickBurst": True, "Mouse": 7, "BatteryRate": 50,

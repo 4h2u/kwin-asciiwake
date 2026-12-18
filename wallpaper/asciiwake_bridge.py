@@ -442,6 +442,14 @@ def clamp_line_art_glyphs(value) -> bool:
     return bool(value)
 
 
+def clamp_line_art_glyph_set(value) -> int:
+    try:
+        index = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return index if 0 <= index <= 5 else 0
+
+
 def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
                nonce: int = 0, style: int = 0, rows: int = 0,
@@ -451,7 +459,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                   pixel_height: int = 0, line_background: str = "#ffffff",
                   line_edge: str = "#000000", line_art_effect: int = 0,
                   sobel_strength: float = 1.2, sobel_threshold: float = 0.12,
-                  line_art_glyphs: bool = True) -> str:
+                  line_art_glyphs: bool = True,
+                  line_art_glyph_set: int = 0) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
@@ -486,6 +495,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                      f":{clamp_sobel_threshold(sobel_threshold):.6g}")
         if not clamp_line_art_glyphs(line_art_glyphs):
             base += ":direct"
+        elif clamp_line_art_glyph_set(line_art_glyph_set):
+            base += f":lgs:{clamp_line_art_glyph_set(line_art_glyph_set)}"
     if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
@@ -504,7 +515,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                        line_edge: str = "#000000", line_art_effect: int = 0,
                        sobel_strength: float = 1.2,
                        sobel_threshold: float = 0.12,
-                       line_art_glyphs: bool = True) -> tuple[bool, str]:
+                       line_art_glyphs: bool = True,
+                       line_art_glyph_set: int = 0) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -520,6 +532,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     sobel_strength = clamp_sobel_strength(sobel_strength)
     sobel_threshold = clamp_sobel_threshold(sobel_threshold)
     line_art_glyphs = clamp_line_art_glyphs(line_art_glyphs)
+    line_art_glyph_set = (clamp_line_art_glyph_set(line_art_glyph_set)
+                          if line_art_glyphs else 0)
     pixel_width, pixel_height = clamp_pixel(pixel_width), clamp_pixel(pixel_height)
     try:
         get_glyph_set(glyph_set)
@@ -535,7 +549,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
                         style, rows, edge_threshold, edge_colors, partial_style, glyph_set,
                         random_glyphs, pixel_width, pixel_height, line_background, line_edge,
-                        line_art_effect, sobel_strength, sobel_threshold, line_art_glyphs)
+                        line_art_effect, sobel_strength, sobel_threshold, line_art_glyphs,
+                        line_art_glyph_set)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -565,7 +580,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
         common += ["--line-art-effect", str(line_art_effect),
                    "--sobel-strength", str(sobel_strength),
                    "--sobel-threshold", str(sobel_threshold),
-                   "--line-art-glyphs" if line_art_glyphs else "--no-line-art-glyphs"]
+                   "--line-art-glyphs" if line_art_glyphs else "--no-line-art-glyphs",
+                   "--line-art-glyph-set", str(line_art_glyph_set)]
     atlas_args = [str(VENV), str(TOOLS / "glyph_atlas.py"),
                   "--glyph-set", str(glyph_set), "--out", str(PLUGIN / "density-atlas.png")]
     if random_glyphs:
@@ -657,7 +673,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                            line_edge: str = "#000000", line_art_effect: int = 0,
                            sobel_strength: float = 1.2,
                            sobel_threshold: float = 0.12,
-                           line_art_glyphs: bool = True) -> None:
+                           line_art_glyphs: bool = True,
+                           line_art_glyph_set: int = 0) -> None:
     global LATEST_CONVERT
     global VIDEO_GENERATION, VIDEO_ACTIVE_KEY
     # Static Apply has priority over an expensive video conversion.
@@ -685,7 +702,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
             rects, real, nonce, style, rows, edge_threshold, edge_colors,
             partial_style, glyph_set, random_glyphs, pixel_width, pixel_height,
             line_background, line_edge, line_art_effect, sobel_strength, sobel_threshold,
-            line_art_glyphs)
+            line_art_glyphs, line_art_glyph_set)
         # A newer request arrived while this one ran. Its files are on disk,
         # but showing them would flash an intermediate state; the newer run
         # overwrites them right after.
@@ -720,7 +737,8 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                                  sobel_threshold: float = 0.12,
                                  line_art_glyphs: bool = True,
                                  line_background: str = "#ffffff",
-                                 line_edge: str = "#000000") -> None:
+                                 line_edge: str = "#000000",
+                                 line_art_glyph_set: int = 0) -> None:
     global VIDEO_GENERATION, VIDEO_ACTIVE_KEY
     if line_key and line_key == VIDEO_ACTIVE_KEY:
         return
@@ -771,7 +789,8 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                         "--line-background", normalize_color(line_background, "#ffffff"),
                         "--line-edge", normalize_color(line_edge, "#000000")]
             else:
-                cmd += ["--line-art-glyphs", "--line-index-out", str(line_out)]
+                cmd += ["--line-art-glyphs", "--line-index-out", str(line_out),
+                        "--line-art-glyph-set", str(clamp_line_art_glyph_set(line_art_glyph_set))]
         process = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             start_new_session=True)
@@ -894,7 +913,8 @@ async def ws_handler(ws) -> None:
                     clamp_sobel_threshold(data.get("sobelThreshold", 0.12)),
                     clamp_line_art_glyphs(data.get("lineArtGlyphs", True)),
                     normalize_color(data.get("lineBackground"), "#ffffff"),
-                    normalize_color(data.get("lineEdge"), "#000000")))
+                    normalize_color(data.get("lineEdge"), "#000000"),
+                    clamp_line_art_glyph_set(data.get("lineArtGlyphSet", 0))))
             if "convert" in data:
                 asyncio.get_running_loop().create_task(handle_convert(
                     ws, str(data.get("convert") or ""),
@@ -922,7 +942,8 @@ async def ws_handler(ws) -> None:
                     clamp_line_art_effect(data.get("lineArtEffect", 0)),
                     clamp_sobel_strength(data.get("sobelStrength", 1.2)),
                     clamp_sobel_threshold(data.get("sobelThreshold", 0.12)),
-                    clamp_line_art_glyphs(data.get("lineArtGlyphs", True))))
+                    clamp_line_art_glyphs(data.get("lineArtGlyphs", True)),
+                    clamp_line_art_glyph_set(data.get("lineArtGlyphSet", 0))))
     except Exception:
         pass
     finally:

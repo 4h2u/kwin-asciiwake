@@ -55,6 +55,8 @@ def main() -> int:
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
     ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,
                     default=True, help="glyph-index line art; --no-line-art-glyphs writes coloured masks")
+    ap.add_argument("--line-art-glyph-set", type=int, choices=tuple(range(6)), default=0,
+                    help="shared topology atlas: 0 box, 1 ASCII, 2 Kanji, 3 Katakana, 4 Hiragana, 5 Blocks")
     ap.add_argument("--line-direct-out", default="")
     ap.add_argument("--line-background", default="#ffffff")
     ap.add_argument("--line-edge", default="#000000")
@@ -160,7 +162,8 @@ def main() -> int:
                         rgb, cols, rows, threshold=args.edge_threshold,
                         line_art_effect=args.line_art_effect,
                         sobel_strength=args.sobel_strength,
-                        sobel_threshold=args.sobel_threshold)
+                        sobel_threshold=args.sobel_threshold,
+                        line_art_glyph_set=args.line_art_glyph_set)
                     encoder.stdin.write(ids.tobytes())
                 frames += 1
         finally:

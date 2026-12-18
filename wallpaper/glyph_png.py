@@ -466,6 +466,8 @@ def main() -> int:
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
     ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,
                     default=True, help="draw line art with glyphs; --no-line-art-glyphs uses the direct mask")
+    ap.add_argument("--line-art-glyph-set", type=int, choices=tuple(range(6)), default=0,
+                    help="0 box drawing, 1 ASCII, 2 Kanji, 3 Katakana, 4 Hiragana, 5 Blocks")
     ap.add_argument("--edge-threshold", type=int, default=None,
                     help="edge pixels a cell needs (1-12); omitted keeps the converter default")
     ap.add_argument("--edge-colors", type=int, default=None,
@@ -528,7 +530,8 @@ def main() -> int:
         )
 
         kw = edge_overrides(args.edge_threshold, args.edge_colors,
-                            args.line_art_effect, args.sobel_strength, args.sobel_threshold)
+                            args.line_art_effect, args.sobel_strength, args.sobel_threshold,
+                            args.line_art_glyph_set)
         grid = convert_image(args.image, cols, rows, line_art=args.style == 3, **kw)
         if args.style == 2:
             # chars is the style 0 assignment. Empty edge cells take that glyph;
@@ -552,7 +555,7 @@ def main() -> int:
                         random_glyphs, normalize_color(args.line_background, "#ffffff"),
                         normalize_color(args.line_edge, "#000000"),
                         args.line_art_effect, args.sobel_strength, args.sobel_threshold,
-                        args.line_art_glyphs),
+                        args.line_art_glyphs, args.line_art_glyph_set),
             encoding="utf-8")
         if args.style == 3:
             bg = normalize_color(args.line_background, "#ffffff")

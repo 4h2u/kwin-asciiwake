@@ -156,6 +156,11 @@ WallpaperItem {
         return !(v === false || Number(v) === 0 || String(v).toLowerCase() === "false")
     }
 
+    function clampLineArtGlyphSet(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) && n >= 0 && n <= 5 ? n : 0
+    }
+
     function clampSobelStrength(v) {
         var n = Number(v)
         return isFinite(n) ? Math.max(0, Math.min(4, n)) : 1.2
@@ -235,6 +240,10 @@ WallpaperItem {
                   + root.clampEdgeColors(root.configuration.EdgeColors)
         if (effect === 1)
             key += "|sobel:" + strength + ":" + threshold
+        var lineGlyphSet = root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)
+                           ? root.clampLineArtGlyphSet(root.configuration.LineArtGlyphSet) : 0
+        if (lineGlyphSet > 0)
+            key += "|line-glyphs:" + lineGlyphSet
         if (!root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)) {
             var bg = String(root.configuration.LineBackground || "#ffffff")
             var edge = String(root.configuration.LineEdge || "#000000")
@@ -253,6 +262,7 @@ WallpaperItem {
             edgeColors: root.clampEdgeColors(root.configuration.EdgeColors), videoLineKey: key,
             lineArtEffect: effect, sobelStrength: strength, sobelThreshold: threshold,
             lineArtGlyphs: root.clampLineArtGlyphs(root.configuration.LineArtGlyphs),
+            lineArtGlyphSet: lineGlyphSet,
             lineBackground: root.configuration.LineBackground || "#ffffff",
             lineEdge: root.configuration.LineEdge || "#000000"
         }))
@@ -491,6 +501,8 @@ WallpaperItem {
             parts.push(root.clampSobelStrength(root.configuration.SobelStrength))
             parts.push(root.clampSobelThreshold(root.configuration.SobelThreshold))
             parts.push(root.clampLineArtGlyphs(root.configuration.LineArtGlyphs) ? 1 : 0)
+            parts.push(root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)
+                       ? root.clampLineArtGlyphSet(root.configuration.LineArtGlyphSet) : 0)
         }
         return parts.join("\u001f")
     }
@@ -526,6 +538,7 @@ WallpaperItem {
             body.sobelStrength = Number(parts[21])
             body.sobelThreshold = Number(parts[22])
             body.lineArtGlyphs = Number(parts[23]) !== 0
+            body.lineArtGlyphSet = Number(parts[24])
         }
         return body
     }

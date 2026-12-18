@@ -11,9 +11,11 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from glyph_edges import (
-    convert_array, edge_overrides, fast_line_ids, index_stamp, line_art_ids,
-    line_art_ids_2x, line_art_mask, rasterize, render_line_mask, sobel_line_mask,
+    atlas_image, convert_array, edge_overrides, fast_line_ids, index_stamp,
+    line_art_ids, line_art_ids_2x, line_art_mask, line_art_rasterize, rasterize,
+    render_line_mask, sobel_line_mask,
 )
+from glyph_sets import get_glyph_set
 
 
 def _step_image() -> np.ndarray:
@@ -134,6 +136,10 @@ def test_sobel_static_cache_plumbing() -> None:
     assert index_stamp(3, 17, 3, 8, line_art_glyphs=False).endswith(":direct\n")
     assert index_stamp(3, 17, 3, 8) == index_stamp(
         3, 17, 3, 8, line_art_glyphs=True)
+    assert ":lgs:2" in index_stamp(3, 17, 3, 8, line_art_glyph_set=2)
+    assert ":lgs:" not in index_stamp(3, 17, 3, 8)
+    assert index_stamp(3, 17, 3, 8, line_art_glyphs=False) == index_stamp(
+        3, 17, 3, 8, line_art_glyphs=False, line_art_glyph_set=5)
 
 
 def test_direct_line_mask_colors_without_glyphs() -> None:
@@ -153,6 +159,36 @@ def test_direct_line_mask_colors_without_glyphs() -> None:
     assert np.all(direct[~grid.line_mask] == background)
     direct_colors = {tuple(p) for p in direct.reshape(-1, 3)}
     assert direct_colors == {background, ink}
+
+
+def test_line_art_glyph_sets_share_ids_and_use_selected_atlases() -> None:
+    box_glyphs, box_bitmaps = rasterize()
+    default_glyphs, default_bitmaps = line_art_rasterize(0)
+    assert default_glyphs == box_glyphs
+    assert np.array_equal(default_bitmaps, box_bitmaps)
+    image = _step_image()
+    default_grid = convert_array(image, 4, 4, line_art=True,
+                                 line_art_effect=1, line_art_glyph_set=0)
+    video_source = np.asarray(Image.fromarray(image).resize((16, 16), Image.Resampling.BOX))
+    default_video = fast_line_ids(video_source, 4, 4, line_art_effect=1,
+                                  line_art_glyph_set=0)
+    for selection in range(1, 6):
+        spec = get_glyph_set(selection - 1)
+        glyphs, bitmaps = line_art_rasterize(selection)
+        assert len(glyphs) == len(box_glyphs)
+        assert bitmaps.shape == box_bitmaps.shape
+        assert glyphs[0] == " "
+        assert all(ch in spec.ramp for ch in glyphs)
+        assert len(set(glyphs[1:])) > 1
+        grid = convert_array(image, 4, 4, line_art=True, line_art_effect=1,
+                             line_art_glyph_set=selection)
+        assert np.array_equal(grid.ids, default_grid.ids)
+        assert grid.glyphs == glyphs
+        assert np.array_equal(grid.atlas, atlas_image(bitmaps))
+        video = fast_line_ids(video_source, 4, 4, line_art_effect=1,
+                              line_art_glyph_set=selection)
+        assert np.array_equal(video, default_video)
+    assert np.array_equal(default_grid.ids, line_art_ids(default_grid.line_mask, 4, 4))
 
 
 def test_sobel_bridge_cache_hash() -> None:
@@ -194,6 +230,13 @@ def test_sobel_bridge_cache_hash() -> None:
                                                  line_art_glyphs=True)
         assert default_hash != bridge.state_hash(str(source), style=3,
                                                  line_art_glyphs=False)
+        assert default_hash != bridge.state_hash(str(source), style=3,
+                                                 line_art_glyph_set=2)
+        assert bridge.state_hash(str(source), style=3, line_art_glyph_set=2) != bridge.state_hash(
+            str(source), style=3, line_art_glyph_set=3)
+        assert bridge.state_hash(str(source), style=3, line_art_glyphs=False,
+                                 line_art_glyph_set=5) == bridge.state_hash(
+            str(source), style=3, line_art_glyphs=False)
 
         old_plugin = bridge.PLUGIN
         try:
@@ -219,5 +262,6 @@ if __name__ == "__main__":
     test_sobel_selection_preserves_dog_and_line_only_mapping()
     test_sobel_static_cache_plumbing()
     test_direct_line_mask_colors_without_glyphs()
+    test_line_art_glyph_sets_share_ids_and_use_selected_atlases()
     test_sobel_bridge_cache_hash()
     print("line-art crossings, DoG/Sobel selection, and cache plumbing OK")

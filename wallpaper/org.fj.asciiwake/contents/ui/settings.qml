@@ -80,6 +80,8 @@ Item {
             + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors)
         if (Number(settings.Style) === 3 && Number(settings.LineArtEffect) === 1)
             key += "|sobel:" + Number(settings.SobelStrength) + ":" + Number(settings.SobelThreshold)
+        if (Number(settings.Style) === 3 && usesLineArtGlyphs() && Number(settings.LineArtGlyphSet) > 0)
+            key += "|line-glyphs:" + Number(settings.LineArtGlyphSet)
         if (Number(settings.Style) === 3 && !usesLineArtGlyphs()) {
             var bg = normalizeAccent(settings.LineBackground) || "#ffffff"
             var edge = normalizeAccent(settings.LineEdge) || "#000000"
@@ -348,7 +350,8 @@ Item {
         if (!useLineArtGlyphsCheck.visible || !usesLineArtGlyphs())
             throw new Error("Use glyphs visibility/default mismatch")
         useLineArtGlyphsCheck.clicked()
-        if (usesLineArtGlyphs() || videoConversionKey("/tmp/catvid.mp4").indexOf("|direct:") < 0)
+        if (usesLineArtGlyphs() || lineArtGlyphSetChoice.visible
+                || videoConversionKey("/tmp/catvid.mp4").indexOf("|direct:") < 0)
             throw new Error("direct line-art selection/key mismatch")
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("Use glyphs save failed")
@@ -367,6 +370,16 @@ Item {
             throw new Error("Use glyphs re-enable save failed")
         if (JSON.parse(backend.readSaved()).LineArtGlyphs !== true)
             throw new Error("saved Use glyphs re-enable mismatch")
+        if (!lineArtGlyphSetChoice.visible || Number(settings.LineArtGlyphSet) !== 0)
+            throw new Error("line-art glyph set visibility/default mismatch")
+        lineArtGlyphSetChoice.currentIndex = 2
+        lineArtGlyphSetChoice.activated(2)
+        if (videoConversionKey("/tmp/catvid.mp4").indexOf("|line-glyphs:2") < 0)
+            throw new Error("line-art glyph video key mismatch")
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("line-art glyph set save failed")
+        if (JSON.parse(backend.readSaved()).LineArtGlyphSet !== 2)
+            throw new Error("saved line-art glyph set mismatch")
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
         if (!colorPicker.visible || !colorPicker.setFromHex("#123456"))
@@ -1273,6 +1286,12 @@ Item {
                         Check { id: useLineArtGlyphsCheck; objectName: "UseLineArtGlyphs"; text: "Use glyphs"; checked: usesLineArtGlyphs(); onClicked: root.set("LineArtGlyphs", !usesLineArtGlyphs()) }
                         Label { font.family: root.menuFont; text: "Off draws the direct line mask"; color: "#80656e" }
                     }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: settings.Style === 3 && usesLineArtGlyphs()
+                        Label { font.family: root.menuFont; text: "Line-art glyphs"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice { id: lineArtGlyphSetChoice; objectName: "LineArtGlyphSetChoice"; model: ["Box drawing", "ASCII", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.LineArtGlyphSet); onActivated: root.set("LineArtGlyphSet", currentIndex) }
+                    }
                     ColumnLayout {
                         id: sobelControls
                         Layout.fillWidth: true
@@ -1696,7 +1715,7 @@ Item {
         videoStatus = "Converting…"
         root.busy = true; root.busyHadEvent = false; root.busyText = "Preparing video · " + baseName(source)
         busyFallback.restart()
-        videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key, lineArtEffect: Number(settings.LineArtEffect), sobelStrength: Number(settings.SobelStrength), sobelThreshold: Number(settings.SobelThreshold), lineArtGlyphs: usesLineArtGlyphs(), lineBackground: normalizeAccent(settings.LineBackground) || "#ffffff", lineEdge: normalizeAccent(settings.LineEdge) || "#000000"}))
+        videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key, lineArtEffect: Number(settings.LineArtEffect), sobelStrength: Number(settings.SobelStrength), sobelThreshold: Number(settings.SobelThreshold), lineArtGlyphs: usesLineArtGlyphs(), lineArtGlyphSet: usesLineArtGlyphs() ? Number(settings.LineArtGlyphSet) : 0, lineBackground: normalizeAccent(settings.LineBackground) || "#ffffff", lineEdge: normalizeAccent(settings.LineEdge) || "#000000"}))
     }
     WebSocket {
         id: videoSocket
