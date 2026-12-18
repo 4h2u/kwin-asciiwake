@@ -125,6 +125,7 @@ need_shell=0
 need_effect=0
 need_script=0
 need_bridge=0
+need_outline=0
 for f in "${changed[@]}"; do
   case "$f" in
     effect/src/*|effect/CMakeLists.txt|patch.diff|build.sh|install.sh|common.sh|kwin-alpha-launch)
@@ -141,6 +142,8 @@ for f in "${changed[@]}"; do
       need_wall=1; need_bridge=1 ;;
     deskclear/*|accent/*)
       need_wall=1 ;;
+    outline/*)
+      need_wall=1; need_outline=1 ;;
     update.sh|check-update.sh)
       install -Dm755 "$SOURCE/$f" "$SHARE/$f" ;;
     README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md)
@@ -208,6 +211,9 @@ cp -a "$SOURCE/wallpaper/org.fj.asciiwake/." "$HOME/.local/share/plasma/wallpape
 mkdir -p "$PREFIX/share/kwin/effects/asciiwake/contents/ui"
 cp "$SOURCE/effect/package/contents/ui/Main.qml" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/Main.qml"
 cp "$SOURCE/effect/package/contents/ui/glyphcells.js" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/glyphcells.js"
+if [[ "$need_outline" -eq 1 || ! -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so" ]]; then
+  "$SOURCE/outline/build.sh"
+fi
 printf '%s\n' "$head" > "$SHARE/rev"
 
 uid="$(id -u)"

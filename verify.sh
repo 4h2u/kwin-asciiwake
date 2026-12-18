@@ -97,6 +97,11 @@ if [[ -f "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js" ]]; then
 else
   bad "KWin script missing"
 fi
+if [[ -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so" ]]; then
+  ok "Window outline effect"
+else
+  bad "Window outline effect missing"
+fi
 if [[ -x "$PREFIX/bin/kwin-asciiwake-update" && -x "$PREFIX/share/kwin-alpha/update.sh" ]]; then
   ok "updater"
 else

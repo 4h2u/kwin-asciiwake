@@ -234,6 +234,7 @@ class Backend(QObject):
         self._accent_engine_loaded = False
         self._accent_backup_done = False
         self._deskclear_message = ""
+        self._outline_message = ""
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
             font_dir = Path(__file__).resolve().parent / "org.fj.asciiwake/contents/ui/fonts"
@@ -560,6 +561,68 @@ class Backend(QObject):
     @pyqtSlot(result=str)
     def deskClearMessage(self) -> str:
         return self._deskclear_message
+
+    @staticmethod
+    def outline_plugin_path():
+        return HOME / ".local/lib/qt6/plugins/kwin/effects/plugins/winborder43.so"
+
+    def outline_loaded(self):
+        try:
+            result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
+                                     "org.kde.kwin.Effects.loadedEffects"],
+                                    capture_output=True, text=True, timeout=5, check=False)
+            if result.returncode == 0:
+                return "winborder43" in result.stdout.split()
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return None
+
+    @pyqtSlot(result=bool)
+    def outlineAvailable(self) -> bool:
+        return self.outline_plugin_path().is_file()
+
+    @pyqtSlot(result=bool)
+    def outlineEnabled(self) -> bool:
+        loaded = self.outline_loaded()
+        if loaded is not None:
+            return loaded
+        try:
+            result = subprocess.run(["kreadconfig6", "--file", "kwinrc", "--group", "Plugins",
+                                     "--key", "winborder43Enabled"],
+                                    capture_output=True, text=True, timeout=5, check=False)
+            return result.returncode == 0 and result.stdout.strip().lower() == "true"
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    @pyqtSlot(result=bool)
+    def toggleOutline(self) -> bool:
+        if not self.outlineAvailable():
+            self._outline_message = "Outline effect is not installed"
+            return False
+        target = not self.outlineEnabled()
+        try:
+            subprocess.run(["kwriteconfig6", "--file", "kwinrc", "--group", "Plugins",
+                            "--key", "winborder43Enabled", "true" if target else "false", "--notify"],
+                           capture_output=True, text=True, timeout=5, check=False)
+            method = "loadEffect" if target else "unloadEffect"
+            result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
+                                     "org.kde.kwin.Effects." + method, "winborder43"],
+                                    capture_output=True, text=True, timeout=5, check=False)
+            # KWin may auto-load/unload on the config change; loadEffect then
+            # returns false because the effect is already in the requested
+            # state. Verify the actual loaded state instead of the return text.
+            if result.returncode != 0 or self.outlineEnabled() != target:
+                self._outline_message = "Outline effect could not be " + ("enabled" if target else "disabled")
+                return False
+            self._outline_message = "Window outline " + ("enabled" if target else "disabled")
+            return True
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._outline_message = f"Outline toggle failed: {exc}"
+            return False
+
+    @pyqtSlot(result=str)
+    def outlineMessage(self) -> str:
+        return self._outline_message
 
     @pyqtSlot(str, str, result=bool)
     def applyAccent(self, mode: str, color: str) -> bool:

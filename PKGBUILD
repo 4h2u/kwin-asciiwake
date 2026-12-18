@@ -35,6 +35,7 @@ package() {
   cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
   cp -a "$startdir/deskclear" "$dest/deskclear"
   cp -a "$startdir/accent" "$dest/accent"
+  cp -a "$startdir/outline" "$dest/outline"
   rm -rf "$dest/effect/build"
 
   cat > "$pkgdir/usr/bin/kwin-asciiwake-install" <<'EOF'

@@ -48,6 +48,7 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
   paths+=(
     "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so"
     "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so"
+    "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so"
     "$PREFIX/share/kwin/effects/asciiwake"
     "$PREFIX/lib/kwin-alpha"
     "$PREFIX/share/kwin-alpha"

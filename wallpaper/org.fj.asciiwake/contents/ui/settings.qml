@@ -29,6 +29,10 @@ Item {
     property bool deskHidden: false
     property bool deskBusy: false
     property string deskMessage: ""
+    property bool outlineAvailable: false
+    property bool outlineEnabled: false
+    property bool outlineBusy: false
+    property string outlineMessage: ""
     property var perf: ({})
     property real perfFps: 0
     property var wake: ({})
@@ -89,6 +93,23 @@ Item {
     function refreshDeskClear() {
         root.deskAvailable = backend.deskClearAvailable()
         root.deskHidden = backend.deskClearHidden()
+    }
+    function refreshOutline() {
+        root.outlineAvailable = backend.outlineAvailable()
+        root.outlineEnabled = backend.outlineEnabled()
+    }
+    function toggleOutline() {
+        if (!root.outlineAvailable || root.outlineBusy)
+            return
+        root.outlineBusy = true
+        root.outlineMessage = "Toggling window outline…"
+        outlineToggleDelay.restart()
+    }
+    function finishOutline() {
+        var ok = backend.toggleOutline()
+        root.outlineBusy = false
+        root.outlineEnabled = backend.outlineEnabled()
+        root.outlineMessage = backend.outlineMessage() || (ok ? (root.outlineEnabled ? "Window outline enabled" : "Window outline disabled") : "Outline toggle failed")
     }
     function toggleDeskClear() {
         if (!root.deskAvailable || root.deskBusy)
@@ -229,6 +250,7 @@ Item {
         root.accentColor = backend.accentColor()
         root.refreshAccentPreview()
         root.refreshDeskClear()
+        root.refreshOutline()
         if (backend.testTab === 1)
             root.tab = 1
         styleItems = [styleRepeater.itemAt(0), styleRepeater.itemAt(1), styleRepeater.itemAt(2), styleRepeater.itemAt(3)]
@@ -786,6 +808,31 @@ Item {
                         font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
                     }
                 }
+                Section {
+                    title: "Window outline"
+                    RowLayout {
+                        Label { font.family: root.menuFont; text: "Accent Outline"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Label { font.family: root.menuFont; text: root.outlineEnabled ? "Enabled" : "Disabled"; color: "#3d2730" }
+                        Item { Layout.fillWidth: true }
+                        AppButton {
+                            text: root.outlineBusy ? "Working…" : (root.outlineEnabled ? "Disable" : "Enable")
+                            enabled: root.outlineAvailable && !root.outlineBusy
+                            onClicked: root.toggleOutline()
+                        }
+                    }
+                    Text {
+                        font.family: root.menuFont
+                        text: "Thin window outline in the current accent color (KWin effect winborder43). The bundled plugin is installed with ASCII Wake; the toggle applies live."
+                        color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                    }
+                    Text {
+                        visible: root.outlineMessage.length > 0
+                        font.family: root.menuFont
+                        text: root.outlineMessage
+                        color: "#7a173a"
+                        font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                    }
+                }
                 Item { Layout.preferredHeight: 8 }
             }
         }
@@ -908,6 +955,12 @@ Item {
         MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 6; z: 20; onPressed: backend.startMove() }
+    }
+    Timer {
+        id: outlineToggleDelay
+        interval: 50
+        repeat: false
+        onTriggered: root.finishOutline()
     }
     Timer {
         id: deskToggleDelay

@@ -113,6 +113,7 @@ if [[ "$lib_ok" -eq 1 ]]; then
 else
   "$ROOT/build.sh"
 fi
+"$ROOT/outline/build.sh"
 
 install -Dm755 "$ROOT/kwin-alpha-launch" "$PREFIX/bin/kwin-alpha-launch"
 
