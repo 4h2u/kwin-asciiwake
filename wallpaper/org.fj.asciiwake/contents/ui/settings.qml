@@ -1132,9 +1132,11 @@ Item {
             font.family: "Shippori Mincho"
         }
         Image {
-            anchors.right: parent.right
+            // Keep the decorative line art inside the white content area;
+            // it must not draw a fragment over the pink rail at the boundary.
+            anchors.right: rail.left
             anchors.bottom: footer.top
-            anchors.rightMargin: 12
+            anchors.rightMargin: 4
             anchors.bottomMargin: 4
             width: 250
             height: 360
