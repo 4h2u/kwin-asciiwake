@@ -310,13 +310,31 @@ Item {
         Label { font.family: root.menuFont; text: hueSlider.value + "°"; color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
     }
     component Check: CheckBox {
+        id: checkRoot
         font.family: root.menuFont
+        padding: 0
+        spacing: 8
         onToggled: if (root.ready) root.markDirty()
         indicator: Rectangle {
-            width: 18; height: 18; color: parent.checked ? "#7a173a" : "#ffffff"; border.color: "#c4a4ae"; radius: 1
-            Text { font.family: root.menuFont; anchors.centerIn: parent; text: parent.parent.checked ? "✓" : ""; color: "#ffffff"; font.bold: true }
+            width: 18; height: 18
+            anchors.verticalCenter: parent.verticalCenter
+            color: checkRoot.checked ? "#7a173a" : "#ffffff"
+            border.color: "#c4a4ae"; radius: 1
+            Text {
+                font.family: root.menuFont
+                anchors.centerIn: parent
+                text: checkRoot.checked ? "✓" : ""
+                color: "#ffffff"; font.bold: true
+            }
         }
-        contentItem: Text { text: parent.text; color: "#3d2730"; leftPadding: parent.indicator.width + 8; verticalAlignment: Text.AlignVCenter }
+        contentItem: Text {
+            text: checkRoot.text
+            font.family: root.menuFont
+            color: "#3d2730"
+            leftPadding: checkRoot.indicator.width + 8
+            verticalAlignment: Text.AlignVCenter
+            anchors.verticalCenter: parent.verticalCenter
+        }
     }
     component Choice: ComboBox {
         id: choiceRoot
