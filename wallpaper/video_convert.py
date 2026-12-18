@@ -49,6 +49,10 @@ def main() -> int:
     ap.add_argument("--line-index-out", default="")
     ap.add_argument("--edge-threshold", type=int, default=3)
     ap.add_argument("--edge-colors", type=int, default=8)
+    ap.add_argument("--line-art-effect", type=int, choices=(0, 1), default=0,
+                    help="line art: 0 Contour (DoG), 1 Sobel Lines")
+    ap.add_argument("--sobel-strength", type=float, default=1.2)
+    ap.add_argument("--sobel-threshold", type=float, default=0.12)
     args = ap.parse_args()
 
     ffmpeg = shutil.which("ffmpeg")
@@ -127,7 +131,11 @@ def main() -> int:
                 if len(raw) != frame_size:
                     raise RuntimeError("unvollstaendiger Video-Frame")
                 rgb = np.frombuffer(raw, dtype=np.uint8).reshape(ah, aw, 3)
-                ids = fast_line_ids(rgb, cols, rows, threshold=args.edge_threshold)
+                ids = fast_line_ids(
+                    rgb, cols, rows, threshold=args.edge_threshold,
+                    line_art_effect=args.line_art_effect,
+                    sobel_strength=args.sobel_strength,
+                    sobel_threshold=args.sobel_threshold)
                 encoder.stdin.write(ids.tobytes())
                 frames += 1
         finally:

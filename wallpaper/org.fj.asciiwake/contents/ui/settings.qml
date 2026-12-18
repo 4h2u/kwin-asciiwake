@@ -67,9 +67,12 @@ Item {
     function choosePath(file) { return decodeURIComponent(file.toString().replace(/^file:\/\//, "")) }
     function videoConversionKey(source) {
         var rows = Number(settings.Rows)
-        return source + "|" + Number(settings.Columns) + "|"
+        var key = source + "|" + Number(settings.Columns) + "|"
             + (rows > 0 ? "rows:" + rows : "auto") + "|" + Number(settings.Style) + "|"
-            + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors) + "|av4"
+            + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors)
+        if (Number(settings.Style) === 3 && Number(settings.LineArtEffect) === 1)
+            key += "|sobel:" + Number(settings.SobelStrength) + ":" + Number(settings.SobelThreshold)
+        return key + "|av4"
     }
     function videoNeedsConvert() {
         if (!settings.VideoEnabled)
@@ -278,13 +281,14 @@ Item {
         glyphSetChoice.activated(2)
         root.set("Style", 2)
         glyphSetChoice.popup.open()
+        root.set("RandomGlyphs", false)
         randomGlyphsCheck.clicked()
         edgeThresholdField.value = 4
         edgeColorsField.value = 6
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("control save failed")
         var saved = JSON.parse(backend.readSaved())
-        if (saved.GlyphSet !== 2 || saved.RandomGlyphs !== false
+        if (saved.GlyphSet !== 2 || saved.RandomGlyphs !== true
                 || saved.EdgeThreshold !== 4 || saved.EdgeColors !== 6)
             throw new Error("saved control values mismatch")
         handleBridgeText(JSON.stringify({videoConverting: true, source: "/tmp/catvid.mp4"}))
@@ -296,6 +300,21 @@ Item {
         handleBridgeText(JSON.stringify({videoConverted: false, message: "Test error"}))
         if (busy || resultText !== "Test error")
             throw new Error("video error state missing")
+        root.set("Style", 3)
+        lineArtEffectChoice.currentIndex = 1
+        lineArtEffectChoice.activated(1)
+        sobelStrengthField.value = 3.3
+        sobelThresholdField.value = 0.26
+        if (edgeThresholdField.enabled || !sobelControls.visible)
+            throw new Error("Sobel control visibility mismatch")
+        if (videoConversionKey("/tmp/catvid.mp4").indexOf("sobel:3.3:0.26") < 0)
+            throw new Error("Sobel video key mismatch")
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("Sobel control save failed")
+        saved = JSON.parse(backend.readSaved())
+        if (saved.LineArtEffect !== 1 || Math.abs(saved.SobelStrength - 3.3) > 0.001
+                || Math.abs(saved.SobelThreshold - 0.26) > 0.001)
+            throw new Error("saved Sobel values mismatch")
         save()
         if (!busy)
             throw new Error("apply busy state missing")
@@ -303,6 +322,7 @@ Item {
         if (busy || resultText !== "No changes")
             throw new Error("apply fallback did not clear busy")
         handleBridgeText(JSON.stringify({videoConverting: true, source: "/tmp/catvid.mp4"}))
+        glyphSetChoice.popup.close()
         testResult = JSON.stringify({styles: styles, selections: selections,
             glyphSet: Number(settings.GlyphSet), random: settings.RandomGlyphs,
             edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors),
@@ -480,6 +500,24 @@ Item {
             palette { base: "#ffffff"; button: "#fff7f9"; text: "#3d2730"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
             background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
         }
+    }
+    component RealSlider: RowLayout {
+        property string label: ""
+        property alias value: slider.value
+        property real from: 0
+        property real to: 1
+        property real stepSize: 0.01
+        signal modified()
+        Layout.fillWidth: true
+        Label { font.family: root.menuFont; text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
+        Slider {
+            id: slider
+            Layout.fillWidth: true
+            from: parent.from; to: parent.to; stepSize: parent.stepSize
+            onValueChanged: if (root.ready) { parent.modified(); root.markDirty() }
+            palette { base: "#ffffff"; button: "#fff7f9"; text: "#3d2730"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
+        }
+        Label { font.family: root.menuFont; text: Number(slider.value).toFixed(2); color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
     }
     component HueSlider: RowLayout {
         objectName: label
@@ -891,13 +929,26 @@ Item {
                         Text { text: "Sakura · ASCII 123"; color: "#3d2730"; font.family: root.menuFont; font.pixelSize: 16 }
                     }
                     RowLayout {
+                        Layout.fillWidth: true
+                        visible: settings.Style === 3
+                        Label { font.family: root.menuFont; text: "Line effect"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice { id: lineArtEffectChoice; objectName: "LineArtEffectChoice"; model: ["Contour (DoG)", "Sobel Lines"]; currentIndex: Number(settings.LineArtEffect); onActivated: root.set("LineArtEffect", currentIndex) }
+                    }
+                    ColumnLayout {
+                        id: sobelControls
+                        Layout.fillWidth: true
+                        visible: settings.Style === 3 && Number(settings.LineArtEffect) === 1
+                        RealSlider { id: sobelStrengthField; objectName: "SobelStrengthField"; label: "Sobel strength"; from: 0; to: 4; stepSize: 0.01; value: settings.SobelStrength; onModified: root.set("SobelStrength", value) }
+                        RealSlider { id: sobelThresholdField; objectName: "SobelThresholdField"; label: "Sobel threshold"; from: 0; to: 1; stepSize: 0.01; value: settings.SobelThreshold; onModified: root.set("SobelThreshold", value) }
+                    }
+                    RowLayout {
                         visible: settings.Style === 3
                         InputField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { root.set("LineBackground", text) } }
                         InputField { text: settings.LineEdge; onEditingFinished: { root.set("LineEdge", text) } }
                         Label { font.family: root.menuFont; text: "background / edges"; color: "#80656e" }
                     }
                     RowLayout {
-                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 }
+                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: settings.Style === 3 ? "Contour threshold" : "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && !(settings.Style === 3 && Number(settings.LineArtEffect) === 1) }
                         NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: root.set("EdgeColors", value); enabled: settings.Style > 0 && settings.Style !== 3 }
                     }
                 }
@@ -1275,7 +1326,7 @@ Item {
         videoStatus = "Converting…"
         root.busy = true; root.busyHadEvent = false; root.busyText = "Preparing video · " + baseName(source)
         busyFallback.restart()
-        videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key}))
+        videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key, lineArtEffect: Number(settings.LineArtEffect), sobelStrength: Number(settings.SobelStrength), sobelThreshold: Number(settings.SobelThreshold)}))
     }
     WebSocket {
         id: videoSocket

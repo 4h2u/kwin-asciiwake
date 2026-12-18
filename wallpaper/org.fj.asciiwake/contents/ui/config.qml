@@ -27,6 +27,9 @@ Kirigami.FormLayout {
     property bool cfg_RandomGlyphs: false
     property string cfg_LineBackground: "#ffffff"
     property string cfg_LineEdge: "#000000"
+    property int cfg_LineArtEffect: 0
+    property real cfg_SobelStrength: 1.2
+    property real cfg_SobelThreshold: 0.12
     property string cfg_VideoGlyphIndex: ""
     property string cfg_VideoLineKey: ""
     property string cfg_VideoLineSource: ""
@@ -97,9 +100,14 @@ Kirigami.FormLayout {
                     videoConvert: path, cols: detail, rows: rowsSpin.value, fps: 15, duration: 10,
                     style: root.cfg_Style, edgeThreshold: edgeThresholdSpin.value,
                     edgeColors: edgeColorsSpin.value,
+                    lineArtEffect: root.cfg_LineArtEffect,
+                    sobelStrength: root.cfg_SobelStrength,
+                    sobelThreshold: root.cfg_SobelThreshold,
                     videoLineKey: path + "|" + detail + "|" + (rowsSpin.value > 0 ? "rows:" + rowsSpin.value : "auto") + "|" + root.cfg_Style
-                                  + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
-                                  + "|av4"
+                                   + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
+                                   + (root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
+                                      ? "|sobel:" + root.cfg_SobelStrength + ":" + root.cfg_SobelThreshold : "")
+                                   + "|av4"
                 }))
             } else {
                 videoStatus.text = "Bridge is not running."
@@ -123,8 +131,8 @@ Kirigami.FormLayout {
                 var p = JSON.parse(message)
                 if (p.videoReady) {
                     videoLoopField.text = p.source || videoLoopField.text
-                    root.cfg_VideoGlyphIndex = ""
-                    root.cfg_VideoLineKey = ""
+                    root.cfg_VideoGlyphIndex = p.videoGlyphIndex || ""
+                    root.cfg_VideoLineKey = p.videoLineKey || ""
                     root.cfg_VideoLineSource = p.source || ""
                     videoEnabledBox.checked = true
                     videoStatus.text = "Video converted."
@@ -319,14 +327,46 @@ Kirigami.FormLayout {
         selectedColor: root.cfg_LineEdge
         onAccepted: root.cfg_LineEdge = selectedColor.toString().toLowerCase()
     }
+    ComboBox {
+        id: lineArtEffectBox
+        Kirigami.FormData.label: "Line effect:"
+        visible: root.cfg_Style === 3
+        model: ["Contour (DoG)", "Sobel Lines"]
+        currentIndex: root.cfg_LineArtEffect
+        onActivated: root.cfg_LineArtEffect = currentIndex
+    }
+    Slider {
+        id: sobelStrengthSlider
+        Kirigami.FormData.label: "Sobel strength:"
+        visible: root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
+        from: 0; to: 4; stepSize: 0.01
+        value: root.cfg_SobelStrength
+        onMoved: root.cfg_SobelStrength = value
+    }
+    Label {
+        visible: sobelStrengthSlider.visible
+        text: Number(sobelStrengthSlider.value).toFixed(2)
+    }
+    Slider {
+        id: sobelThresholdSlider
+        Kirigami.FormData.label: "Sobel threshold:"
+        visible: root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
+        from: 0; to: 1; stepSize: 0.01
+        value: root.cfg_SobelThreshold
+        onMoved: root.cfg_SobelThreshold = value
+    }
+    Label {
+        visible: sobelThresholdSlider.visible
+        text: Number(sobelThresholdSlider.value).toFixed(2)
+    }
     SpinBox {
         id: edgeThresholdSpin
-        Kirigami.FormData.label: "Edge threshold:"
+        Kirigami.FormData.label: root.cfg_Style === 3 ? "Contour threshold:" : "Edge threshold:"
         from: 1
         to: 12
         stepSize: 1
         value: 3
-        enabled: root.cfg_Style > 0
+        enabled: root.cfg_Style > 0 && !(root.cfg_Style === 3 && root.cfg_LineArtEffect === 1)
     }
     SpinBox {
         id: edgeColorsSpin
@@ -617,7 +657,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Line art shows only edge glyphs in one Edge color on one solid Background color (default black on white), including video through a lossless animated glyph-index loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. The adaptive 2D DoG/contour detector is inspired by DeCarlo et al., not true 3D suggestive contours. Edge threshold stays active; Edge colours is disabled."
+        text: "Line art shows only edge glyphs in one Edge color on one solid Background color (default black on white), including video through a lossless animated glyph-index loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. Contour (DoG) is the existing adaptive 2D detector and uses Contour threshold. Sobel Lines applies vkpaint's Rec.601 3x3 Sobel mask directly to the original source image; Strength (0–4) and Threshold (0–1) control its remaining black lines. Edge colours is disabled."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

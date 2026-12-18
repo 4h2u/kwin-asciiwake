@@ -32,6 +32,7 @@ DEFAULTS = {
     "Conversion": 0, "PartialStyle": 0, "PartialRects": 18, "PartialReal": 50,
     "PartialNonce": 0, "Style": 0, "GlyphSet": 0, "RandomGlyphs": False,
     "EdgeThreshold": 3, "EdgeColors": 8, "LineBackground": "#ffffff", "LineEdge": "#000000",
+    "LineArtEffect": 0, "SobelStrength": 1.2, "SobelThreshold": 0.12,
     "Contrast": 0, "Hue": 0, "Saturation": 0, "Brightness": 0,
     "ImageTint": False, "ImageTintHue": 200, "EffectHue": -1,
     "ClickBurst": True, "Mouse": 7, "BatteryRate": 50,
@@ -67,6 +68,9 @@ def read_config(path: Path = APPLET) -> dict:
                         result[key] = value.strip().lower() == "true"
                     elif isinstance(default, int):
                         try: result[key] = int(value.strip())
+                        except ValueError: pass
+                    elif isinstance(default, float):
+                        try: result[key] = float(value.strip())
                         except ValueError: pass
                     else:
                         result[key] = value

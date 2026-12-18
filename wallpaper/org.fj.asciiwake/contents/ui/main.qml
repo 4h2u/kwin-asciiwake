@@ -146,6 +146,20 @@ WallpaperItem {
         return Math.max(2, Math.min(8, n))
     }
 
+    function clampLineArtEffect(v) {
+        return Math.round(Number(v)) === 1 ? 1 : 0
+    }
+
+    function clampSobelStrength(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0, Math.min(4, n)) : 1.2
+    }
+
+    function clampSobelThreshold(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.12
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -188,9 +202,15 @@ WallpaperItem {
                           || root.configuration.VideoLoop || "")
         var detail = root.clampDetail(root.configuration.Columns)
         var videoRows = root.clampRows(root.configuration.Rows)
+        var effect = root.clampLineArtEffect(root.configuration.LineArtEffect)
+        var strength = root.clampSobelStrength(root.configuration.SobelStrength)
+        var threshold = root.clampSobelThreshold(root.configuration.SobelThreshold)
         var key = path + "|" + detail + "|" + (videoRows > 0 ? "rows:" + videoRows : "auto") + "|3|"
                   + root.clampEdgeThreshold(root.configuration.EdgeThreshold) + "|"
-                  + root.clampEdgeColors(root.configuration.EdgeColors) + "|av4"
+                  + root.clampEdgeColors(root.configuration.EdgeColors)
+        if (effect === 1)
+            key += "|sobel:" + strength + ":" + threshold
+        key += "|av4"
         var stored = String(root.runtimeVideoKey || root.configuration.VideoLineKey || "")
         if (stored === key || root.lastVideoAttempt === key)
             return
@@ -198,7 +218,8 @@ WallpaperItem {
         bridge.sendTextMessage(JSON.stringify({
             videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10,
             style: 3, edgeThreshold: root.clampEdgeThreshold(root.configuration.EdgeThreshold),
-            edgeColors: root.clampEdgeColors(root.configuration.EdgeColors), videoLineKey: key
+            edgeColors: root.clampEdgeColors(root.configuration.EdgeColors), videoLineKey: key,
+            lineArtEffect: effect, sobelStrength: strength, sobelThreshold: threshold
         }))
     }
 
@@ -373,6 +394,11 @@ WallpaperItem {
             var edge = String(root.configuration.LineEdge || "#000000")
             parts.push(/^#[0-9a-fA-F]{6}$/.test(bg) ? bg.toLowerCase() : "#ffffff")
             parts.push(/^#[0-9a-fA-F]{6}$/.test(edge) ? edge.toLowerCase() : "#000000")
+            if (root.clampLineArtEffect(root.configuration.LineArtEffect) === 1) {
+                parts.push(1)
+                parts.push(root.clampSobelStrength(root.configuration.SobelStrength))
+                parts.push(root.clampSobelThreshold(root.configuration.SobelThreshold))
+            }
         }
         return parts.join("\u001f")
     }
@@ -404,6 +430,9 @@ WallpaperItem {
         if (body.style === 3) {
             body.lineBackground = parts[18] || "#ffffff"
             body.lineEdge = parts[19] || "#000000"
+            body.lineArtEffect = parts.length > 20 ? Number(parts[20]) : 0
+            body.sobelStrength = parts.length > 21 ? Number(parts[21]) : 1.2
+            body.sobelThreshold = parts.length > 22 ? Number(parts[22]) : 0.12
         }
         return body
     }

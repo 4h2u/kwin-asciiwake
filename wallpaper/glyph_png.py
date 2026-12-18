@@ -460,6 +460,10 @@ def main() -> int:
                     help="0 shaded, 1 edges, 2 hybrid, 3 monochrome line art")
     ap.add_argument("--line-background", default="#ffffff")
     ap.add_argument("--line-edge", default="#000000")
+    ap.add_argument("--line-art-effect", type=int, choices=(0, 1), default=0,
+                    help="line art: 0 Contour (DoG), 1 Sobel Lines")
+    ap.add_argument("--sobel-strength", type=float, default=1.2)
+    ap.add_argument("--sobel-threshold", type=float, default=0.12)
     ap.add_argument("--edge-threshold", type=int, default=None,
                     help="edge pixels a cell needs (1-12); omitted keeps the converter default")
     ap.add_argument("--edge-colors", type=int, default=None,
@@ -521,7 +525,8 @@ def main() -> int:
             write_atlas, write_index,
         )
 
-        kw = edge_overrides(args.edge_threshold, args.edge_colors)
+        kw = edge_overrides(args.edge_threshold, args.edge_colors,
+                            args.line_art_effect, args.sobel_strength, args.sobel_threshold)
         grid = convert_image(args.image, cols, rows, line_art=args.style == 3, **kw)
         if args.style == 2:
             # chars is the style 0 assignment. Empty edge cells take that glyph;
@@ -543,7 +548,8 @@ def main() -> int:
             index_stamp(args.style, len(grid.glyphs),
                         args.edge_threshold, args.edge_colors, glyph_set.index,
                         random_glyphs, normalize_color(args.line_background, "#ffffff"),
-                        normalize_color(args.line_edge, "#000000")),
+                        normalize_color(args.line_edge, "#000000"),
+                        args.line_art_effect, args.sobel_strength, args.sobel_threshold),
             encoding="utf-8")
         if args.style == 3:
             bg = normalize_color(args.line_background, "#ffffff")

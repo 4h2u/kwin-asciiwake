@@ -53,6 +53,9 @@ DEFAULT_COLORS = 4
 DEFAULT_THRESHOLD = 3
 DEFAULT_INK_BIAS = 0
 DEFAULT_DENOISE = 3
+DEFAULT_LINE_ART_EFFECT = 0
+DEFAULT_SOBEL_STRENGTH = 1.2
+DEFAULT_SOBEL_THRESHOLD = 0.12
 # Source RGB distance below this is a quantize band, not a drawn edge.
 MIN_CONTRAST = 48
 # Luma delta for a 1 px ridge, and for a 2 px ridge (anti-aliased strokes).
@@ -425,6 +428,59 @@ def thin_ridges(rgb: np.ndarray, delta: float = RIDGE_DELTA,
     return mask
 
 
+def clamp_line_art_effect(value) -> int:
+    """0 is the existing adaptive DoG contour; 1 is vkpaint Sobel Lines."""
+    try:
+        return 1 if int(value) == 1 else 0
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_LINE_ART_EFFECT
+
+
+def clamp_sobel_strength(value) -> float:
+    try:
+        strength = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_SOBEL_STRENGTH
+    if not np.isfinite(strength):
+        return DEFAULT_SOBEL_STRENGTH
+    return max(0.0, min(4.0, strength))
+
+
+def clamp_sobel_threshold(value) -> float:
+    try:
+        threshold = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return DEFAULT_SOBEL_THRESHOLD
+    if not np.isfinite(threshold):
+        return DEFAULT_SOBEL_THRESHOLD
+    return max(0.0, min(1.0, threshold))
+
+
+def sobel_line_mask(rgb: np.ndarray, strength: float = DEFAULT_SOBEL_STRENGTH,
+                    threshold: float = DEFAULT_SOBEL_THRESHOLD) -> np.ndarray:
+    """Binary black-line mask from vkpaint's Sobel Lines effect.
+
+    This runs directly on the source RGB pixels, before quantization or any
+    ASCII/photo fill. Rec.601 luma, edge-repeat 3x3 Sobel, magnitude / 4,
+    strength and the strict ``edge > threshold`` test match vkpaint. Only the
+    surviving ink mask is used; vkpaint's paper/source-colour option does not
+    affect ASCII Wake's separately configured line colours.
+    """
+    src = np.asarray(rgb, dtype=np.uint8)
+    if src.ndim != 3 or src.shape[2] < 3 or src.shape[0] == 0 or src.shape[1] == 0:
+        return np.zeros(src.shape[:2], dtype=bool)
+    luma = _luma(src[..., :3]) / 255.0
+    padded = np.pad(luma, 1, mode="edge")
+    gx = (-padded[:-2, :-2] + padded[:-2, 2:]
+          - 2.0 * padded[1:-1, :-2] + 2.0 * padded[1:-1, 2:]
+          - padded[2:, :-2] + padded[2:, 2:])
+    gy = (-padded[:-2, :-2] - 2.0 * padded[:-2, 1:-1] - padded[:-2, 2:]
+          + padded[2:, :-2] + 2.0 * padded[2:, 1:-1] + padded[2:, 2:])
+    magnitude = np.hypot(gx, gy)
+    edge = np.clip((magnitude / 4.0) * clamp_sobel_strength(strength), 0.0, 1.0)
+    return edge > clamp_sobel_threshold(threshold)
+
+
 def transfer_mask(mask: np.ndarray, out_h: int, out_w: int) -> np.ndarray:
     """Max-pool a binary mask onto another grid. A thin line is not averaged away."""
     if mask.shape == (out_h, out_w):
@@ -710,8 +766,14 @@ def drop_isolates(ids: np.ndarray) -> np.ndarray:
     return out
 
 
-def line_art_mask(rgb: np.ndarray, threshold: int) -> np.ndarray:
-    """Image-relative DoG contours plus outlines of large, dark flat regions."""
+def line_art_mask(rgb: np.ndarray, threshold: int,
+                  line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
+                  sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
+                  sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD) -> np.ndarray:
+    """Selected source-image line mask; the default DoG path is unchanged."""
+    if clamp_line_art_effect(line_art_effect) == 1:
+        return sobel_line_mask(rgb, sobel_strength, sobel_threshold)
+    # Image-relative DoG contours plus outlines of large, dark flat regions.
     gray = Image.fromarray(rgb, "RGB").convert("L")
     luma = np.asarray(gray, dtype=np.float32) / 255.0
     fine = np.asarray(gray.filter(ImageFilter.GaussianBlur(0.8)), dtype=np.float32) / 255.0
@@ -851,6 +913,9 @@ def convert_array(
     bitmaps: np.ndarray | None = None,
     glyphs: tuple[str, ...] | None = None,
     line_art: bool = False,
+    line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
+    sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
+    sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD,
 ) -> EdgeGrid:
     if glyphs is None or bitmaps is None:
         glyphs, bitmaps = rasterize()
@@ -864,7 +929,8 @@ def convert_array(
     # Full grid, not half resolution: a 1-2 px stroke has to survive quantize.
     # Denoise is a speckle pass, not a mode filter, so it does not eat that stroke.
     if line_art:
-        edges = line_art_mask(work, threshold)
+        edges = line_art_mask(work, threshold, line_art_effect,
+                              sobel_strength, sobel_threshold)
         ids = line_art_ids(edges, cols, rows, cell)
         return EdgeGrid(
             cols=cols, rows=rows, ids=ids, glyphs=glyphs,
@@ -947,13 +1013,17 @@ def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
 
 
 def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
-                  threshold: int = 3) -> np.ndarray:
-    """Adaptive 4x ink mask, max-pooled to the vectorized 2x port grid."""
+                  threshold: int = 3,
+                  line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
+                  sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
+                  sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD) -> np.ndarray:
+    """Selected 4x ink mask, max-pooled to the vectorized 2x port grid."""
     work = np.asarray(Image.fromarray(rgb, "RGB").resize(
         (cols * 2, rows * 2), Image.Resampling.BOX))
     # Evaluate ink before BOX downsampling, then max-pool so 1-px whiskers
     # survive. Existing 2x callers retain the same direct mask path.
-    mask = line_art_mask(rgb, threshold)
+    mask = line_art_mask(rgb, threshold, line_art_effect,
+                         sobel_strength, sobel_threshold)
     if rgb.shape != (rows * 2, cols * 2, 3):
         mask = mask.reshape(rows * 2, 2, cols * 2, 2).max(axis=(1, 3))
     gray = Image.fromarray(work, "RGB").convert("L")
@@ -964,20 +1034,32 @@ def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
     return line_art_ids_2x(mask, cols, rows, gx, gy)
 
 
-def edge_overrides(threshold: int | None = None, colors: int | None = None) -> dict:
+def edge_overrides(threshold: int | None = None, colors: int | None = None,
+                   line_art_effect: int | None = None,
+                   sobel_strength: float | None = None,
+                   sobel_threshold: float | None = None) -> dict:
     """Keyword args for convert_image. None keeps that converter default."""
     kw: dict = {}
     if threshold is not None:
         kw["threshold"] = max(1, min(12, int(threshold)))
     if colors is not None:
         kw["colors"] = max(2, min(8, int(colors)))
+    if line_art_effect is not None:
+        kw["line_art_effect"] = clamp_line_art_effect(line_art_effect)
+    if sobel_strength is not None:
+        kw["sobel_strength"] = clamp_sobel_strength(sobel_strength)
+    if sobel_threshold is not None:
+        kw["sobel_threshold"] = clamp_sobel_threshold(sobel_threshold)
     return kw
 
 
 def index_stamp(style: int, glyph_count: int,
-                threshold: int | None = None, colors: int | None = None,
-                glyph_set: int = 0, random_glyphs: bool = False,
-                line_background: str = "#ffffff", line_edge: str = "#000000") -> str:
+                 threshold: int | None = None, colors: int | None = None,
+                 glyph_set: int = 0, random_glyphs: bool = False,
+                 line_background: str = "#ffffff", line_edge: str = "#000000",
+                 line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
+                 sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
+                 sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD) -> str:
     """Style 1 with no overrides keeps the old one-line count.
 
     A cached index from before this branch still pairs with the edge atlas.
@@ -993,6 +1075,9 @@ def index_stamp(style: int, glyph_count: int,
         suffix += ":random:1"
     if style == 3:
         suffix += f":line:{line_background}:{line_edge}"
+        if clamp_line_art_effect(line_art_effect) == 1:
+            suffix += (f":sobel:{clamp_sobel_strength(sobel_strength):.6g}"
+                       f":{clamp_sobel_threshold(sobel_threshold):.6g}")
     return f"{style}:{glyph_count}:{th}:{co}{suffix}\n"
 
 
