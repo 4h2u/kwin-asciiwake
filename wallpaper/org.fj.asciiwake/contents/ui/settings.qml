@@ -501,6 +501,32 @@ Item {
             background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
         }
     }
+    component SakuraSlider: Slider {
+        id: control
+        implicitHeight: 24
+        leftPadding: 0
+        rightPadding: 0
+        background: Rectangle {
+            x: control.leftPadding
+            y: control.topPadding + control.availableHeight / 2 - height / 2
+            width: control.availableWidth
+            height: 6
+            radius: 3
+            color: "#f2dce1"
+            Rectangle {
+                width: control.visualPosition * parent.width
+                height: parent.height
+                radius: 3
+                color: "#7a173a"
+            }
+        }
+        handle: Rectangle {
+            x: control.leftPadding + control.visualPosition * (control.availableWidth - width)
+            y: control.topPadding + control.availableHeight / 2 - height / 2
+            width: 12; height: 12; radius: 6
+            color: "#7a173a"
+        }
+    }
     component RealSlider: RowLayout {
         property string label: ""
         property alias value: slider.value
@@ -510,12 +536,11 @@ Item {
         signal modified()
         Layout.fillWidth: true
         Label { font.family: root.menuFont; text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
-        Slider {
+        SakuraSlider {
             id: slider
             Layout.fillWidth: true
             from: parent.from; to: parent.to; stepSize: parent.stepSize
             onValueChanged: if (root.ready) { parent.modified(); root.markDirty() }
-            palette { base: "#ffffff"; button: "#fff7f9"; text: "#3d2730"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
         }
         Label { font.family: root.menuFont; text: Number(slider.value).toFixed(2); color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
     }
@@ -574,8 +599,8 @@ Item {
             handle: Rectangle {
                 x: hueSlider.leftPadding + hueSlider.visualPosition * (hueSlider.availableWidth - width)
                 y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
-                width: 18; height: 18; radius: 9
-                color: "#ffffff"; border.color: "#7a173a"; border.width: 2
+                width: 12; height: 12; radius: 6
+                color: "#7a173a"
             }
         }
         Label { font.family: root.menuFont; text: hueSlider.value + "°"; color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
