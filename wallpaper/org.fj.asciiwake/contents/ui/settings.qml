@@ -14,17 +14,125 @@ Item {
     property bool ready: false
     property bool dirty: false
     property string videoStatus: ""
+    property bool busy: false
+    property string busyText: ""
+    property string resultText: ""
+    property bool busyHadEvent: false
+    property string testResult: ""
     function markDirty() { if (ready) dirty = true }
     function choosePath(file) { return decodeURIComponent(file.toString().replace(/^file:\/\//, "")) }
     function save() {
         root.videoStatus = ""
-        if (!backend.save(JSON.stringify(settings)))
+        root.busy = true
+        root.busyHadEvent = false
+        root.busyText = "Einstellungen werden angewendet"
+        root.resultText = ""
+        busyFallback.restart()
+        if (!backend.save(JSON.stringify(settings))) {
+            root.busy = false
+            root.resultText = "Fehler beim Anwenden"
             videoStatus = "Could not apply settings"
+        }
+    }
+    function baseName(path) { return String(path || "").split("/").pop() }
+    function showResult(text) { resultText = text; resultTimer.restart() }
+    function finishWork(ok, message) {
+        busy = false
+        busyFallback.stop()
+        showResult(message || (ok ? "Fertig" : "Fehler"))
+    }
+    function handleBridgeText(message) {
+        try {
+            var p = JSON.parse(message)
+            if (p.converting) {
+                busy = true; busyHadEvent = true; busyText = "Bild wird konvertiert · " + baseName(p.image)
+                busyFallback.restart()
+            }
+            if (p.videoConverting) {
+                busy = true; busyHadEvent = true; busyText = "Video wird konvertiert · " + baseName(p.source)
+                busyFallback.restart()
+            }
+            if (p.converted !== undefined && !p.superseded)
+                finishWork(p.converted, p.converted ? "Bild fertig" : (p.message || "Bildkonvertierung fehlgeschlagen"))
+            if (p.videoConverted !== undefined) {
+                if (p.videoConverted && settings.Style === 3 && !p.videoGlyphIndex)
+                    finishWork(false, "Video-Index fehlt")
+                else
+                    finishWork(p.videoConverted, p.videoConverted ? "Video fertig" : (p.message || "Videokonvertierung fehlgeschlagen"))
+            }
+            if (p.videoReady && !p.videoCache && (settings.Style !== 3 || p.videoGlyphIndex)) {
+                settings.VideoLoop = p.videoReady
+                settings.VideoGlyphIndex = settings.Style === 3 ? p.videoGlyphIndex : ""
+                settings.VideoLineKey = p.videoLineKey || ""
+                settings.VideoLineSource = p.source || settings.VideoLineSource
+                settings.VideoEnabled = true
+                videoStatus = "Video converted. Apply to save."
+                root.markDirty()
+            }
+        } catch (e) { videoStatus = "Invalid bridge response" }
     }
     function capture(path) {
         root.grabToImage(function(result) { result.saveToFile(path); Qt.quit() })
     }
-    Component.onCompleted: ready = true
+    function runInteractiveTest() {
+        try {
+        var styles = [], selections = []
+        for (var i = 0; i < 4; ++i) {
+            styleRepeater.itemAt(i).clicked()
+            styles.push(Number(settings.Style))
+            var count = 0
+            for (var j = 0; j < 4; ++j)
+                if (styleRepeater.itemAt(j).selected) ++count
+            selections.push(count)
+            if (!backend.save(JSON.stringify(settings))) {
+                testResult = "save failed"
+                return
+            }
+            if (JSON.parse(backend.readSaved()).Style !== i)
+                throw new Error("saved Style mismatch at " + i)
+        }
+        glyphSetChoice.currentIndex = 2
+        glyphSetChoice.activated(2)
+        settings.Style = 2
+        glyphSetChoice.popup.open()
+        randomGlyphsCheck.clicked()
+        edgeThresholdField.value = 4
+        edgeColorsField.value = 6
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("control save failed")
+        var saved = JSON.parse(backend.readSaved())
+        if (saved.GlyphSet !== 2 || saved.RandomGlyphs !== false
+                || saved.EdgeThreshold !== 4 || saved.EdgeColors !== 6)
+            throw new Error("saved control values mismatch")
+        handleBridgeText(JSON.stringify({videoConverting: true, source: "/tmp/catvid.mp4"}))
+        if (!busy || busyText.indexOf("catvid.mp4") < 0)
+            throw new Error("video busy state missing")
+        handleBridgeText(JSON.stringify({videoConverted: true}))
+        if (busy || resultText !== "Video fertig")
+            throw new Error("video completion did not clear busy")
+        handleBridgeText(JSON.stringify({videoConverted: false, message: "Testfehler"}))
+        if (busy || resultText !== "Testfehler")
+            throw new Error("video error state missing")
+        save()
+        if (!busy)
+            throw new Error("apply busy state missing")
+        busyFallback.triggered()
+        if (busy || resultText !== "Keine Änderungen")
+            throw new Error("apply fallback did not clear busy")
+        handleBridgeText(JSON.stringify({videoConverting: true, source: "/tmp/catvid.mp4"}))
+        testResult = JSON.stringify({styles: styles, selections: selections,
+            glyphSet: Number(settings.GlyphSet), random: settings.RandomGlyphs,
+            edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors),
+            popup: glyphSetChoice.popup.visible, busy: busy, busyText: busyText})
+        } catch (e) {
+            testResult = JSON.stringify({error: String(e)})
+        }
+    }
+    Component.onCompleted: {
+        ready = true
+        if (backend.testMode)
+            Qt.callLater(function() { root.runInteractiveTest(); backend.recordTestResult(root.testResult) })
+    }
     Keys.onEscapePressed: Qt.quit()
 
     component InputField: TextField {
@@ -62,13 +170,29 @@ Item {
         contentItem: Text { text: parent.text; color: "#26343c"; leftPadding: parent.indicator.width + 8; verticalAlignment: Text.AlignVCenter }
     }
     component Choice: ComboBox {
+        id: choiceRoot
         onActivated: if (root.ready) root.markDirty()
+        onPressedChanged: if (pressed) popup.open()
         Layout.fillWidth: true
         palette { window: "#ffffff"; windowText: "#26343c"; base: "#ffffff"; text: "#26343c"; button: "#f5f7fa"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
         background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
         contentItem: Text { text: parent.displayText; color: "#26343c"; leftPadding: 10; verticalAlignment: Text.AlignVCenter }
         indicator: Text { text: "▾"; color: "#52616c"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
-        popup: Popup { palette { window: "#ffffff"; windowText: "#26343c"; text: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" } background: Rectangle { color: "#ffffff"; border.color: "#d5dde3" } }
+        popup: Popup {
+            y: choiceRoot.height
+            width: choiceRoot.width
+            implicitHeight: Math.min(320, contentItem.implicitHeight + 8)
+            palette { window: "#ffffff"; windowText: "#26343c"; text: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
+            background: Rectangle { color: "#ffffff"; border.color: "#d5dde3" }
+            contentItem: ListView {
+                clip: true
+                implicitHeight: contentHeight
+                model: choiceRoot.popup.visible ? choiceRoot.delegateModel : null
+                currentIndex: choiceRoot.highlightedIndex
+                palette { text: "#26343c"; windowText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
+                ScrollIndicator.vertical: ScrollIndicator { }
+            }
+        }
     }
     component Section: ColumnLayout {
         property string title: ""
@@ -127,21 +251,22 @@ Item {
                     GridLayout {
                         Layout.fillWidth: true; columns: 4
                         Repeater {
+                            id: styleRepeater
                             model: ["Shaded", "Edges only", "Edges + shading", "Line art"]
                             AppButton {
                                 Layout.fillWidth: true
+                                objectName: "styleCard"
                                 text: modelData
-                                checkable: true
-                                checked: Number(settings.Style) === index
+                                property bool selected: Number(settings.Style) === index
                                 onClicked: { settings.Style = index; root.markDirty() }
-                                background: Rectangle { color: parent.checked ? "#e23b2f" : "#f5f7fa"; border.color: parent.checked ? "#e23b2f" : "#e4e8ee"; radius: 2 }
-                                contentItem: Text { text: parent.text; color: parent.checked ? "white" : "#33444e"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap }
+                                background: Rectangle { color: parent.selected ? "#e23b2f" : "#f5f7fa"; border.color: parent.selected ? "#e23b2f" : "#e4e8ee"; radius: 2 }
+                                contentItem: Text { text: parent.text; color: parent.selected ? "white" : "#33444e"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap }
                             }
                         }
                     }
                     RowLayout {
-                        Choice { model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.GlyphSet); onActivated: settings.GlyphSet = currentIndex; enabled: settings.Style !== 1 && settings.Style !== 3 }
-                        Check { text: "Random glyphs"; checked: settings.RandomGlyphs; onToggled: settings.RandomGlyphs = checked; enabled: settings.Style === 0 || settings.Style === 2 }
+                        Choice { id: glyphSetChoice; objectName: "GlyphSetChoice"; model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.GlyphSet); onActivated: settings.GlyphSet = currentIndex; enabled: settings.Style !== 1 && settings.Style !== 3 }
+                        Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { settings.RandomGlyphs = !settings.RandomGlyphs; root.markDirty() } enabled: settings.Style === 0 || settings.Style === 2 }
                     }
                     RowLayout {
                         visible: settings.Style === 3
@@ -150,8 +275,8 @@ Item {
                         Label { text: "background / edges"; color: "#687780" }
                     }
                     RowLayout {
-                        NumberField { label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: settings.EdgeThreshold = value; enabled: settings.Style > 0 }
-                        NumberField { label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: settings.EdgeColors = value; enabled: settings.Style > 0 && settings.Style !== 3 }
+                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: settings.EdgeThreshold = value; enabled: settings.Style > 0 }
+                        NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: settings.EdgeColors = value; enabled: settings.Style > 0 && settings.Style !== 3 }
                     }
                 }
                 Section {
@@ -228,10 +353,30 @@ Item {
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: "#e4e8ee" }
             RowLayout {
                 anchors.fill: parent; anchors.margins: 16
-                Text { text: dirty ? "Unsaved changes" : "All changes applied"; color: dirty ? "#e23b2f" : "#687780"; Layout.fillWidth: true }
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 5
+                    Text { text: root.busy ? root.busyText : (root.resultText || (dirty ? "Unsaved changes" : "All changes applied")); color: root.busy || dirty ? "#e23b2f" : "#687780"; Layout.fillWidth: true; elide: Text.ElideMiddle }
+                    ProgressBar {
+                        visible: root.busy; indeterminate: true; Layout.fillWidth: true; Layout.preferredHeight: 5
+                        background: Rectangle { color: "#e4e8ee"; radius: 2 }
+                        contentItem: Item {
+                            id: progressTrack
+                            clip: true
+                            Rectangle {
+                                width: parent.width * 0.35; height: 5; color: "#e23b2f"; radius: 2
+                                SequentialAnimation on x {
+                                    running: root.busy; loops: Animation.Infinite
+                                    NumberAnimation { from: 0; to: progressTrack.width * 0.65; duration: 800 }
+                                    NumberAnimation { from: progressTrack.width * 0.65; to: 0; duration: 800 }
+                                }
+                            }
+                        }
+                    }
+                }
                 AppButton { text: "Close"; onClicked: Qt.quit() }
                 AppButton {
                     text: "Apply"
+                    enabled: !root.busy
                     Layout.preferredWidth: 150
                     onClicked: save()
                     background: Rectangle { color: "#e23b2f"; radius: 2 }
@@ -260,28 +405,15 @@ Item {
         var rows = Number(settings.Rows)
         var key = source + "|" + Number(settings.Columns) + "|" + (rows > 0 ? "rows:" + rows : "auto") + "|" + Number(settings.Style) + "|" + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors) + "|av4"
         videoStatus = "Converting…"
+        root.busy = true; root.busyHadEvent = false; root.busyText = "Video wird vorbereitet · " + baseName(source)
+        busyFallback.restart()
         videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key}))
     }
     WebSocket {
         id: videoSocket
         url: "ws://127.0.0.1:8765"
-        active: !backend.test_mode && settings.VideoEnabled
-        onTextMessageReceived: function(message) {
-            try {
-                var p = JSON.parse(message)
-                if (p.videoReady && (settings.Style !== 3 || p.videoGlyphIndex)) {
-                    settings.VideoLoop = p.videoReady
-                    settings.VideoGlyphIndex = settings.Style === 3 ? p.videoGlyphIndex : ""
-                    settings.VideoLineKey = p.videoLineKey || ""
-                    settings.VideoLineSource = p.source || settings.VideoLineSource
-                    settings.VideoEnabled = true
-                    videoStatus = "Video converted. Apply to save."
-                    root.markDirty()
-                } else if (p.videoConverted === false) {
-                    videoStatus = p.message || "Video conversion failed"
-                }
-            } catch (e) { videoStatus = "Invalid bridge response" }
-        }
+        active: !backend.testMode
+        onTextMessageReceived: function(message) { root.handleBridgeText(message) }
     }
     Connections {
         target: backend
@@ -289,8 +421,23 @@ Item {
         function onStatusChanged(message) { if (message && message !== "Applied") root.videoStatus = message }
     }
     Timer {
-        running: backend.test_shot.length > 0
+        id: busyFallback
+        interval: 2500
+        repeat: false
+        onTriggered: {
+            root.busy = false
+            root.showResult(root.busyHadEvent ? "Arbeit läuft im Hintergrund" : "Keine Änderungen")
+        }
+    }
+    Timer {
+        id: resultTimer
+        interval: 2500
+        repeat: false
+        onTriggered: root.resultText = ""
+    }
+    Timer {
+        running: backend.testShot.length > 0
         interval: 1600
-        onTriggered: root.capture(backend.test_shot)
+        onTriggered: root.capture(backend.testShot)
     }
 }

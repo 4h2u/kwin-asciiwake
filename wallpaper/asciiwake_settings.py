@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize
+from PyQt6.QtCore import pyqtProperty
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtQuick import QQuickView
 
@@ -99,6 +100,32 @@ class Backend(QObject):
         self._status = ""
         self.test_mode = bool(os.environ.get("AW_TEST_CONFIG"))
         self.test_shot = os.environ.get("AW_TEST_SHOT", "")
+        self.test_interactive = bool(os.environ.get("AW_TEST_INTERACTIVE"))
+
+    @pyqtProperty(bool, constant=True)
+    def testMode(self) -> bool:
+        return self.test_mode
+
+    @pyqtProperty(str, constant=True)
+    def testShot(self) -> str:
+        return self.test_shot
+
+    @pyqtSlot(str)
+    def recordTestResult(self, text: str) -> None:
+        print("QML interactive result", text, flush=True)
+        path = os.environ.get("AW_TEST_RESULT")
+        if path:
+            Path(path).write_text(text, encoding="utf-8")
+        try:
+            data = json.loads(text)
+            if data.get("error"):
+                QGuiApplication.instance().exit(2)
+        except (TypeError, json.JSONDecodeError):
+            QGuiApplication.instance().exit(2)
+
+    @pyqtSlot(result=str)
+    def readSaved(self) -> str:
+        return TEST_SAVE.read_text(encoding="utf-8") if TEST_SAVE else "{}"
 
     @pyqtSlot(result="QVariantMap")
     def config(self) -> dict:
