@@ -455,10 +455,10 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     edge_threshold = clamp_edge_threshold(edge_threshold)
     edge_colors = clamp_edge_colors(edge_colors)
     if not image:
-        return False, "kein Bild"
+        return False, "no image"
     src = Path(image)
     if not src.is_file():
-        return False, f"Bild fehlt: {image}"
+        return False, f"Image missing: {image}"
     digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
                         style, rows, edge_threshold, edge_colors, partial_style, glyph_set,
                         random_glyphs, pixel_width, pixel_height, line_background, line_edge)
@@ -477,7 +477,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
             capture_output=True, text=True, timeout=180,
         )
         if done.returncode != 0:
-            return False, f"grade.py: {(done.stderr or done.stdout or 'fehlgeschlagen')[-300:]}"
+            return False, f"grade.py: {(done.stderr or done.stdout or 'failed')[-300:]}"
         work = graded
     png = PLUGIN / "base.png"
     partial = PLUGIN / "partial.png"
@@ -497,7 +497,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
         capture_output=True, text=True, timeout=180,
     )
     if atlas.returncode != 0:
-        return False, f"glyph_atlas.py: {(atlas.stderr or atlas.stdout or 'fehlgeschlagen')[-300:]}"
+        return False, f"glyph_atlas.py: {(atlas.stderr or atlas.stdout or 'failed')[-300:]}"
     for script, out in ((TOOLS / "glyph_png.py", png),
                         (TOOLS / "glyph_cells.py", cells)):
         args = [str(VENV), str(script), str(work), *common]
@@ -661,7 +661,7 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
             if line_key:
                 VIDEO_ACTIVE_KEY = ""
             await broadcast({"videoConverted": False,
-                             "message": "Video oder video_convert.py fehlt",
+                             "message": "Video or video_convert.py missing",
                              "source": source})
             return
         cmd = [sys.executable, str(script), str(source_path),
@@ -689,7 +689,7 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                 await broadcast({"videoConverted": False,
                                  "superseded": True,
                                  "source": source,
-                                 "message": "Abgebrochen"})
+                                 "message": "Cancelled"})
                 return
             await asyncio.sleep(0.1)
         stdout, stderr = await communicating

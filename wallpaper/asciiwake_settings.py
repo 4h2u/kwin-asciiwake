@@ -253,10 +253,34 @@ class Backend(QObject):
         if window is not None:
             window.startSystemMove()
 
+    @pyqtSlot()
+    def close(self) -> None:
+        window = self._window or QGuiApplication.focusWindow()
+        if window is not None:
+            window.close()
+        QGuiApplication.quit()
+
+    def _apply_font_to_window(self, family: str) -> None:
+        if self._window is None:
+            return
+        try:
+            items = self._window.findChildren(QObject)
+        except Exception:
+            return
+        for item in items:
+            try:
+                font = item.property("font")
+                if isinstance(font, QFont):
+                    font.setFamily(family)
+                    item.setProperty("font", font)
+            except Exception:
+                pass
+
     @pyqtSlot(str)
     def setFont(self, family: str) -> None:
         self._font = family
         QGuiApplication.setFont(QFont(family))
+        self._apply_font_to_window(family)
         UI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
         temporary = UI_CONFIG.with_suffix(".tmp")
         temporary.write_text(json.dumps({"font": family}), encoding="utf-8")

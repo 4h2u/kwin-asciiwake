@@ -52,12 +52,12 @@ Item {
         root.videoStatus = ""
         root.busy = true
         root.busyHadEvent = false
-        root.busyText = "Einstellungen werden angewendet"
+        root.busyText = "Applying settings"
         root.resultText = ""
         busyFallback.restart()
         if (!backend.save(JSON.stringify(settings))) {
             root.busy = false
-            root.resultText = "Fehler beim Anwenden"
+            root.resultText = "Failed to apply settings"
             videoStatus = "Could not apply settings"
         }
     }
@@ -79,19 +79,19 @@ Item {
     function finishWork(ok, message) {
         busy = false
         busyFallback.stop()
-        showResult(message || (ok ? "Fertig" : "Fehler"))
+        showResult(message || (ok ? "Done" : "Error"))
     }
     function handleBridgeText(message) {
         try {
             var p = JSON.parse(message)
             if (p.converting) {
                 root.imageStart = Date.now()
-                busy = true; busyHadEvent = true; busyText = "Bild wird konvertiert · " + baseName(p.image)
+                busy = true; busyHadEvent = true; busyText = "Converting image · " + baseName(p.image)
                 busyFallback.restart()
             }
             if (p.videoConverting) {
                 root.videoStart = Date.now()
-                busy = true; busyHadEvent = true; busyText = "Video wird konvertiert · " + baseName(p.source)
+                busy = true; busyHadEvent = true; busyText = "Converting video · " + baseName(p.source)
                 busyFallback.restart()
             }
             if (p.converted !== undefined && !p.superseded) {
@@ -99,7 +99,7 @@ Item {
                     root.lastImageMs = Date.now() - root.imageStart
                     root.imageStart = 0
                 }
-                finishWork(p.converted, p.converted ? "Bild fertig" : (p.message || "Bildkonvertierung fehlgeschlagen"))
+                finishWork(p.converted, p.converted ? "Image ready" : (p.message || "Image conversion failed"))
             }
             if (p.videoConverted !== undefined) {
                 if (root.videoStart > 0) {
@@ -107,9 +107,9 @@ Item {
                     root.videoStart = 0
                 }
                 if (p.videoConverted && settings.Style === 3 && !p.videoGlyphIndex)
-                    finishWork(false, "Video-Index fehlt")
+                    finishWork(false, "Video index missing")
                 else
-                    finishWork(p.videoConverted, p.videoConverted ? "Video fertig" : (p.message || "Videokonvertierung fehlgeschlagen"))
+                    finishWork(p.videoConverted, p.videoConverted ? "Video ready" : (p.message || "Video conversion failed"))
             }
             if (p.perf)
                 root.perfFps = Number(p.perf.fps || 0)
@@ -160,16 +160,16 @@ Item {
         if (!busy || busyText.indexOf("catvid.mp4") < 0)
             throw new Error("video busy state missing")
         handleBridgeText(JSON.stringify({videoConverted: true}))
-        if (busy || resultText !== "Video fertig")
+        if (busy || resultText !== "Video ready")
             throw new Error("video completion did not clear busy")
-        handleBridgeText(JSON.stringify({videoConverted: false, message: "Testfehler"}))
-        if (busy || resultText !== "Testfehler")
+        handleBridgeText(JSON.stringify({videoConverted: false, message: "Test error"}))
+        if (busy || resultText !== "Test error")
             throw new Error("video error state missing")
         save()
         if (!busy)
             throw new Error("apply busy state missing")
         busyFallback.triggered()
-        if (busy || resultText !== "Keine Änderungen")
+        if (busy || resultText !== "No changes")
             throw new Error("apply fallback did not clear busy")
         handleBridgeText(JSON.stringify({videoConverting: true, source: "/tmp/catvid.mp4"}))
         testResult = JSON.stringify({styles: styles, selections: selections,
@@ -188,9 +188,10 @@ Item {
         if (backend.testMode)
             Qt.callLater(function() { root.runInteractiveTest(); backend.recordTestResult(root.testResult) })
     }
-    Keys.onEscapePressed: Qt.quit()
+    Keys.onEscapePressed: backend.close()
 
     component InputField: TextField {
+        font.family: root.menuFont
         color: "#3d2730"
         palette { base: "#ffffff"; text: "#3d2730"; placeholderText: "#80656e"; highlight: "#7a173a"; highlightedText: "#ffffff" }
         background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
@@ -224,6 +225,7 @@ Item {
         MouseArea { anchors.fill: parent; onClicked: parent.clicked() }
     }
     component AppButton: Button {
+        font.family: root.menuFont
         property bool selected: false
         palette { button: "#fff7f9"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
         background: Rectangle { color: parent.selected ? "#7a173a" : "#fff7f9"; border.color: parent.selected ? "#7a173a" : "#e5cbd2"; radius: 1 }
@@ -237,9 +239,10 @@ Item {
         property alias stepSize: spin.stepSize
         signal modified()
         Layout.fillWidth: true
-        Label { text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
+        Label { font.family: root.menuFont; text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
         SpinBox {
             id: spin
+            font.family: root.menuFont
             onValueChanged: if (root.ready) { parent.modified(); root.markDirty() }
             palette { base: "#ffffff"; button: "#fff7f9"; text: "#3d2730"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
             background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
@@ -253,7 +256,7 @@ Item {
         property int to: 359
         signal modified()
         Layout.fillWidth: true
-        Label { text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
+        Label { font.family: root.menuFont; text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
         Slider {
             id: hueSlider
             Layout.fillWidth: true
@@ -304,18 +307,20 @@ Item {
                 color: "#ffffff"; border.color: "#7a173a"; border.width: 2
             }
         }
-        Label { text: hueSlider.value + "°"; color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
+        Label { font.family: root.menuFont; text: hueSlider.value + "°"; color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
     }
     component Check: CheckBox {
+        font.family: root.menuFont
         onToggled: if (root.ready) root.markDirty()
         indicator: Rectangle {
             width: 18; height: 18; color: parent.checked ? "#7a173a" : "#ffffff"; border.color: "#c4a4ae"; radius: 1
-            Text { anchors.centerIn: parent; text: parent.parent.checked ? "✓" : ""; color: "#ffffff"; font.bold: true }
+            Text { font.family: root.menuFont; anchors.centerIn: parent; text: parent.parent.checked ? "✓" : ""; color: "#ffffff"; font.bold: true }
         }
         contentItem: Text { text: parent.text; color: "#3d2730"; leftPadding: parent.indicator.width + 8; verticalAlignment: Text.AlignVCenter }
     }
     component Choice: ComboBox {
         id: choiceRoot
+        font.family: root.menuFont
         onActivated: if (root.ready) root.markDirty()
         Layout.fillWidth: true
         palette { window: "#ffffff"; windowText: "#3d2730"; base: "#ffffff"; text: "#3d2730"; button: "#fff7f9"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
@@ -349,8 +354,8 @@ Item {
         spacing: 4
         RowLayout {
             Layout.fillWidth: true
-            Text { text: jp + " / " + en; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 1 }
-            Text { text: unavailable ? "—" : Math.round(value) + "%"; color: "#7a173a"; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
+            Text { font.family: root.menuFont; text: (jp.length ? jp + " / " : "") + en; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 1 }
+            Text { font.family: root.menuFont; text: unavailable ? "—" : Math.round(value) + "%"; color: "#7a173a"; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
         }
         Rectangle {
             Layout.fillWidth: true; height: 8; radius: 4; color: "#f7e3e8"
@@ -366,12 +371,17 @@ Item {
         default property alias content: inner.data
         Layout.fillWidth: true
         spacing: 10
-        Text { text: title.toUpperCase(); color: "#7a173a"; font.bold: true; font.letterSpacing: 2.2; font.pixelSize: 12 }
+        Text { font.family: root.menuFont; text: title.toUpperCase(); color: "#7a173a"; font.bold: true; font.letterSpacing: 2.2; font.pixelSize: 12 }
         Rectangle { Layout.fillWidth: true; height: 1; color: "#f2dce1" }
         ColumnLayout { id: inner; Layout.fillWidth: true; spacing: 8 }
     }
 
     Rectangle { anchors.fill: parent; color: "#fbe7ea" }
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        onPressed: backend.startMove()
+    }
     Image {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -396,21 +406,31 @@ Item {
             color: "#fffafb"
             MouseArea {
                 anchors.left: parent.left
-                anchors.right: closeMark.left
+                anchors.right: closeButton.left
                 anchors.top: parent.top
                 height: 64
                 onPressed: backend.startMove()
             }
-            Text {
-                id: closeMark
+            Item {
+                id: closeButton
+                objectName: "CloseButton"
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 14
-                text: "×"
-                color: "#8a6a74"
-                font.pixelSize: 18
-                font.family: root.menuFont
-                MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: Qt.quit() }
+                anchors.margins: 8
+                width: 40
+                height: 40
+                Text {
+                    anchors.centerIn: parent
+                    text: "×"
+                    color: "#8a6a74"
+                    font.pixelSize: 20
+                    font.family: root.menuFont
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: backend.close()
+                }
             }
             Text {
                 anchors.top: parent.top
@@ -427,7 +447,7 @@ Item {
                 anchors.top: parent.top
                 anchors.topMargin: 46
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "桜 · Sakura Editorial"
+                text: "Sakura Editorial"
                 color: "#80656e"
                 font.pixelSize: 11
                 font.letterSpacing: 2
@@ -447,9 +467,9 @@ Item {
             anchors.top: header.bottom; anchors.bottom: parent.bottom; anchors.right: parent.right
             width: 58; color: "#fff7f9"
             border.color: "#f2dce1"
-            Text { anchors.centerIn: parent; text: root.tab === 0 ? "01\n/\n02" : "02\n/\n02"; color: "#7a173a"; font.pixelSize: 16; font.letterSpacing: 3; horizontalAlignment: Text.AlignHCenter }
+            Text { font.family: root.menuFont; anchors.centerIn: parent; text: root.tab === 0 ? "01\n/\n02" : "02\n/\n02"; color: "#7a173a"; font.pixelSize: 16; font.letterSpacing: 3; horizontalAlignment: Text.AlignHCenter }
         }
-        Text { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "桜\nま\nつ\nり"; color: "#7a173a"; opacity: 0.42; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter }
+        Text { font.family: root.menuFont; anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "S\nA\nK\nU\nR\nA"; color: "#7a173a"; opacity: 0.36; font.pixelSize: 10; font.letterSpacing: 2; horizontalAlignment: Text.AlignHCenter }
         Text {
             anchors.left: parent.left
             anchors.leftMargin: 70
@@ -473,7 +493,6 @@ Item {
             opacity: 0.22
             asynchronous: false
         }
-        Text { anchors.right: rail.left; anchors.bottom: footer.top; anchors.rightMargin: 36; anchors.bottomMargin: 18; text: "桜"; color: "#f8e8ec"; font.pixelSize: 96; opacity: 0.18 }
         ScrollView {
             anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
             clip: true
@@ -490,7 +509,7 @@ Item {
                 x: 28
                 y: 24
                 Section {
-                    title: "Bild"
+                    title: "Image"
                     RowLayout {
                         Layout.fillWidth: true
                         InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { root.set("Image", text) } }
@@ -538,7 +557,7 @@ Item {
                         Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { root.set("RandomGlyphs", !settings.RandomGlyphs) } enabled: settings.Style === 0 || settings.Style === 2 }
                     }
                     RowLayout {
-                        Label { text: "Menu typeface"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Label { font.family: root.menuFont; text: "Menu typeface"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Choice {
                             id: fontChoice; Layout.preferredWidth: 360; model: backend.fonts(); textRole: "name"
                             onActivated: backend.setFont(model[currentIndex].family)
@@ -547,13 +566,13 @@ Item {
                                     if (model[i].family === backend.font()) currentIndex = i
                             }
                         }
-                        Text { text: "桜 · Sakura · ASCII 123"; color: "#3d2730"; font.family: root.menuFont; font.pixelSize: 16 }
+                        Text { text: "Sakura · ASCII 123"; color: "#3d2730"; font.family: root.menuFont; font.pixelSize: 16 }
                     }
                     RowLayout {
                         visible: settings.Style === 3
                         InputField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { root.set("LineBackground", text) } }
                         InputField { text: settings.LineEdge; onEditingFinished: { root.set("LineEdge", text) } }
-                        Label { text: "background / edges"; color: "#80656e" }
+                        Label { font.family: root.menuFont; text: "background / edges"; color: "#80656e" }
                     }
                     RowLayout {
                         NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 }
@@ -569,7 +588,7 @@ Item {
                         AppButton { text: "Choose…"; onClicked: videoDialog.open() }
                         AppButton { text: "Convert"; onClicked: convertVideo() }
                     }
-                    Text { text: videoStatus; color: "#7a173a"; wrapMode: Text.WordWrap; visible: text.length > 0 }
+                    Text { font.family: root.menuFont; text: videoStatus; color: "#7a173a"; wrapMode: Text.WordWrap; visible: text.length > 0 }
                 }
                 Section {
                     title: "Layout"
@@ -593,7 +612,7 @@ Item {
                     }
                 }
                 Section {
-                    title: "Bewegung"
+                    title: "Motion"
                     Choice { model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave", "Fluid"]; currentIndex: Number(settings.Mouse); onActivated: root.set("Mouse", currentIndex )}
                     RowLayout {
                         NumberField { label: "Effect size"; from: 8; to: 32; value: settings.Radius; onModified: root.set("Radius", value )}
@@ -606,7 +625,7 @@ Item {
                     Check { text: "Click shockwave"; checked: settings.ClickBurst; onToggled: root.set("ClickBurst", checked )}
                 }
                 Section {
-                    title: "Farbe"
+                    title: "Color"
                     RowLayout {
                         NumberField { label: "Contrast"; from: -100; to: 100; value: settings.Contrast; onModified: root.set("Contrast", value )}
                         HueSlider { label: "Hue"; from: -180; to: 180; value: settings.Hue; onModified: root.set("Hue", value )}
@@ -638,16 +657,16 @@ Item {
                         width: 168; height: 168; radius: 84; color: "#fff5f7"; border.color: "#7a173a"; border.width: 2
                         Column {
                             anchors.centerIn: parent; spacing: 4
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.perfFps > 0 ? root.perfFps.toFixed(1) : "—"; color: "#7a173a"; font.pixelSize: 38; font.bold: true }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "描画 / FPS"; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 2 }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "間隔 " + (1000 / Math.max(8, Number(settings.PollMs))).toFixed(1) + " Hz"; color: "#80656e"; font.pixelSize: 10 }
+                            Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: root.perfFps > 0 ? root.perfFps.toFixed(1) : "—"; color: "#7a173a"; font.pixelSize: 38; font.bold: true }
+                            Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: "RENDER / FPS"; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 2 }
+                            Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: "TICK " + (1000 / Math.max(8, Number(settings.PollMs))).toFixed(1) + " Hz"; color: "#80656e"; font.pixelSize: 10 }
                         }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 14
-                        PerfBar { jp: "処理"; en: "CPU"; value: Number(root.perf.cpu || 0) }
-                        PerfBar { jp: "画像"; en: "GPU"; value: root.perf.gpu !== undefined && Number(root.perf.gpu) >= 0 ? Number(root.perf.gpu) : 0; unavailable: root.perf.gpu === undefined || Number(root.perf.gpu) < 0 }
-                        PerfBar { jp: "記憶"; en: "RAM"; value: Number(root.perf.ram || 0) }
+                        PerfBar { jp: ""; en: "CPU"; value: Number(root.perf.cpu || 0) }
+                        PerfBar { jp: ""; en: "GPU"; value: root.perf.gpu !== undefined && Number(root.perf.gpu) >= 0 ? Number(root.perf.gpu) : 0; unavailable: root.perf.gpu === undefined || Number(root.perf.gpu) < 0 }
+                        PerfBar { jp: ""; en: "RAM"; value: Number(root.perf.ram || 0) }
                     }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#f2dce1" }
@@ -655,20 +674,20 @@ Item {
                     Layout.fillWidth: true; spacing: 34
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 8
-                        Text { text: "変換 / CONVERT"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
-                        Text { text: "画像  " + (root.lastImageMs >= 0 ? Math.round(root.lastImageMs) + " ms" : "—"); color: "#3d2730" }
-                        Text { text: "動画  " + (root.lastVideoMs >= 0 ? (root.lastVideoMs / 1000).toFixed(2) + " s" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "CONVERT"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
+                        Text { font.family: root.menuFont; text: Image   + (root.lastImageMs >= 0 ? Math.round(root.lastImageMs) + " ms" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: Video   + (root.lastVideoMs >= 0 ? (root.lastVideoMs / 1000).toFixed(2) + " s" : "—"); color: "#3d2730" }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 8
-                        Text { text: "記憶 / MEMORY"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
-                        Text { text: "RAM  " + (root.perf.ram_used !== undefined ? Number(root.perf.ram_used).toFixed(1) + " / " + Number(root.perf.ram_total).toFixed(1) + " GB" : "—"); color: "#3d2730" }
-                        Text { text: "plasmashell  " + (root.perf.rss_plasma !== undefined ? Math.round(root.perf.rss_plasma) + " MB" : "—"); color: "#3d2730" }
-                        Text { text: "bridge  " + (root.perf.rss_bridge !== undefined ? Math.round(root.perf.rss_bridge) + " MB" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "MEMORY"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
+                        Text { font.family: root.menuFont; text: "RAM  " + (root.perf.ram_used !== undefined ? Number(root.perf.ram_used).toFixed(1) + " / " + Number(root.perf.ram_total).toFixed(1) + " GB" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "plasmashell  " + (root.perf.rss_plasma !== undefined ? Math.round(root.perf.rss_plasma) + " MB" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "bridge  " + (root.perf.rss_bridge !== undefined ? Math.round(root.perf.rss_bridge) + " MB" : "—"); color: "#3d2730" }
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Text { text: "計測 / LIVE TELEMETRY · このタブでのみ有効"; color: "#b993a0"; font.pixelSize: 10; font.letterSpacing: 2 }
+                Text { font.family: root.menuFont; text: "LIVE TELEMETRY · ACTIVE ONLY ON THIS TAB"; color: "#b993a0"; font.pixelSize: 10; font.letterSpacing: 2 }
             }
         }
         Rectangle {
@@ -680,7 +699,7 @@ Item {
                 anchors.fill: parent; anchors.margins: 16
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 5
-                    Text { text: root.busy ? root.busyText : (root.resultText || (dirty ? "Unsaved changes" : "All changes applied")); color: root.busy || dirty ? "#7a173a" : "#80656e"; Layout.fillWidth: true; elide: Text.ElideMiddle }
+                    Text { font.family: root.menuFont; text: root.busy ? root.busyText : (root.resultText || (dirty ? "Unsaved changes" : "All changes applied")); color: root.busy || dirty ? "#7a173a" : "#80656e"; Layout.fillWidth: true; elide: Text.ElideMiddle }
                     ProgressBar {
                         visible: root.busy; indeterminate: true; Layout.fillWidth: true; Layout.preferredHeight: 5
                         background: Rectangle { color: "#f2dce1"; radius: 2 }
@@ -698,7 +717,7 @@ Item {
                         }
                     }
                 }
-                AppButton { text: "Close"; onClicked: Qt.quit() }
+                AppButton { text: "Close"; onClicked: backend.close() }
                 AppButton {
                     text: "Apply"
                     enabled: !root.busy
@@ -709,6 +728,10 @@ Item {
                 }
             }
         }
+        MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; z: 20; onPressed: backend.startMove() }
+        MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; z: 20; onPressed: backend.startMove() }
+        MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 6; z: 20; onPressed: backend.startMove() }
+        MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 6; z: 20; onPressed: backend.startMove() }
     }
     FileDialog {
         id: imageDialog
@@ -730,7 +753,7 @@ Item {
         var rows = Number(settings.Rows)
         var key = source + "|" + Number(settings.Columns) + "|" + (rows > 0 ? "rows:" + rows : "auto") + "|" + Number(settings.Style) + "|" + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors) + "|av4"
         videoStatus = "Converting…"
-        root.busy = true; root.busyHadEvent = false; root.busyText = "Video wird vorbereitet · " + baseName(source)
+        root.busy = true; root.busyHadEvent = false; root.busyText = "Preparing video · " + baseName(source)
         busyFallback.restart()
         videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key}))
     }
@@ -753,7 +776,7 @@ Item {
         repeat: false
         onTriggered: {
             root.busy = false
-            root.showResult(root.busyHadEvent ? "Arbeit läuft im Hintergrund" : "Keine Änderungen")
+            root.showResult(root.busyHadEvent ? "Work continues in the background" : "No changes")
         }
     }
     Timer {
