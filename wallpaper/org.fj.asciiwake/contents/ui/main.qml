@@ -207,6 +207,18 @@ WallpaperItem {
         return root.clampStyle(root.configuration.Style) === 3
                && !root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)
     }
+    onDirectLineArtChanged: {
+        // A mode switch invalidates the previous mode's runtime video. Never
+        // let the glyph field reuse a direct-line loop (and vice versa).
+        root.runtimeVideoDirect = false
+        root.runtimeVideoLoop = ""
+        root.runtimeVideoIndex = ""
+        root.runtimeVideoKey = ""
+        root.lastVideoAttempt = ""
+        root.configEpoch++
+        root.tryConvert()
+        root.maybeVideoConvert()
+    }
 
     function maybeVideoConvert() {
         if (!root.videoMode || root.clampStyle(root.configuration.Style) !== 3
@@ -356,7 +368,13 @@ WallpaperItem {
         fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
         imageTintHue: root.imageTintHueValue
         configuredStyle: { root.configEpoch; return root.clampStyle(root.configuration.Style) }
-        videoGlyphIndexSource: { root.configEpoch; return String(root.runtimeVideoIndex || root.configuration.VideoGlyphIndex || "") }
+        videoGlyphIndexSource: {
+            root.configEpoch
+            if (root.clampStyle(root.configuration.Style) === 3
+                    && root.runtimeVideoDirect !== root.directLineArt)
+                return String(root.configuration.VideoGlyphIndex || "")
+            return String(root.runtimeVideoIndex || root.configuration.VideoGlyphIndex || "")
+        }
         fluidBackdropSource: { root.configEpoch; return String(root.configuration.Image || "") }
         aspectScale: {
             root.configEpoch
@@ -380,7 +398,13 @@ WallpaperItem {
             return Math.max(0, Math.min(359, Math.round(h)))
         }
         videoMode: root.videoMode
-        videoLoop: { root.configEpoch; return String(root.runtimeVideoLoop || root.configuration.VideoLoop || "") }
+        videoLoop: {
+            root.configEpoch
+            if (root.clampStyle(root.configuration.Style) === 3
+                    && root.runtimeVideoDirect !== root.directLineArt)
+                return String(root.configuration.VideoLoop || "")
+            return String(root.runtimeVideoLoop || root.configuration.VideoLoop || "")
+        }
         videoPaused: root.videoPaused
         battery: root.onBattery
         covered: root.covered
