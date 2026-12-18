@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original katana line art for ASCII Wake. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 240" fill="none">
+  <g stroke="#7a173a" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M96 166 C155 120 220 78 302 28 C286 72 250 114 208 144 C170 170 130 186 100 188 Z" stroke-width="2.2"/>
+    <path d="M100 180 C148 149 207 105 290 46" stroke-width="1.1" opacity=".65"/>
+    <path d="M88 171 L103 159 L110 176 L94 188 Z" stroke-width="1.5"/>
+    <ellipse cx="82" cy="181" rx="20" ry="8" transform="rotate(-35 82 181)" stroke-width="2"/>
+    <ellipse cx="82" cy="181" rx="13" ry="4" transform="rotate(-35 82 181)" stroke-width="1.2"/>
+    <path d="M66 190 L18 223 L34 236 L79 201 Z" stroke-width="2"/>
+    <path d="M58 197 L54 208 M47 204 L43 215 M36 211 L32 222 M27 217 L23 228" stroke-width="1.1"/>
+    <path d="M18 223 L13 220 L30 233 L34 236 Z" stroke-width="1.4"/>
+    <path d="M232 94 C246 84 260 82 274 88" stroke-width="1" opacity=".55"/>
+    <path d="M262 69 C276 59 290 57 304 63" stroke-width="1" opacity=".45"/>
+  </g>
+  <g fill="#f0c8d3" opacity=".85">
+    <circle cx="246" cy="76" r="3.2"/>
+    <circle cx="268" cy="64" r="2.6"/>
+    <circle cx="288" cy="56" r="2.2"/>
+    <circle cx="216" cy="92" r="2.4"/>
+  </g>
+</svg>
