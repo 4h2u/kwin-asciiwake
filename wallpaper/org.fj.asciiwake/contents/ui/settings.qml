@@ -19,7 +19,26 @@ Item {
     property string resultText: ""
     property bool busyHadEvent: false
     property string testResult: ""
+    property var styleItems: []
+    property int styleSelectionCount: {
+        if (!ready) return 0
+        var n = 0
+        for (var k = 0; k < 4; ++k)
+            if (styleRepeater.itemAt(k).selected) ++n
+        return n
+    }
+    property bool popupVisible: glyphSetChoice.popup.visible
     function markDirty() { if (ready) dirty = true }
+    function commit() {
+        // QML does not notify bindings when fields of a JS object change.
+        // A shallow copy re-evaluates all settings.* bindings.
+        settings = Object.assign({}, settings)
+        markDirty()
+    }
+    function set(key, value) {
+        settings[key] = value
+        commit()
+    }
     function choosePath(file) { return decodeURIComponent(file.toString().replace(/^file:\/\//, "")) }
     function save() {
         root.videoStatus = ""
@@ -61,13 +80,12 @@ Item {
                     finishWork(p.videoConverted, p.videoConverted ? "Video fertig" : (p.message || "Videokonvertierung fehlgeschlagen"))
             }
             if (p.videoReady && !p.videoCache && (settings.Style !== 3 || p.videoGlyphIndex)) {
-                settings.VideoLoop = p.videoReady
-                settings.VideoGlyphIndex = settings.Style === 3 ? p.videoGlyphIndex : ""
-                settings.VideoLineKey = p.videoLineKey || ""
-                settings.VideoLineSource = p.source || settings.VideoLineSource
-                settings.VideoEnabled = true
+                root.set("VideoLoop", p.videoReady)
+                root.set("VideoGlyphIndex", settings.Style === 3 ? p.videoGlyphIndex : "")
+                root.set("VideoLineKey", p.videoLineKey || "")
+                root.set("VideoLineSource", p.source || settings.VideoLineSource)
+                root.set("VideoEnabled", true)
                 videoStatus = "Video converted. Apply to save."
-                root.markDirty()
             }
         } catch (e) { videoStatus = "Invalid bridge response" }
     }
@@ -93,7 +111,7 @@ Item {
         }
         glyphSetChoice.currentIndex = 2
         glyphSetChoice.activated(2)
-        settings.Style = 2
+        root.set("Style", 2)
         glyphSetChoice.popup.open()
         randomGlyphsCheck.clicked()
         edgeThresholdField.value = 4
@@ -130,6 +148,7 @@ Item {
     }
     Component.onCompleted: {
         ready = true
+        styleItems = [styleRepeater.itemAt(0), styleRepeater.itemAt(1), styleRepeater.itemAt(2), styleRepeater.itemAt(3)]
         if (backend.testMode)
             Qt.callLater(function() { root.runInteractiveTest(); backend.recordTestResult(root.testResult) })
     }
@@ -161,6 +180,67 @@ Item {
             background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
         }
     }
+    component HueSlider: RowLayout {
+        objectName: label
+        property string label: ""
+        property alias value: hueSlider.value
+        property int from: 0
+        property int to: 359
+        signal modified()
+        Layout.fillWidth: true
+        Label { text: label; color: "#53616b"; Layout.preferredWidth: 132 }
+        Slider {
+            id: hueSlider
+            Layout.fillWidth: true
+            from: parent.from
+            to: parent.to
+            stepSize: 1
+            onValueChanged: if (root.ready) { parent.modified(); root.markDirty() }
+            function hueColor(t) {
+                var v = from + (to - from) * t
+                var h = ((v % 360) + 360) % 360
+                var c = 0.72
+                var x = c * (1 - Math.abs((h / 60) % 2 - 1))
+                var m = 0.14
+                var r = 0, g = 0, b = 0
+                if (h < 60) { r = c; g = x }
+                else if (h < 120) { r = x; g = c }
+                else if (h < 180) { g = c; b = x }
+                else if (h < 240) { g = x; b = c }
+                else if (h < 300) { r = x; b = c }
+                else { r = c; b = x }
+                return Qt.rgba((r + m) * 0.92, (g + m) * 0.92, (b + m) * 0.92, 1)
+            }
+            background: Rectangle {
+                x: hueSlider.leftPadding
+                y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
+                width: hueSlider.availableWidth
+                height: 10
+                radius: 5
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.00; color: hueSlider.hueColor(0.00) }
+                    GradientStop { position: 0.10; color: hueSlider.hueColor(0.10) }
+                    GradientStop { position: 0.20; color: hueSlider.hueColor(0.20) }
+                    GradientStop { position: 0.30; color: hueSlider.hueColor(0.30) }
+                    GradientStop { position: 0.40; color: hueSlider.hueColor(0.40) }
+                    GradientStop { position: 0.50; color: hueSlider.hueColor(0.50) }
+                    GradientStop { position: 0.60; color: hueSlider.hueColor(0.60) }
+                    GradientStop { position: 0.70; color: hueSlider.hueColor(0.70) }
+                    GradientStop { position: 0.80; color: hueSlider.hueColor(0.80) }
+                    GradientStop { position: 0.90; color: hueSlider.hueColor(0.90) }
+                    GradientStop { position: 1.00; color: hueSlider.hueColor(1.00) }
+                }
+            }
+            handle: Rectangle {
+                x: hueSlider.leftPadding + hueSlider.visualPosition * (hueSlider.availableWidth - width)
+                y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
+                width: 18; height: 18; radius: 9
+                color: "#ffffff"; border.color: "#e23b2f"; border.width: 2
+            }
+        }
+        Label { text: hueSlider.value + "°"; color: "#53616b"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
+    }
     component Check: CheckBox {
         onToggled: if (root.ready) root.markDirty()
         indicator: Rectangle {
@@ -172,7 +252,6 @@ Item {
     component Choice: ComboBox {
         id: choiceRoot
         onActivated: if (root.ready) root.markDirty()
-        onPressedChanged: if (pressed) popup.open()
         Layout.fillWidth: true
         palette { window: "#ffffff"; windowText: "#26343c"; base: "#ffffff"; text: "#26343c"; button: "#f5f7fa"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
         background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
@@ -182,6 +261,7 @@ Item {
             y: choiceRoot.height
             width: choiceRoot.width
             implicitHeight: Math.min(320, contentItem.implicitHeight + 8)
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
             palette { window: "#ffffff"; windowText: "#26343c"; text: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
             background: Rectangle { color: "#ffffff"; border.color: "#d5dde3" }
             contentItem: ListView {
@@ -245,7 +325,7 @@ Item {
                     title: "Bild"
                     RowLayout {
                         Layout.fillWidth: true
-                        InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { settings.Image = text; root.markDirty() } }
+                        InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { root.set("Image", text) } }
                         AppButton { text: "Choose…"; onClicked: imageDialog.open() }
                     }
                     GridLayout {
@@ -258,33 +338,54 @@ Item {
                                 objectName: "styleCard"
                                 text: modelData
                                 property bool selected: Number(settings.Style) === index
-                                onClicked: { settings.Style = index; root.markDirty() }
-                                background: Rectangle { color: parent.selected ? "#e23b2f" : "#f5f7fa"; border.color: parent.selected ? "#e23b2f" : "#e4e8ee"; radius: 2 }
-                                contentItem: Text { text: parent.text; color: parent.selected ? "white" : "#33444e"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; wrapMode: Text.WordWrap }
+                                onClicked: { root.set("Style", index) }
+                                background: Rectangle {
+                                    id: cardBg
+                                    color: "#f5f7fa"
+                                    border.color: parent.selected ? "#e23b2f" : "#e4e8ee"
+                                    radius: 2
+                                    clip: true
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
+                                        width: cardBg.parent && cardBg.parent.selected ? cardBg.width : 0
+                                        color: "#e23b2f"
+                                        Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: parent.selected ? "#ffffff" : "#33444e"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    wrapMode: Text.WordWrap
+                                    Behavior on color { ColorAnimation { duration: 150 } }
+                                }
                             }
                         }
                     }
                     RowLayout {
-                        Choice { id: glyphSetChoice; objectName: "GlyphSetChoice"; model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.GlyphSet); onActivated: settings.GlyphSet = currentIndex; enabled: settings.Style !== 1 && settings.Style !== 3 }
-                        Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { settings.RandomGlyphs = !settings.RandomGlyphs; root.markDirty() } enabled: settings.Style === 0 || settings.Style === 2 }
+                        Choice { id: glyphSetChoice; objectName: "GlyphSetChoice"; model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.GlyphSet); onActivated: root.set("GlyphSet", currentIndex); enabled: settings.Style !== 1 && settings.Style !== 3 }
+                        Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { root.set("RandomGlyphs", !settings.RandomGlyphs) } enabled: settings.Style === 0 || settings.Style === 2 }
                     }
                     RowLayout {
                         visible: settings.Style === 3
-                        InputField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { settings.LineBackground = text; root.markDirty() } }
-                        InputField { text: settings.LineEdge; onEditingFinished: { settings.LineEdge = text; root.markDirty() } }
+                        InputField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { root.set("LineBackground", text) } }
+                        InputField { text: settings.LineEdge; onEditingFinished: { root.set("LineEdge", text) } }
                         Label { text: "background / edges"; color: "#687780" }
                     }
                     RowLayout {
-                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: settings.EdgeThreshold = value; enabled: settings.Style > 0 }
-                        NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: settings.EdgeColors = value; enabled: settings.Style > 0 && settings.Style !== 3 }
+                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 }
+                        NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: root.set("EdgeColors", value); enabled: settings.Style > 0 && settings.Style !== 3 }
                     }
                 }
                 Section {
                     title: "Video"
-                    Check { text: "Use video colour loop"; checked: settings.VideoEnabled; onToggled: settings.VideoEnabled = checked }
+                    Check { text: "Use video colour loop"; checked: settings.VideoEnabled; onToggled: root.set("VideoEnabled", checked )}
                     RowLayout {
                         Layout.fillWidth: true
-                        InputField { Layout.fillWidth: true; text: settings.VideoLineSource || settings.VideoLoop; placeholderText: "/path/to/video.mp4"; onEditingFinished: { settings.VideoLineSource = text; settings.VideoLoop = text; root.markDirty() } }
+                        InputField { Layout.fillWidth: true; text: settings.VideoLineSource || settings.VideoLoop; placeholderText: "/path/to/video.mp4"; onEditingFinished: { root.set("VideoLineSource", text); root.set("VideoLoop", text) } }
                         AppButton { text: "Choose…"; onClicked: videoDialog.open() }
                         AppButton { text: "Convert"; onClicked: convertVideo() }
                     }
@@ -293,54 +394,54 @@ Item {
                 Section {
                     title: "Layout"
                     RowLayout {
-                        NumberField { label: "Detail"; from: 24; to: 300; value: settings.Columns; onModified: settings.Columns = value; enabled: settings.Rows === 0 }
-                        NumberField { label: "Rows (0 auto)"; from: 0; to: 300; value: settings.Rows; onModified: settings.Rows = value }
+                        NumberField { label: "Detail"; from: 24; to: 300; value: settings.Columns; onModified: root.set("Columns", value); enabled: settings.Rows === 0 }
+                        NumberField { label: "Rows (0 auto)"; from: 0; to: 300; value: settings.Rows; onModified: root.set("Rows", value )}
                     }
                     RowLayout {
-                        Choice { model: ["Keep aspect", "Stretched"]; currentIndex: Number(settings.Fit); onActivated: settings.Fit = currentIndex }
-                        NumberField { label: "Downscale %"; from: 20; to: 100; stepSize: 5; value: settings.AspectScale; onModified: settings.AspectScale = value; enabled: settings.Fit === 0 }
+                        Choice { model: ["Keep aspect", "Stretched"]; currentIndex: Number(settings.Fit); onActivated: root.set("Fit", currentIndex )}
+                        NumberField { label: "Downscale %"; from: 20; to: 100; stepSize: 5; value: settings.AspectScale; onModified: root.set("AspectScale", value); enabled: settings.Fit === 0 }
                     }
-                    Choice { model: ["Full image", "Partial (photo + ASCII)"]; currentIndex: Number(settings.Conversion); onActivated: settings.Conversion = currentIndex; enabled: settings.Style !== 3 }
+                    Choice { model: ["Full image", "Partial (photo + ASCII)"]; currentIndex: Number(settings.Conversion); onActivated: root.set("Conversion", currentIndex); enabled: settings.Style !== 3 }
                     ColumnLayout {
                         visible: settings.Conversion === 1 && settings.Style !== 3
-                        Choice { model: ["Random mosaic", "Scattered", "Two face", "Top / bottom", "Diagonal split", "Spotlight", "Horizontal bands", "Vertical bands", "Checkerboard", "ASCII frame", "Contour ink", "Texture mosaic", "Heavy strokes", "Shadow cut", "Highlight cut", "Subject spotlight", "Directional hatch", "Chroma pop"]; currentIndex: Number(settings.PartialStyle); onActivated: settings.PartialStyle = currentIndex }
+                        Choice { model: ["Random mosaic", "Scattered", "Two face", "Top / bottom", "Diagonal split", "Spotlight", "Horizontal bands", "Vertical bands", "Checkerboard", "ASCII frame", "Contour ink", "Texture mosaic", "Heavy strokes", "Shadow cut", "Highlight cut", "Subject spotlight", "Directional hatch", "Chroma pop"]; currentIndex: Number(settings.PartialStyle); onActivated: root.set("PartialStyle", currentIndex )}
                         RowLayout {
-                            NumberField { label: "Partial rectangles"; from: 4; to: 60; value: settings.PartialRects; onModified: settings.PartialRects = value }
-                            NumberField { label: "Real photo %"; from: 0; to: 100; value: settings.PartialReal; onModified: settings.PartialReal = value }
+                            NumberField { label: "Partial rectangles"; from: 4; to: 60; value: settings.PartialRects; onModified: root.set("PartialRects", value )}
+                            NumberField { label: "Real photo %"; from: 0; to: 100; value: settings.PartialReal; onModified: root.set("PartialReal", value )}
                         }
-                        AppButton { text: "New random layout"; onClicked: { settings.PartialNonce = Number(settings.PartialNonce) + 1; root.markDirty() } }
+                        AppButton { text: "New random layout"; onClicked: { root.set("PartialNonce", Number(settings.PartialNonce) + 1) } }
                     }
                 }
                 Section {
                     title: "Bewegung"
-                    Choice { model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave", "Fluid"]; currentIndex: Number(settings.Mouse); onActivated: settings.Mouse = currentIndex }
+                    Choice { model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave", "Fluid"]; currentIndex: Number(settings.Mouse); onActivated: root.set("Mouse", currentIndex )}
                     RowLayout {
-                        NumberField { label: "Effect size"; from: 8; to: 32; value: settings.Radius; onModified: settings.Radius = value }
-                        NumberField { label: "Sample ms"; from: 16; to: 33; value: settings.PollMs; onModified: settings.PollMs = value }
+                        NumberField { label: "Effect size"; from: 8; to: 32; value: settings.Radius; onModified: root.set("Radius", value )}
+                        NumberField { label: "Sample ms"; from: 16; to: 33; value: settings.PollMs; onModified: root.set("PollMs", value )}
                     }
                     RowLayout {
-                        Choice { model: ["Fewer glyphs", "Thinner stroke"]; currentIndex: Number(settings.Smooth); onActivated: settings.Smooth = currentIndex }
-                        Choice { model: ["Paused", "Half speed", "3/4 speed", "Full speed"]; currentIndex: settings.BatteryRate === 0 ? 0 : settings.BatteryRate === 50 ? 1 : settings.BatteryRate === 75 ? 2 : 3; onActivated: settings.BatteryRate = [0, 50, 75, 100][currentIndex] }
+                        Choice { model: ["Fewer glyphs", "Thinner stroke"]; currentIndex: Number(settings.Smooth); onActivated: root.set("Smooth", currentIndex )}
+                        Choice { model: ["Paused", "Half speed", "3/4 speed", "Full speed"]; currentIndex: settings.BatteryRate === 0 ? 0 : settings.BatteryRate === 50 ? 1 : settings.BatteryRate === 75 ? 2 : 3; onActivated: root.set("BatteryRate", [0, 50, 75, 100][currentIndex] )}
                     }
-                    Check { text: "Click shockwave"; checked: settings.ClickBurst; onToggled: settings.ClickBurst = checked }
+                    Check { text: "Click shockwave"; checked: settings.ClickBurst; onToggled: root.set("ClickBurst", checked )}
                 }
                 Section {
                     title: "Farbe"
                     RowLayout {
-                        NumberField { label: "Contrast"; from: -100; to: 100; value: settings.Contrast; onModified: settings.Contrast = value }
-                        NumberField { label: "Hue"; from: -180; to: 180; value: settings.Hue; onModified: settings.Hue = value }
+                        NumberField { label: "Contrast"; from: -100; to: 100; value: settings.Contrast; onModified: root.set("Contrast", value )}
+                        HueSlider { label: "Hue"; from: -180; to: 180; value: settings.Hue; onModified: root.set("Hue", value )}
                     }
                     RowLayout {
-                        NumberField { label: "Saturation"; from: -100; to: 100; value: settings.Saturation; onModified: settings.Saturation = value }
-                        NumberField { label: "Brightness"; from: -100; to: 100; value: settings.Brightness; onModified: settings.Brightness = value }
+                        NumberField { label: "Saturation"; from: -100; to: 100; value: settings.Saturation; onModified: root.set("Saturation", value )}
+                        NumberField { label: "Brightness"; from: -100; to: 100; value: settings.Brightness; onModified: root.set("Brightness", value )}
                     }
                     RowLayout {
-                        Check { text: "Image tint"; checked: settings.ImageTint; onToggled: settings.ImageTint = checked; enabled: settings.Style !== 3 }
-                        NumberField { label: "Tint hue"; from: 0; to: 359; value: settings.ImageTintHue; onModified: settings.ImageTintHue = value; enabled: settings.ImageTint && settings.Style !== 3 }
+                        Check { text: "Image tint"; checked: settings.ImageTint; onToggled: root.set("ImageTint", checked); enabled: settings.Style !== 3 }
+                        HueSlider { label: "Tint hue"; from: 0; to: 359; value: settings.ImageTintHue; onModified: root.set("ImageTintHue", value); enabled: settings.ImageTint && settings.Style !== 3 }
                     }
                     RowLayout {
-                        Check { text: "Effect color"; checked: settings.EffectHue >= 0; onToggled: settings.EffectHue = checked ? 200 : -1; enabled: settings.Style !== 3 }
-                        NumberField { label: "Effect hue"; from: 0; to: 359; value: settings.EffectHue < 0 ? 200 : settings.EffectHue; onModified: settings.EffectHue = value; enabled: settings.EffectHue >= 0 && settings.Style !== 3 }
+                        Check { text: "Effect color"; checked: settings.EffectHue >= 0; onToggled: root.set("EffectHue", checked ? 200 : -1); enabled: settings.Style !== 3 }
+                        HueSlider { label: "Effect hue"; from: 0; to: 359; value: settings.EffectHue < 0 ? 200 : settings.EffectHue; onModified: root.set("EffectHue", value); enabled: settings.EffectHue >= 0 && settings.Style !== 3 }
                     }
                 }
                 Item { Layout.preferredHeight: 8 }
@@ -390,14 +491,14 @@ Item {
         title: "Image"
         fileMode: FileDialog.OpenFile
         nameFilters: ["Images (*.png *.jpg *.jpeg *.webp)", "All files (*)"]
-        onAccepted: { settings.Image = choosePath(selectedFile); root.markDirty() }
+        onAccepted: { root.set("Image", choosePath(selectedFile)) }
     }
     FileDialog {
         id: videoDialog
         title: "Video"
         fileMode: FileDialog.OpenFile
         nameFilters: ["Video (*.mp4 *.mkv *.webm *.mov *.webp)", "All files (*)"]
-        onAccepted: { settings.VideoLineSource = choosePath(selectedFile); settings.VideoLoop = settings.VideoLineSource; root.markDirty() }
+        onAccepted: { var picked = choosePath(selectedFile); root.set("VideoLineSource", picked); root.set("VideoLoop", picked) }
     }
     function convertVideo() {
         var source = String(settings.VideoLineSource || settings.VideoLoop || "")
