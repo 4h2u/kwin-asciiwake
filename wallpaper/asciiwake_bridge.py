@@ -71,6 +71,27 @@ NAME = "org.fj.AsciiWake"
 PATH = "/org/fj/AsciiWake"
 WS_PORT = 8765
 HOME = Path.home()
+
+
+def gui_env() -> dict[str, str]:
+    """Environment for launching GUI helpers from the systemd bridge service."""
+    env = os.environ.copy()
+    wanted = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR",
+              "DBUS_SESSION_BUS_ADDRESS")
+    missing = [key for key in wanted if not env.get(key)]
+    if missing:
+        try:
+            result = subprocess.run(["systemctl", "--user", "show-environment"],
+                                    capture_output=True, text=True, timeout=5, check=False)
+            for line in result.stdout.splitlines():
+                if "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                if key in wanted and not env.get(key):
+                    env[key] = value
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return env
 TOOLS = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("AW_ROOT", HOME / ".local/share/camoufox-mcp"))
 PLUGIN = Path(os.environ.get("AW_PLUGIN",
@@ -769,7 +790,7 @@ async def ws_handler(ws) -> None:
                     app = TOOLS / "asciiwake_settings.py"
                 subprocess.Popen([str(app)], cwd=HOME, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                 start_new_session=True)
+                                 start_new_session=True, env=gui_env())
             if "videoConvert" in data:
                 asyncio.get_running_loop().create_task(handle_video_convert(
                     ws, str(data.get("videoConvert") or ""),
