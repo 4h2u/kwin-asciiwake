@@ -27,6 +27,16 @@ Item {
     Component.onCompleted: ready = true
     Keys.onEscapePressed: Qt.quit()
 
+    component InputField: TextField {
+        color: "#26343c"
+        palette { base: "#ffffff"; text: "#26343c"; placeholderText: "#687780"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
+        background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
+    }
+    component AppButton: Button {
+        palette { button: "#f5f7fa"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
+        background: Rectangle { color: parent.checked ? "#e23b2f" : "#f5f7fa"; border.color: parent.checked ? "#e23b2f" : "#d5dde3"; radius: 1 }
+        contentItem: Text { text: parent.text; color: parent.checked ? "#ffffff" : "#26343c"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+    }
     component NumberField: RowLayout {
         property string label: ""
         property alias value: spin.value
@@ -36,15 +46,29 @@ Item {
         signal modified()
         Layout.fillWidth: true
         Label { text: label; color: "#53616b"; Layout.preferredWidth: 132 }
-        SpinBox { id: spin; onValueChanged: if (root.ready) { parent.modified(); root.markDirty() } }
+        SpinBox {
+            id: spin
+            onValueChanged: if (root.ready) { parent.modified(); root.markDirty() }
+            palette { base: "#ffffff"; button: "#f5f7fa"; text: "#26343c"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
+            background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
+        }
     }
     component Check: CheckBox {
         onToggled: if (root.ready) root.markDirty()
+        indicator: Rectangle {
+            width: 18; height: 18; color: parent.checked ? "#e23b2f" : "#ffffff"; border.color: "#9aabb5"; radius: 1
+            Text { anchors.centerIn: parent; text: parent.parent.checked ? "✓" : ""; color: "#ffffff"; font.bold: true }
+        }
         contentItem: Text { text: parent.text; color: "#26343c"; leftPadding: parent.indicator.width + 8; verticalAlignment: Text.AlignVCenter }
     }
     component Choice: ComboBox {
         onActivated: if (root.ready) root.markDirty()
         Layout.fillWidth: true
+        palette { window: "#ffffff"; windowText: "#26343c"; base: "#ffffff"; text: "#26343c"; button: "#f5f7fa"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
+        background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
+        contentItem: Text { text: parent.displayText; color: "#26343c"; leftPadding: 10; verticalAlignment: Text.AlignVCenter }
+        indicator: Text { text: "▾"; color: "#52616c"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
+        popup: Popup { palette { window: "#ffffff"; windowText: "#26343c"; text: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" } background: Rectangle { color: "#ffffff"; border.color: "#d5dde3" } }
     }
     component Section: ColumnLayout {
         property string title: ""
@@ -83,6 +107,11 @@ Item {
             anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
             clip: true
             contentWidth: availableWidth
+            ScrollBar.vertical: ScrollBar {
+                policy: ScrollBar.AsNeeded
+                contentItem: Rectangle { color: "#b8c5cc"; radius: 2 }
+                background: Rectangle { color: "#eef2f5" }
+            }
             ColumnLayout {
                 width: Math.max(100, parent.width - 56)
                 spacing: 22
@@ -92,14 +121,14 @@ Item {
                     title: "Bild"
                     RowLayout {
                         Layout.fillWidth: true
-                        TextField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { settings.Image = text; root.markDirty() } }
-                        Button { text: "Choose…"; onClicked: imageDialog.open() }
+                        InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { settings.Image = text; root.markDirty() } }
+                        AppButton { text: "Choose…"; onClicked: imageDialog.open() }
                     }
                     GridLayout {
                         Layout.fillWidth: true; columns: 4
                         Repeater {
                             model: ["Shaded", "Edges only", "Edges + shading", "Line art"]
-                            Button {
+                            AppButton {
                                 Layout.fillWidth: true
                                 text: modelData
                                 checkable: true
@@ -116,8 +145,8 @@ Item {
                     }
                     RowLayout {
                         visible: settings.Style === 3
-                        TextField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { settings.LineBackground = text; root.markDirty() } }
-                        TextField { text: settings.LineEdge; onEditingFinished: { settings.LineEdge = text; root.markDirty() } }
+                        InputField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { settings.LineBackground = text; root.markDirty() } }
+                        InputField { text: settings.LineEdge; onEditingFinished: { settings.LineEdge = text; root.markDirty() } }
                         Label { text: "background / edges"; color: "#687780" }
                     }
                     RowLayout {
@@ -130,9 +159,9 @@ Item {
                     Check { text: "Use video colour loop"; checked: settings.VideoEnabled; onToggled: settings.VideoEnabled = checked }
                     RowLayout {
                         Layout.fillWidth: true
-                        TextField { Layout.fillWidth: true; text: settings.VideoLineSource || settings.VideoLoop; placeholderText: "/path/to/video.mp4"; onEditingFinished: { settings.VideoLineSource = text; settings.VideoLoop = text; root.markDirty() } }
-                        Button { text: "Choose…"; onClicked: videoDialog.open() }
-                        Button { text: "Convert"; onClicked: convertVideo() }
+                        InputField { Layout.fillWidth: true; text: settings.VideoLineSource || settings.VideoLoop; placeholderText: "/path/to/video.mp4"; onEditingFinished: { settings.VideoLineSource = text; settings.VideoLoop = text; root.markDirty() } }
+                        AppButton { text: "Choose…"; onClicked: videoDialog.open() }
+                        AppButton { text: "Convert"; onClicked: convertVideo() }
                     }
                     Text { text: videoStatus; color: "#9a3a34"; wrapMode: Text.WordWrap; visible: text.length > 0 }
                 }
@@ -154,7 +183,7 @@ Item {
                             NumberField { label: "Partial rectangles"; from: 4; to: 60; value: settings.PartialRects; onModified: settings.PartialRects = value }
                             NumberField { label: "Real photo %"; from: 0; to: 100; value: settings.PartialReal; onModified: settings.PartialReal = value }
                         }
-                        Button { text: "New random layout"; onClicked: { settings.PartialNonce = Number(settings.PartialNonce) + 1; root.markDirty() } }
+                        AppButton { text: "New random layout"; onClicked: { settings.PartialNonce = Number(settings.PartialNonce) + 1; root.markDirty() } }
                     }
                 }
                 Section {
@@ -200,8 +229,8 @@ Item {
             RowLayout {
                 anchors.fill: parent; anchors.margins: 16
                 Text { text: dirty ? "Unsaved changes" : "All changes applied"; color: dirty ? "#e23b2f" : "#687780"; Layout.fillWidth: true }
-                Button { text: "Close"; onClicked: Qt.quit() }
-                Button {
+                AppButton { text: "Close"; onClicked: Qt.quit() }
+                AppButton {
                     text: "Apply"
                     Layout.preferredWidth: 150
                     onClicked: save()

@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl
+from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtQuick import QQuickView
 
@@ -76,7 +76,7 @@ def _plasma_script(values: dict) -> str:
     return (
         "var ds=desktops();for(var i=0;i<ds.length;++i){var d=ds[i];"
         "d.currentConfigGroup=['Wallpaper'];"
-        "if(String(d.readConfig('wallpaperplugin'))!=='org.fj.asciiwake')continue;"
+        "if(String(d.wallpaperPlugin)!=='org.fj.asciiwake')continue;"
         "d.currentConfigGroup=['Wallpaper','org.fj.asciiwake','General'];"
         + "".join(assignments) + "}"
     )
@@ -133,9 +133,25 @@ class Backend(QObject):
 
 
 def main() -> int:
+    os.environ["QT_QUICK_CONTROLS_STYLE"] = "Basic"
+    os.environ["QT_QUICK_CONTROLS_BASIC_THEME"] = "Light"
+    from PyQt6.QtQuickControls2 import QQuickStyle
+    from PyQt6.QtGui import QColor, QPalette
+    QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
     app.setApplicationName("ASCII Wake Settings")
     app.setOrganizationName("ASCII Wake")
+    palette = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: "#f7f9fb", QPalette.ColorRole.WindowText: "#26343c",
+        QPalette.ColorRole.Base: "#ffffff", QPalette.ColorRole.AlternateBase: "#f5f7fa",
+        QPalette.ColorRole.Text: "#26343c", QPalette.ColorRole.Button: "#f5f7fa",
+        QPalette.ColorRole.ButtonText: "#26343c", QPalette.ColorRole.Highlight: "#e23b2f",
+        QPalette.ColorRole.HighlightedText: "#ffffff", QPalette.ColorRole.PlaceholderText: "#687780",
+    }
+    for role, color in roles.items():
+        palette.setColor(role, QColor(color))
+    app.setPalette(palette)
     backend = Backend()
     backend.test_shot = ""
     view = QQuickView()
@@ -147,6 +163,8 @@ def main() -> int:
     view.setTitle("ASCII Wake Settings")
     view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
     view.resize(1040, 760)
+    view.setMinimumSize(QSize(1040, 760))
+    view.setMaximumSize(QSize(1040, 760))
     view.setSource(QUrl.fromLocalFile(str(qml)))
     if not view.rootObject():
         for error in view.errors():
@@ -154,7 +172,6 @@ def main() -> int:
         return 2
     view.show()
     from PyQt6.QtCore import QTimer
-    quit_ms = int(os.environ.get("AW_TEST_QUIT_MS", "0"))
     quit_ms = int(os.environ.get("AW_TEST_QUIT_MS", "0"))
     if quit_ms:
         QTimer.singleShot(quit_ms, app.quit)

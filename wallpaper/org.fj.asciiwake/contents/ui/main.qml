@@ -447,8 +447,7 @@ WallpaperItem {
                     root.videoPaused = p.paused
                 if (p.configPush) {
                     root.configEpoch++
-                    root.tryConvert()
-                    root.maybeVideoConvert()
+                    configPushTimer.restart()
                 }
                 if (p.videoMask) {
                     root.videoPaused = false
@@ -521,6 +520,16 @@ WallpaperItem {
         id: convertHold
         interval: 2000
         onTriggered: root.sendConvert()
+    }
+    Timer {
+        id: configPushTimer
+        interval: 250
+        repeat: false
+        onTriggered: {
+            root.configEpoch++
+            root.tryConvert()
+            root.maybeVideoConvert()
+        }
     }
     Timer {
         interval: 1000
