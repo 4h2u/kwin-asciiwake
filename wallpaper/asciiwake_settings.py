@@ -804,7 +804,7 @@ def main() -> int:
     os.environ["QT_QUICK_CONTROLS_BASIC_THEME"] = "Light"
     from PyQt6.QtQuickControls2 import QQuickStyle
     from PyQt6.QtGui import QColor, QPalette
-    from PyQt6.QtCore import QTimer
+    from PyQt6.QtCore import QLockFile, QTimer
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
@@ -824,15 +824,31 @@ def main() -> int:
     single_instance = not bool(os.environ.get("AW_TEST_CONFIG"))
     server_name = f"asciiwake-settings-{os.getuid()}"
     server = None
+    instance_lock = None
     raise_target = {"view": None}
     if single_instance:
-        probe = QLocalSocket()
-        probe.connectToServer(server_name)
-        if probe.waitForConnected(120):
+        def notify_existing() -> bool:
+            probe = QLocalSocket()
+            probe.connectToServer(server_name)
+            if not probe.waitForConnected(120):
+                probe.abort()
+                return False
             probe.write(b"raise")
             probe.flush()
             probe.waitForBytesWritten(120)
             probe.disconnectFromServer()
+            return True
+
+        if notify_existing():
+            return 0
+        lock_path = Path(os.environ.get("XDG_RUNTIME_DIR", str(HOME / ".cache"))) / f"asciiwake-settings-{os.getuid()}.lock"
+        instance_lock = QLockFile(str(lock_path))
+        if not instance_lock.tryLock(150):
+            # Another launcher owns the lock but may still be loading QML.
+            for _ in range(30):
+                if notify_existing():
+                    return 0
+                time.sleep(0.08)
             return 0
         server = QLocalServer()
         if not server.listen(server_name):
@@ -893,7 +909,10 @@ def main() -> int:
             view.grabWindow().save(shot)
             app.quit()
         QTimer.singleShot(1600, capture)
-    return app.exec()
+    result = app.exec()
+    if instance_lock is not None:
+        instance_lock.unlock()
+    return result
 
 
 if __name__ == "__main__":
