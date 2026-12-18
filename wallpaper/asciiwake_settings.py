@@ -522,22 +522,15 @@ class Backend(QObject):
             pass
         return None
 
-    @pyqtSlot(str, str, bool, result="QVariantMap")
-    def previewSource(self, image: str, video: str, video_enabled: bool) -> dict:
-        """Return the image/video preview URL and kind for the settings header."""
-        image_path = self._local_media_path(image)
-        video_path = self._local_media_path(video)
-        if video_enabled and video_path.is_file():
-            preview = self.video_preview(video_path)
-            if preview is not None:
-                return {"url": preview.resolve().as_uri(), "kind": "video", "path": str(video_path)}
-        if image_path.is_file():
-            return {"url": image_path.resolve().as_uri(), "kind": "image", "path": str(image_path)}
-        if video_path.is_file():
-            preview = self.video_preview(video_path)
-            if preview is not None:
-                return {"url": preview.resolve().as_uri(), "kind": "video", "path": str(video_path)}
-        return {"url": "", "kind": "", "path": ""}
+    @pyqtSlot(str, bool, result=str)
+    def thumbnailUrl(self, path: str, video: bool) -> str:
+        media = self._local_media_path(path)
+        if not media.is_file():
+            return ""
+        if video:
+            preview = self.video_preview(media)
+            return preview.resolve().as_uri() if preview is not None else ""
+        return media.resolve().as_uri()
 
     def accent_engine(self):
         """Lädt das optionale Darkwater/Akzent-Engine-Modul, falls vorhanden."""

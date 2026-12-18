@@ -25,10 +25,6 @@ Item {
     property string accentMode: "off"
     property string accentColor: "#7a173a"
     property var accentPreview: ({hex: "#7a173a", source: "Sakura accent"})
-    property string previewUrl: ""
-    property string previewKind: ""
-    property string previewPath: ""
-    property string previewKey: ""
     property var recentImages: []
     property var recentVideos: []
     property bool deskAvailable: false
@@ -60,7 +56,6 @@ Item {
         // A shallow copy re-evaluates all settings.* bindings.
         settings = Object.assign({}, settings)
         markDirty()
-        previewTimer.restart()
     }
     function set(key, value) {
         settings[key] = value
@@ -95,17 +90,6 @@ Item {
     }
     function currentVideoPath() {
         return String(settings.VideoLineSource || settings.VideoLoop || "")
-    }
-    function refreshPreview() {
-        var video = root.currentVideoPath()
-        var key = String(settings.Image || "") + "|" + video + "|" + String(Boolean(settings.VideoEnabled))
-        if (key === root.previewKey)
-            return
-        root.previewKey = key
-        var result = backend.previewSource(String(settings.Image || ""), video, Boolean(settings.VideoEnabled))
-        root.previewUrl = String(result.url || "")
-        root.previewKind = String(result.kind || "")
-        root.previewPath = String(result.path || "")
     }
     function restoreRecent(entry, kind) {
         if (root.busy || !entry || !entry.path)
@@ -290,7 +274,6 @@ Item {
         root.accentColor = backend.accentColor()
         root.refreshAccentPreview()
         root.refreshRecents()
-        root.refreshPreview()
         root.refreshDeskClear()
         root.refreshOutline()
         if (backend.testTab === 1)
@@ -346,15 +329,52 @@ Item {
         id: recentChip
         property string label: ""
         property string fullPath: ""
+        property string thumbSource: ""
+        property bool isVideo: false
         signal clicked()
-        implicitWidth: 104; implicitHeight: 22; radius: 2
+        implicitWidth: 104; implicitHeight: 80; radius: 2
         color: chipMouse.containsMouse ? "#f2dce1" : "#fff7f9"
-        border.color: "#e5cbd2"
-        Text {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: 7; anchors.rightMargin: 7
-            text: recentChip.label; color: "#5c3144"; font.family: root.menuFont; font.pixelSize: 11
-            elide: Text.ElideMiddle; horizontalAlignment: Text.AlignHCenter
+        border.color: chipMouse.containsMouse ? "#7a173a" : "#e5cbd2"
+        clip: true
+        Image {
+            id: chipImage
+            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+            height: 58
+            source: recentChip.thumbSource
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+            visible: recentChip.thumbSource.length > 0 && status !== Image.Error
+        }
+        Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+            height: 58
+            color: "#f8e8ec"
+            visible: recentChip.thumbSource.length === 0 || chipImage.status === Image.Error
+            Text {
+                anchors.centerIn: parent
+                text: recentChip.isVideo ? "No video preview" : "No preview"
+                color: "#80656e"; font.family: root.menuFont; font.pixelSize: 10
+            }
+        }
+        Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: 22; color: "#fffafb"
+            Text {
+                anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
+                text: recentChip.label; color: "#5c3144"; font.family: root.menuFont; font.pixelSize: 10
+                elide: Text.ElideMiddle; horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+        Rectangle {
+            anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 4
+            width: 36; height: 15; radius: 1; color: "#7a173a"; opacity: 0.90
+            visible: recentChip.isVideo
+            Text {
+                anchors.centerIn: parent; text: "VIDEO"; color: "#fffafb"
+                font.family: root.menuFont; font.pixelSize: 8; font.letterSpacing: 0.6
+            }
         }
         MouseArea {
             id: chipMouse
@@ -576,55 +596,6 @@ Item {
                 height: 64
                 onPressed: backend.startMove()
             }
-            Rectangle {
-                id: mediaPreview
-                anchors.right: closeButton.left
-                anchors.rightMargin: 10
-                anchors.top: parent.top
-                anchors.topMargin: 16
-                width: 210; height: 96
-                color: "#fff7f9"
-                border.color: "#d9b7c0"
-                radius: 2
-                clip: true
-                Image {
-                    id: previewImage
-                    anchors.fill: parent
-                    source: root.previewUrl
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: false
-                    visible: root.previewUrl.length > 0 && status !== Image.Error
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    color: "#fff7f9"
-                    visible: root.previewUrl.length === 0 || previewImage.status === Image.Error
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.previewUrl.length > 0 ? "Preview unavailable" : "No preview"
-                        color: "#80656e"; font.family: root.menuFont; font.pixelSize: 11
-                    }
-                }
-                Rectangle {
-                    anchors.left: parent.left; anchors.top: parent.top
-                    anchors.margins: 6
-                    width: previewKindText.implicitWidth + 12; height: 18
-                    visible: root.previewKind.length > 0
-                    color: "#7a173a"; opacity: 0.90; radius: 1
-                    Text {
-                        id: previewKindText
-                        anchors.centerIn: parent
-                        text: root.previewKind === "video" ? "VIDEO" : "IMAGE"
-                        color: "#fffafb"; font.family: root.menuFont; font.pixelSize: 9; font.letterSpacing: 1
-                    }
-                }
-                MouseArea {
-                    anchors.fill: parent; hoverEnabled: true
-                    ToolTip.visible: hover.containsMouse && root.previewPath.length > 0
-                    ToolTip.text: root.previewPath
-                }
-            }
             Item {
                 id: closeButton
                 objectName: "CloseButton"
@@ -739,6 +710,8 @@ Item {
                                 visible: modelData.path !== settings.Image
                                 label: root.baseName(modelData.path)
                                 fullPath: modelData.path
+                                thumbSource: backend.thumbnailUrl(modelData.path, false)
+                                isVideo: false
                                 onClicked: root.restoreRecent(modelData, "image")
                             }
                         }
@@ -826,6 +799,8 @@ Item {
                                 visible: modelData.path !== root.currentVideoPath()
                                 label: root.baseName(modelData.path)
                                 fullPath: modelData.path
+                                thumbSource: backend.thumbnailUrl(modelData.path, true)
+                                isVideo: true
                                 onClicked: root.restoreRecent(modelData, "video")
                             }
                         }
@@ -1096,12 +1071,6 @@ Item {
         MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 6; z: 20; onPressed: backend.startMove() }
-    }
-    Timer {
-        id: previewTimer
-        interval: 180
-        repeat: false
-        onTriggered: root.refreshPreview()
     }
     Timer {
         id: outlineToggleDelay
