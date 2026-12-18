@@ -332,56 +332,62 @@ Item {
         property string thumbSource: ""
         property bool isVideo: false
         signal clicked()
-        implicitWidth: 104; implicitHeight: 80; radius: 2
-        color: chipMouse.containsMouse ? "#f2dce1" : "#fff7f9"
-        clip: true
-        Image {
-            id: chipImage
-            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-            height: 58
-            source: recentChip.thumbSource
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: false
-            visible: recentChip.thumbSource.length > 0 && status !== Image.Error
-        }
+        implicitWidth: 104; implicitHeight: 82; radius: 2
+        color: "transparent"
         Rectangle {
+            id: thumbFrame
             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
             height: 58
             color: "#f8e8ec"
-            visible: recentChip.thumbSource.length === 0 || chipImage.status === Image.Error
-            Text {
-                anchors.centerIn: parent
-                text: recentChip.isVideo ? "No video preview" : "No preview"
-                color: "#80656e"; font.family: root.menuFont; font.pixelSize: 10
+            clip: true
+            radius: 1
+            Image {
+                id: chipImage
+                anchors.fill: parent
+                source: recentChip.thumbSource
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                cache: false
+                visible: recentChip.thumbSource.length > 0 && status !== Image.Error
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: "#f8e8ec"
+                visible: recentChip.thumbSource.length === 0 || chipImage.status === Image.Error
+                Text {
+                    anchors.centerIn: parent
+                    text: recentChip.isVideo ? "No video preview" : "No preview"
+                    color: "#80656e"; font.family: root.menuFont; font.pixelSize: 10
+                }
+            }
+            Rectangle {
+                anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 4
+                width: 36; height: 15; radius: 1; color: "#7a173a"; opacity: 0.90
+                visible: recentChip.isVideo
+                Text {
+                    anchors.centerIn: parent; text: "VIDEO"; color: "#fffafb"
+                    font.family: root.menuFont; font.pixelSize: 8; font.letterSpacing: 0.6
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                z: 10
+                color: "transparent"
+                radius: 1
+                border.color: "#7a173a"
+                border.width: chipMouse.containsMouse ? 3 : 2
             }
         }
-        Rectangle {
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-            height: 22; color: "#fffafb"
-            Text {
-                anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
-                text: recentChip.label; color: "#5c3144"; font.family: root.menuFont; font.pixelSize: 10
-                elide: Text.ElideMiddle; horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-        Rectangle {
-            anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 4
-            width: 36; height: 15; radius: 1; color: "#7a173a"; opacity: 0.90
-            visible: recentChip.isVideo
-            Text {
-                anchors.centerIn: parent; text: "VIDEO"; color: "#fffafb"
-                font.family: root.menuFont; font.pixelSize: 8; font.letterSpacing: 0.6
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            z: 10
-            color: "transparent"
-            radius: 2
-            border.color: "#7a173a"
-            border.width: chipMouse.containsMouse ? 2 : 1
+        Text {
+            anchors.top: thumbFrame.bottom
+            anchors.topMargin: 3
+            anchors.left: parent.left; anchors.right: parent.right
+            height: 20
+            text: recentChip.label
+            color: chipMouse.containsMouse ? "#7a173a" : "#5c3144"
+            font.family: root.menuFont; font.pixelSize: 10
+            elide: Text.ElideMiddle; horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignTop
         }
         MouseArea {
             id: chipMouse
