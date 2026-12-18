@@ -670,8 +670,8 @@ Item {
             Image {
                 anchors.right: parent.right; anchors.bottom: parent.bottom
                 anchors.rightMargin: 16; anchors.bottomMargin: 8
-                width: 300; height: 200
-                source: "sakura-katana.svg"
+                width: 290; height: 225
+                source: "sakura-oni.svg"
                 fillMode: Image.PreserveAspectFit
                 opacity: 0.42
                 asynchronous: false
