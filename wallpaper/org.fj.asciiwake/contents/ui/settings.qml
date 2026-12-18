@@ -24,6 +24,7 @@ Item {
     property string menuFont: backend.font()
     property var perf: ({})
     property real perfFps: 0
+    property var wake: ({})
     property real lastImageMs: -1
     property real lastVideoMs: -1
     property real imageStart: 0
@@ -111,8 +112,10 @@ Item {
                 else
                     finishWork(p.videoConverted, p.videoConverted ? "Video ready" : (p.message || "Video conversion failed"))
             }
-            if (p.perf)
+            if (p.perf) {
+                root.wake = p.perf
                 root.perfFps = Number(p.perf.fps || 0)
+            }
             if (p.videoReady && !p.videoCache && (settings.Style !== 3 || p.videoGlyphIndex)) {
                 root.set("VideoLoop", p.videoReady)
                 root.set("VideoGlyphIndex", settings.Style === 3 ? p.videoGlyphIndex : "")
@@ -677,7 +680,7 @@ Item {
                 asynchronous: false
             }
             ColumnLayout {
-                anchors.fill: parent; anchors.margins: 36; spacing: 22
+                anchors.fill: parent; anchors.margins: 32; spacing: 14
                 RowLayout {
                     Layout.fillWidth: true; spacing: 34
                     Rectangle {
@@ -687,13 +690,30 @@ Item {
                             Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: root.perfFps > 0 ? root.perfFps.toFixed(1) : "—"; color: "#7a173a"; font.pixelSize: 38; font.bold: true }
                             Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: "RENDER / FPS"; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 2 }
                             Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: "TICK " + (1000 / Math.max(8, Number(settings.PollMs))).toFixed(1) + " Hz"; color: "#80656e"; font.pixelSize: 10 }
+                            Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: root.perfFps > 0 ? "FRAME " + (1000 / root.perfFps).toFixed(1) + " ms" : "FRAME —"; color: "#80656e"; font.pixelSize: 10 }
                         }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 14
-                        PerfBar { jp: ""; en: "CPU"; value: Number(root.perf.cpu || 0) }
-                        PerfBar { jp: ""; en: "GPU"; value: root.perf.gpu !== undefined && Number(root.perf.gpu) >= 0 ? Number(root.perf.gpu) : 0; unavailable: root.perf.gpu === undefined || Number(root.perf.gpu) < 0 }
-                        PerfBar { jp: ""; en: "RAM"; value: Number(root.perf.ram || 0) }
+                        PerfBar { jp: ""; en: "PLASMASHELL CPU"; value: Number(root.perf.cpu_plasma || 0) }
+                        PerfBar { jp: ""; en: "BRIDGE CPU"; value: Number(root.perf.cpu_bridge || 0) }
+                        Text { font.family: root.menuFont; text: "ASCII WAKE PROCESS LOAD"; color: "#b993a0"; font.pixelSize: 9; font.letterSpacing: 2 }
+                    }
+                }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#f2dce1" }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 34
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 8
+                        Text { font.family: root.menuFont; text: "WALLPAPER"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
+                        Text { font.family: root.menuFont; text: "Grid  " + (Number(root.wake.cols) > 0 && Number(root.wake.rows) > 0 ? Number(root.wake.cols) + " × " + Number(root.wake.rows) + " · " + (Number(root.wake.cols) * Number(root.wake.rows)) + " cells" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "Style  " + (["Shaded", "Edges only", "Edges + shading", "Line art"][Number(root.wake.style || 0)] || "—"); color: "#3d2730" }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 8
+                        Text { font.family: root.menuFont; text: "STATE"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
+                        Text { font.family: root.menuFont; text: "Video  " + (root.wake.videoMode === true ? (root.wake.videoPaused === true ? "Paused" : "Playing") : "Off"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "View  " + (root.wake.covered === true ? "Covered" : "Visible"); color: "#3d2730" }
                     }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: "#f2dce1" }
@@ -708,12 +728,12 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 8
                         Text { font.family: root.menuFont; text: "MEMORY"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
-                        Text { font.family: root.menuFont; text: "RAM  " + (root.perf.ram_used !== undefined ? Number(root.perf.ram_used).toFixed(1) + " / " + Number(root.perf.ram_total).toFixed(1) + " GB" : "—"); color: "#3d2730" }
                         Text { font.family: root.menuFont; text: "plasmashell  " + (root.perf.rss_plasma !== undefined ? Math.round(root.perf.rss_plasma) + " MB" : "—"); color: "#3d2730" }
                         Text { font.family: root.menuFont; text: "bridge  " + (root.perf.rss_bridge !== undefined ? Math.round(root.perf.rss_bridge) + " MB" : "—"); color: "#3d2730" }
                     }
                 }
                 Item { Layout.fillHeight: true }
+                Text { font.family: root.menuFont; text: "HOST  CPU " + Math.round(Number(root.perf.cpu || 0)) + "% · GPU " + (root.perf.gpu !== undefined && Number(root.perf.gpu) >= 0 ? Math.round(Number(root.perf.gpu)) + "%" : "—") + " · RAM " + Math.round(Number(root.perf.ram || 0)) + "%"; color: "#b993a0"; font.pixelSize: 10; font.letterSpacing: 1 }
                 Text { font.family: root.menuFont; text: "LIVE TELEMETRY · ACTIVE ONLY ON THIS TAB"; color: "#b993a0"; font.pixelSize: 10; font.letterSpacing: 2 }
             }
         }

@@ -595,7 +595,16 @@ WallpaperItem {
             if (elapsed >= 1000) {
                 var fps = Math.round(root.perfFrames * 10000 / elapsed) / 10
                 if (bridge.status === WebSocket.Open)
-                    bridge.sendTextMessage(JSON.stringify({perf: {fps: fps}}))
+                    bridge.sendTextMessage(JSON.stringify({perf: {
+                        fps: fps,
+                        pollMs: root.clampPoll(root.configuration.PollMs),
+                        cols: Number(field.columns) || 0,
+                        rows: Number(field.rows) || 0,
+                        style: root.clampStyle(root.configuration.Style),
+                        videoMode: root.videoMode === true,
+                        videoPaused: root.videoPaused === true,
+                        covered: root.covered === true
+                    }}))
                 root.perfFrames = 0
                 root.perfStart = Date.now()
             }

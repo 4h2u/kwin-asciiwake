@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize, Qt
@@ -109,6 +110,7 @@ class Backend(QObject):
         self.test_tab = int(os.environ.get("AW_TEST_TAB", "0") or 0)
         self._window = None
         self._cpu_prev = None
+        self._proc_prev = {}
         self._fonts = []
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
@@ -177,46 +179,63 @@ class Backend(QObject):
         available = values.get("MemAvailable", 0)
         return max(0, total - available) / 1048576.0, total / 1048576.0
 
-    @staticmethod
-    def _rss() -> tuple[float, float]:
-        plasma = bridge = 0
+    def _process_stats(self) -> tuple[float, float, float, float]:
+        """CPU % and RSS for the processes that actually render ASCII Wake."""
+        rss = {"plasmashell": 0.0, "bridge": 0.0}
+        ticks = {"plasmashell": 0, "bridge": 0}
         try:
             entries = list(Path("/proc").iterdir())
         except OSError:
-            return 0.0, 0.0
+            return 0.0, 0.0, 0.0, 0.0
         for entry in entries:
             if not entry.name.isdigit():
                 continue
             try:
                 comm = (entry / "comm").read_text().strip()
                 cmdline = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
-                if comm != "plasmashell" and "asciiwake_bridge.py" not in cmdline:
+                if comm == "plasmashell":
+                    role = "plasmashell"
+                elif "asciiwake_bridge.py" in cmdline:
+                    role = "bridge"
+                else:
                     continue
-                rss = 0
+                stat = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+                ticks[role] += int(stat[11]) + int(stat[12])
                 for line in (entry / "status").read_text().splitlines():
                     if line.startswith("VmRSS:"):
-                        rss = int(line.split()[1])
+                        rss[role] += int(line.split()[1]) / 1024.0
                         break
-                if comm == "plasmashell":
-                    plasma += rss
-                else:
-                    bridge += rss
-            except (OSError, ValueError):
+            except (OSError, ValueError, IndexError):
                 pass
-        return plasma / 1024.0, bridge / 1024.0
+        try:
+            hz = os.sysconf("SC_CLK_TCK")
+        except (ValueError, OSError):
+            hz = 100
+        now = time.monotonic()
+        cpu = {}
+        for role in ("plasmashell", "bridge"):
+            previous = self._proc_prev.get(role)
+            if previous and now > previous[1]:
+                cpu[role] = max(0.0, 100.0 * ((ticks[role] - previous[0]) / hz) / (now - previous[1]))
+            else:
+                cpu[role] = 0.0
+            self._proc_prev[role] = (ticks[role], now)
+        return cpu["plasmashell"], rss["plasmashell"], cpu["bridge"], rss["bridge"]
 
     @pyqtSlot(result="QVariantMap")
     def perf(self) -> dict:
         used, total = self._memory()
-        plasma, bridge = self._rss()
+        cpu_plasma, rss_plasma, cpu_bridge, rss_bridge = self._process_stats()
         return {
             "cpu": round(self._cpu_percent(), 1),
             "gpu": self._gpu_percent(),
             "ram": round(100.0 * used / max(1.0, total), 1),
             "ram_used": round(used, 1),
             "ram_total": round(total, 1),
-            "rss_plasma": round(plasma, 1),
-            "rss_bridge": round(bridge, 1),
+            "cpu_plasma": round(cpu_plasma, 1),
+            "cpu_bridge": round(cpu_bridge, 1),
+            "rss_plasma": round(rss_plasma, 1),
+            "rss_bridge": round(rss_bridge, 1),
         }
 
     @pyqtProperty(bool, constant=True)
