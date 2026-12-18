@@ -260,11 +260,6 @@ class Backend(QObject):
         except (OSError, ValueError, TypeError):
             pass
         QGuiApplication.setFont(QFont(self._font))
-        # Persisted accent mode is re-applied when the settings window starts.
-        if not self.test_mode:
-            mode = str(read_ui_config().get("accentMode", "off") or "off")
-            if mode in ("auto", "manual"):
-                self.applyAccent(mode, str(read_ui_config().get("accentColor", ACCENT_FALLBACK) or ACCENT_FALLBACK))
 
     def _cpu_percent(self) -> float:
         try:
@@ -719,7 +714,10 @@ def main() -> int:
             print(error.toString(), file=sys.stderr)
         return 2
     view.show()
+    view.raise_()
+    view.requestActivate()
     from PyQt6.QtCore import QTimer
+    QTimer.singleShot(50, view.requestActivate)
     quit_ms = int(os.environ.get("AW_TEST_QUIT_MS", "0"))
     if quit_ms:
         QTimer.singleShot(quit_ms, app.quit)
