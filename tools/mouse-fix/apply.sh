@@ -11,7 +11,7 @@
 # Rollback at any time:  ./rollback.sh   (or: git -C <repo> switch main)
 set -euo pipefail
 
-REPO="${REPO:-/home/fj/Schreibtisch/kwin-alpha-patch}"
+REPO="${REPO:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)}"
 BRANCH="${BRANCH:-experiment/mouse-click-safe}"
 BASE="${BASE:-187a263}"
 WALL="${WALL:-$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake}"
@@ -22,8 +22,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACK="${BACK:-$HOME/.local/share/kwin-asciiwake-backup/mouse-fix-$STAMP}"
 
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
-export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/1000/bus}"
+uid="$(id -u)"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$uid/bus}"
 
 say() { printf '%s\n' "== $*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }

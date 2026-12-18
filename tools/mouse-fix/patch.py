@@ -27,8 +27,9 @@ LOADER = """#!/usr/bin/env bash
 # already active. A second loadEffect call made KWin fail the load and then
 # crash in EffectsHandler::unloadEffect (journal 2026-12-02 01:53/01:56).
 set -u
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
-export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/1000/bus}"
+uid="$(id -u)"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$uid/bus}"
 SCRIPT="$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 
 effect_enabled="$(kreadconfig6 --file kwinrc --group Plugins --key asciiwakeclickEnabled 2>/dev/null \

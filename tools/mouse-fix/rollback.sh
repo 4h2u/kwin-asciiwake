@@ -9,15 +9,16 @@
 # with:  git -C <repo> switch main
 set -euo pipefail
 
-REPO="${REPO:-/home/fj/Schreibtisch/kwin-alpha-patch}"
+REPO="${REPO:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)}"
 BASE="${BASE:-stable}"
 WALL="${WALL:-$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake}"
 BRIDGE="${BRIDGE:-$HOME/.local/share/camoufox-mcp/tools/asciiwake_bridge.py}"
 JS="${JS:-$HOME/.local/share/kwin/scripts/asciiwake-bridge.js}"
 LOADER="${LOADER:-$HOME/.local/bin/asciiwake-load-script.sh}"
 
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
-export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/1000/bus}"
+uid="$(id -u)"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$uid/bus}"
 
 say() { printf '%s\n' "== $*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }

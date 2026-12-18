@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Recolor the Darkwater rice from one accent color.
+"""Recolor the active rice from one accent color.
 
-Touches the rice palette: Plasma scheme, Konsole, Kitty, starship, cava,
-fastfetch, the audio visualizer, Firefox tab edge, the mouse cursor,
-Aurorae button blues, Tela folder fills, panel and launcher bars, and the hexagon glow.
-Does not touch blur or wallpaper.
+Detects the current Plasma color scheme, cursor, icon theme, Aurorae
+decoration and desktop style. Owned themes (Darkwater, Akzent-*) are
+updated in place. Any other selection gets a user-local Akzent-<name>
+variant; stock and system sources are not overwritten. Darkwater,
+Nordic-cursors, Utterly-Round-Dark and Tela-circle-dark stay in the
+repo as preferred fallbacks, used only when nothing is selected.
 """
 
 import argparse
@@ -22,6 +24,326 @@ from pathlib import Path
 
 SCHEME = "Darkwater"
 BOUNCE = "BreezeDark"
+CURSOR_SOURCE_FALLBACK = "Nordic-cursors"
+PLASMA_FALLBACK = "default"
+
+
+def using_real_home(root):
+    try:
+        return Path(root).expanduser().resolve() == Path.home().resolve()
+    except OSError:
+        return False
+
+
+def config_dir(root):
+    root = Path(root)
+    if using_real_home(root):
+        raw = os.environ.get("XDG_CONFIG_HOME", "").strip()
+        if raw:
+            return Path(raw).expanduser()
+    return root / ".config"
+
+
+def data_dir(root):
+    root = Path(root)
+    if using_real_home(root):
+        raw = os.environ.get("XDG_DATA_HOME", "").strip()
+        if raw:
+            return Path(raw).expanduser()
+    return root / ".local" / "share"
+
+
+def cache_dir(root):
+    root = Path(root)
+    if using_real_home(root):
+        raw = os.environ.get("XDG_CACHE_HOME", "").strip()
+        if raw:
+            return Path(raw).expanduser()
+    return root / ".cache"
+
+
+def akzent_share(root):
+    primary = data_dir(root) / "akzent"
+    legacy = Path(root) / ".local" / "share" / "akzent"
+    if primary != legacy and legacy.is_dir() and not primary.exists():
+        return legacy
+    return primary
+
+
+def vendored_template(kind):
+    return Path(__file__).resolve().parent / "templates" / kind
+
+
+def read_text(path):
+    try:
+        return Path(path).read_text()
+    except OSError:
+        return ""
+
+
+def read_ini_value(text, group, key):
+    current = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith(";"):
+            continue
+        if stripped.startswith("[") and stripped.endswith("]"):
+            current = stripped[1:-1].strip()
+            continue
+        if current != group or "=" not in stripped:
+            continue
+        name, value = stripped.split("=", 1)
+        if name.strip() == key:
+            return value.strip().strip('"')
+    return ""
+
+
+def safe_theme_name(name):
+    cleaned = re.sub(r"[^A-Za-z0-9._+-]+", "-", (name or "").strip())
+    cleaned = re.sub(r"-{2,}", "-", cleaned).strip("-._")
+    return (cleaned or "theme")[:80]
+
+
+def is_owned_theme(name):
+    name = (name or "").strip()
+    return name == SCHEME or name.startswith("Akzent-")
+
+
+def scheme_target(selected):
+    selected = (selected or "").strip()
+    if not selected or is_owned_theme(selected):
+        return selected or SCHEME, True
+    return "Akzent-" + safe_theme_name(selected), False
+
+
+def variant_target(selected, fallback_source, legacy_output):
+    selected = (selected or "").strip()
+    if not selected:
+        return fallback_source, legacy_output, False
+    if is_owned_theme(selected):
+        return selected, selected, True
+    if selected == fallback_source:
+        return selected, legacy_output, False
+    return selected, "Akzent-" + safe_theme_name(selected), False
+
+
+def aurorae_target(theme_value):
+    raw = (theme_value or "").strip()
+    if raw and not raw.startswith("__aurorae__svg__"):
+        return "", "", False, False
+    name = raw[len("__aurorae__svg__"):] if raw.startswith("__aurorae__svg__") else ""
+    source, output, in_place = variant_target(name, AURORAE_SOURCE, AURORAE_THEME)
+    return source, output, in_place, True
+
+
+def bounce_scheme(current, target):
+    if current != target:
+        return ""
+    if target != BOUNCE:
+        return BOUNCE
+    return "Breeze"
+
+
+class Targets:
+    def __init__(self, **fields):
+        self.__dict__.update(fields)
+
+
+def resolve_targets(root):
+    kde = read_text(config_dir(root) / "kdeglobals")
+    kcm = read_text(config_dir(root) / "kcminputrc")
+    kwin = read_text(config_dir(root) / "kwinrc")
+    plasma = read_text(config_dir(root) / "plasmarc")
+    scheme_selected = read_ini_value(kde, "General", "ColorScheme")
+    scheme_output, scheme_owned = scheme_target(scheme_selected)
+    cursor_selected = read_ini_value(kcm, "Mouse", "cursorTheme")
+    cursor_source, cursor_output, cursor_owned = variant_target(
+        cursor_selected, CURSOR_SOURCE_FALLBACK, CURSOR_THEME
+    )
+    icon_selected = read_ini_value(kde, "Icons", "Theme")
+    icon_source, icon_output, icon_owned = variant_target(icon_selected, ICON_SOURCE, ICON_THEME)
+    deco = read_ini_value(kwin, "org.kde.kdecoration2", "theme")
+    aurorae_source, aurorae_output, aurorae_owned, aurorae_apply = aurorae_target(deco)
+    plasma_selected = read_ini_value(plasma, "Theme", "name") or read_ini_value(plasma, "Theme", "Name")
+    return Targets(
+        scheme_selected=scheme_selected,
+        scheme_output=scheme_output,
+        scheme_owned=scheme_owned,
+        cursor_selected=cursor_selected,
+        cursor_source=cursor_source,
+        cursor_output=cursor_output,
+        cursor_owned=cursor_owned,
+        icon_selected=icon_selected,
+        icon_source=icon_source,
+        icon_output=icon_output,
+        icon_owned=icon_owned,
+        aurorae_selected=deco,
+        aurorae_source=aurorae_source,
+        aurorae_output=aurorae_output,
+        aurorae_owned=aurorae_owned,
+        aurorae_apply=aurorae_apply,
+        plasma_selected=plasma_selected,
+        plasma_output=plasma_selected or PLASMA_FALLBACK,
+    )
+
+
+def parse_firefox_profiles(text, base):
+    profiles = []
+    current = {}
+
+    def flush():
+        path = current.get("Path", "").strip()
+        if not path:
+            return
+        relative = current.get("IsRelative", "1").strip() != "0"
+        profiles.append((base / path) if relative else Path(path))
+
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith(";"):
+            continue
+        if stripped.startswith("[") and stripped.endswith("]"):
+            flush()
+            current = {}
+            continue
+        if "=" in stripped:
+            key, value = stripped.split("=", 1)
+            current[key.strip()] = value.strip()
+    flush()
+    unique = []
+    seen = set()
+    for path in profiles:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(path)
+    return unique
+
+
+def konsole_profile_name(root):
+    match = re.search(r"^DefaultProfile=(.+)$", read_text(config_dir(root) / "konsolerc"), re.M)
+    if match:
+        return match.group(1).strip().removesuffix(".profile")
+    stems = []
+    for directory in (data_dir(root) / "konsole", Path(root) / ".local/share/konsole"):
+        if directory.is_dir():
+            stems.extend(path.stem for path in directory.glob("*.profile"))
+    unique = sorted(set(stems))
+    if len(unique) == 1:
+        return unique[0]
+    return ""
+
+
+def recorded_source(root, kind, output_name):
+    return read_text(akzent_share(root) / f"{kind}-sources" / output_name).strip()
+
+
+def record_source(root, kind, output_name, source_name):
+    if output_name and source_name:
+        write_text(akzent_share(root) / f"{kind}-sources" / output_name, source_name + "\n")
+
+
+def same_path(left, right):
+    if left is None or right is None:
+        return False
+    try:
+        return Path(left).resolve() == Path(right).resolve()
+    except OSError:
+        return Path(left) == Path(right)
+
+
+def iter_unique(paths):
+    seen = set()
+    for path in paths:
+        path = Path(path)
+        try:
+            key = str(path.resolve())
+        except OSError:
+            key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        yield path
+
+
+def find_cursor_theme(root, name, reject=None):
+    if not name:
+        return None
+    candidates = [
+        Path(root) / ".icons" / name,
+        Path(root) / ".local/share/icons" / name,
+        data_dir(root) / "icons" / name,
+    ]
+    if using_real_home(root):
+        candidates.append(Path("/usr/share/icons") / name)
+    for path in iter_unique(candidates):
+        if same_path(path, reject):
+            continue
+        if (path / "cursors" / "default").is_file() or (path / "cursors" / "left_ptr").is_file():
+            return path
+    return None
+
+
+def find_icon_theme(root, name, reject=None):
+    if not name:
+        return None
+    candidates = [
+        data_dir(root) / "icons" / name,
+        Path(root) / ".local/share/icons" / name,
+        Path(root) / ".icons" / name,
+    ]
+    if using_real_home(root):
+        candidates.append(Path("/usr/share/icons") / name)
+    for path in iter_unique(candidates):
+        if same_path(path, reject):
+            continue
+        if (path / "index.theme").is_file():
+            return path
+    return None
+
+
+def find_aurorae_theme(root, name, reject=None):
+    if not name:
+        return None
+    candidates = [
+        data_dir(root) / "aurorae/themes" / name,
+        Path(root) / ".local/share/aurorae/themes" / name,
+    ]
+    if using_real_home(root):
+        candidates.append(Path("/usr/share/aurorae/themes") / name)
+    for path in iter_unique(candidates):
+        if same_path(path, reject):
+            continue
+        if (path / "close.svg").is_file():
+            return path
+    vendored = vendored_template("aurorae-template")
+    if name == AURORAE_SOURCE and (vendored / "close.svg").is_file() and not same_path(vendored, reject):
+        return vendored
+    return None
+
+
+def remember_targets(root, targets):
+    try:
+        lines = [
+            f"scheme_selected={targets.scheme_selected}",
+            f"scheme_output={targets.scheme_output}",
+            f"cursor_selected={targets.cursor_selected}",
+            f"cursor_source={targets.cursor_source}",
+            f"cursor_output={targets.cursor_output}",
+            f"icon_selected={targets.icon_selected}",
+            f"icon_source={targets.icon_source}",
+            f"icon_output={targets.icon_output}",
+            f"aurorae_selected={targets.aurorae_selected}",
+            f"aurorae_source={targets.aurorae_source}",
+            f"aurorae_output={targets.aurorae_output}",
+            f"aurorae_apply={int(bool(targets.aurorae_apply))}",
+            f"plasma_selected={targets.plasma_selected}",
+            f"plasma_output={targets.plasma_output}",
+        ]
+        write_text(cache_dir(root) / "akzent" / "last-targets.txt", "\n".join(lines) + "\n")
+    except OSError as exc:
+        print(f"übersprungen, Cache nicht schreibbar: {exc}")
 
 KITTY_KEYS = (
     "background",
@@ -190,7 +512,7 @@ def darken(rgb, amount, floor=0.0):
     return rgb_of(hue, sat, max(floor, light - amount))
 
 
-def scheme_text(pal):
+def scheme_text(pal, name=SCHEME):
     fg_keys = {
         "ForegroundActive": "hover",
         "ForegroundInactive": "fg_inactive",
@@ -241,11 +563,11 @@ def scheme_text(pal):
         "IntensityEffect=0",
         "",
     ]
-    for name, (alternate, normal) in sets.items():
-        if name == "Button":
+    for block_name, (alternate, normal) in sets.items():
+        if block_name == "Button":
             parts.append(block("Colors:Button", "button_face_alt", "button_face", "button_fg"))
         else:
-            parts.append(block(f"Colors:{name}", alternate, normal))
+            parts.append(block(f"Colors:{block_name}", alternate, normal))
         parts.append("")
     parts.append(
         "\n".join(
@@ -291,9 +613,9 @@ def scheme_text(pal):
         "\n".join(
             [
                 "[General]",
-                "ColorScheme=Darkwater",
-                "Name=Darkwater",
-                "Name[de]=Darkwater",
+                f"ColorScheme={name}",
+                f"Name={name}",
+                f"Name[de]={name}",
                 "shadeSortColumn=true",
                 "",
                 "[KDE]",
@@ -347,15 +669,15 @@ def kitty_values(pal):
     }
 
 
-def kitty_theme(pal):
+def kitty_theme(pal, name=SCHEME):
     values = kitty_values(pal)
-    lines = ["# Darkwater — generated by darkwater", ""]
+    lines = [f"# {name} — generated by darkwater", ""]
     lines.extend(f"{key} {values[key]}" for key in KITTY_KEYS)
     lines.append("")
     return "\n".join(lines)
 
 
-def konsole_text(pal):
+def konsole_text(pal, scheme_name=SCHEME):
     values = kitty_values(pal)
     slots = {
         "Background": hx(pal["kitty_bg"]),
@@ -374,13 +696,13 @@ def konsole_text(pal):
         order.extend([f"Color{index}", f"Color{index}Faint", f"Color{index}Intense"])
     order.extend(["Foreground", "ForegroundFaint", "ForegroundIntense"])
     parts = []
-    for name in order:
-        raw = slots[name]
+    for slot in order:
+        raw = slots[slot]
         if raw.startswith("#"):
             raw = raw[1:]
         rgb = tuple(int(raw[i : i + 2], 16) for i in (0, 2, 4))
-        parts.append(f"[{name}]\nColor={csv(rgb)}\n")
-    parts.append("[General]\nBlur=true\nColorRandomization=false\nDescription=Darkwater\nOpacity=0.80\nWallpaperOpacity=1\n")
+        parts.append(f"[{slot}]\nColor={csv(rgb)}\n")
+    parts.append(f"[General]\nBlur=true\nColorRandomization=false\nDescription={scheme_name}\nOpacity=0.80\nWallpaperOpacity=1\n")
     return "\n".join(parts)
 
 
@@ -439,7 +761,7 @@ def visualizer_lists(pal):
     return [hx(c) for c in stops], [hx(c) for c in wave], [hx(c) for c in inactive]
 
 
-def patch_visualizer_file(path, pal):
+def patch_visualizer_file(path, pal, root=None):
     if not path.exists():
         print(f"übersprungen, fehlt: {path}")
         return
@@ -463,18 +785,45 @@ def patch_visualizer_file(path, pal):
     replace("barColors", bars)
     replace("waveFillColors", wave)
     replace("inactiveBlockColors", inactive)
-    write_text(path.parents[1] / ".local/share/plasma/plasmoids/luisbocanegra.audio.visualizer/contents/accent.color", hx(pal["accent"]) + "\n")
+    accent_root = data_dir(root) if root is not None else path.parents[1] / ".local/share"
+    write_text(accent_root / "plasma/plasmoids/luisbocanegra.audio.visualizer/contents/accent.color", hx(pal["accent"]) + "\n")
     write_text(path, text)
 
 
 ACCENT_IMPORT = '@import url("modules/accent.css");'
 
 
+def firefox_bases(root):
+    return [Path(root) / ".mozilla/firefox", config_dir(root) / "mozilla/firefox"]
+
+
 def firefox_profiles(root):
-    base = root / ".config/mozilla/firefox"
-    if not base.is_dir():
-        return []
-    return [path for path in base.iterdir() if (path / "chrome" / "userChrome.css").is_file()]
+    found = []
+    seen = set()
+
+    def add(path):
+        if not (path / "chrome" / "userChrome.css").is_file():
+            return
+        try:
+            key = str(path.resolve())
+        except OSError:
+            key = str(path)
+        if key in seen:
+            return
+        seen.add(key)
+        found.append(path)
+
+    for base in firefox_bases(root):
+        ini = base / "profiles.ini"
+        if ini.is_file():
+            for path in parse_firefox_profiles(ini.read_text(), base):
+                add(path)
+        if not base.is_dir():
+            continue
+        for path in base.iterdir():
+            if path.is_dir():
+                add(path)
+    return found
 
 
 def firefox_accent_css(color):
@@ -509,26 +858,82 @@ def write_firefox(root, pal):
     return written
 
 
+def patch_kitty_keys_present(path, pal):
+    values = kitty_values(pal)
+    lines = []
+    changed = False
+    for line in path.read_text().splitlines():
+        key = line.split(" ", 1)[0]
+        if key in values and not line.strip().startswith("#"):
+            new = f"{key} {values[key]}"
+            changed = changed or new != line
+            lines.append(new)
+        else:
+            lines.append(line)
+    if changed:
+        write_text(path, "\n".join(lines) + "\n")
+
+
+def write_kitty(root, pal, scheme):
+    cfg = config_dir(root) / "kitty"
+    write_text(cfg / "current-theme.conf", kitty_theme(pal, scheme))
+    alles = cfg / "alles.conf"
+    if alles.is_file():
+        patch_kitty_override(alles, pal)
+    kitty = cfg / "kitty.conf"
+    if not kitty.is_file():
+        return
+    text = kitty.read_text()
+    if "current-theme.conf" not in text:
+        write_text(kitty, text.rstrip() + "\ninclude current-theme.conf\n")
+        return
+    patch_kitty_keys_present(kitty, pal)
+
+
+def patch_konsole_colorscheme(root, profile, colorscheme):
+    if not profile:
+        return False
+    candidates = (
+        data_dir(root) / "konsole" / f"{profile}.profile",
+        Path(root) / ".local/share/konsole" / f"{profile}.profile",
+    )
+    path = next((item for item in candidates if item.is_file()), None)
+    if path is None:
+        print(f"übersprungen, Konsole-Profil fehlt: {profile}")
+        return False
+    text = path.read_text()
+    updated, count = re.subn(r"^ColorScheme=.*$", f"ColorScheme={colorscheme}", text, count=1, flags=re.M)
+    if count != 1:
+        print(f"übersprungen, ColorScheme fehlt: {path}")
+        return False
+    if updated != text:
+        write_text(path, updated)
+    return True
+
+
 def write_files(root, pal):
-    write_text(root / ".local/share/color-schemes/Darkwater.colors", scheme_text(pal))
-    write_text(root / ".local/share/konsole/Darkwater.colorscheme", konsole_text(pal))
-    write_text(root / ".config/kitty/current-theme.conf", kitty_theme(pal))
-    patch_kitty_override(root / ".config/kitty/alles.conf", pal)
+    targets = resolve_targets(root)
+    scheme = targets.scheme_output
+    write_text(data_dir(root) / "color-schemes" / f"{scheme}.colors", scheme_text(pal, scheme))
+    write_text(data_dir(root) / "konsole" / f"{scheme}.colorscheme", konsole_text(pal, scheme))
+    patch_konsole_colorscheme(root, konsole_profile_name(root), scheme)
+    write_kitty(root, pal, scheme)
     accent = hx(pal["accent"])
     light = hx(pal["accent_light"])
+    starship = config_dir(root) / "starship.toml"
     patch_regex(
-        root / ".config/starship.toml",
+        starship,
         r'(success_symbol = "\[>\]\(bold )#[0-9a-fA-F]{6}(\)")',
         rf"\g<1>{accent}\g<2>",
         "success_symbol",
     )
     patch_regex(
-        root / ".config/starship.toml",
+        starship,
         r'(error_symbol = "\[x\]\(bold )#[0-9a-fA-F]{6}(\)")',
         rf"\g<1>{hx(pal['negative'])}\g<2>",
         "error_symbol",
     )
-    cava = root / ".config/cava/config"
+    cava = config_dir(root) / "cava/config"
     gradient = [pal["window"], pal["accent_deep"], pal["accent"], pal["fg"]]
     if cava.exists():
         text = cava.read_text()
@@ -542,7 +947,7 @@ def write_files(root, pal):
             if count != 1:
                 print(f"übersprungen, gradient_color_{index} fehlt: {cava}")
         write_text(cava, text)
-    fetch = root / ".config/fastfetch/config.jsonc"
+    fetch = config_dir(root) / "fastfetch/config.jsonc"
     if fetch.exists():
         text = fetch.read_text()
         text, n1 = re.subn(r'("keys": ")[0-9;]+(")', rf"\g<1>{';'.join(map(str, pal['accent']))}\g<2>", text, count=1)
@@ -551,13 +956,14 @@ def write_files(root, pal):
             print(f"übersprungen, Farbfelder fehlen: {fetch}")
         else:
             write_text(fetch, text)
-    patch_visualizer_file(root / ".config/plasma-org.kde.plasma.desktop-appletsrc", pal)
+    patch_visualizer_file(config_dir(root) / "plasma-org.kde.plasma.desktop-appletsrc", pal, root)
     write_firefox(root, pal)
     write_cursors(root, pal)
     write_aurorae(root, pal)
     write_folder_icons(root, pal)
     write_panel_bars(root, pal)
     write_hexagon(root, pal)
+    remember_targets(root, targets)
     return accent, light
 
 
@@ -613,28 +1019,64 @@ def dominant_cursor_accent(path):
     return max(counts, key=counts.get)
 
 
-def cursor_template(root):
-    dest = root / ".local/share/akzent/cursor-template"
+def cursor_uncolored_source(root, source_name, output_name, in_place):
+    if in_place and output_name == CURSOR_THEME:
+        return CURSOR_SOURCE_FALLBACK
+    if in_place:
+        return recorded_source(root, "cursor", output_name)
+    return source_name
+
+
+def cursor_template(root, source_name, output_name, in_place):
+    uncolored = cursor_uncolored_source(root, source_name, output_name, in_place) or ""
+    if in_place and not uncolored:
+        print(f"übersprungen, Cursor-Quelle für {output_name} fehlt")
+        return None, None
+    use_legacy = (uncolored or CURSOR_SOURCE_FALLBACK) == CURSOR_SOURCE_FALLBACK
+    share = akzent_share(root)
+    dest = share / "cursor-template" if use_legacy else share / "cursor-templates" / safe_theme_name(uncolored)
     marker = dest / "source-accent"
-    if marker.is_file() and (dest / "cursors" / "default").is_file():
-        return dest, tuple(int(part) for part in marker.read_text().strip().split(","))
-    src = root / ".icons/Nordic-cursors"
-    if not (src / "cursors" / "default").is_file():
-        print(f"übersprungen, Cursor-Vorlage fehlt: {src}")
+    cursor_file = dest / "cursors" / "default"
+    if not cursor_file.is_file() and (dest / "cursors" / "left_ptr").is_file():
+        cursor_file = dest / "cursors" / "left_ptr"
+    if marker.is_file() and cursor_file.is_file():
+        try:
+            accent = tuple(int(part) for part in marker.read_text().strip().split(","))
+        except ValueError:
+            accent = ()
+        if len(accent) == 3:
+            record_source(root, "cursor", output_name, uncolored or CURSOR_SOURCE_FALLBACK)
+            return dest, accent
+    output_dir = Path(root) / ".icons" / output_name
+    src = None
+    vendored = vendored_template("cursor-template")
+    if use_legacy and (vendored / "cursors" / "default").is_file():
+        src = vendored
+    if src is None:
+        src = find_cursor_theme(root, uncolored or CURSOR_SOURCE_FALLBACK, reject=output_dir)
+    if src is None:
+        print(f"übersprungen, Cursor-Vorlage fehlt: {uncolored or source_name}")
+        return None, None
+    if same_path(src, output_dir):
+        print(f"übersprungen, Cursor-Quelle ist das Ziel: {src}")
         return None, None
     if dest.exists():
         shutil.rmtree(dest)
     shutil.copytree(src, dest, symlinks=True, ignore=shutil.ignore_patterns("cursors.bak"))
-    accent = dominant_cursor_accent(dest / "cursors" / "default")
+    probe = dest / "cursors" / "default"
+    if not probe.is_file():
+        probe = dest / "cursors" / "left_ptr"
+    accent = dominant_cursor_accent(probe) if probe.is_file() else None
     if accent is None:
         print("übersprungen, keine Akzentpixel im Zeiger")
         return None, None
     marker.write_text(",".join(map(str, accent)) + "\n")
+    record_source(root, "cursor", output_name, uncolored or CURSOR_SOURCE_FALLBACK)
     return dest, accent
 
 
 def set_cursor_theme_name(root, name):
-    kcmi = root / ".config/kcminputrc"
+    kcmi = config_dir(root) / "kcminputrc"
     if kcmi.exists():
         text = kcmi.read_text()
         updated, count = re.subn(r"^cursorTheme=.*$", f"cursorTheme={name}", text, count=1, flags=re.M)
@@ -642,14 +1084,13 @@ def set_cursor_theme_name(root, name):
             updated = text.replace("[Mouse]\n", f"[Mouse]\ncursorTheme={name}\n", 1)
         if updated != text:
             write_text(kcmi, updated)
-    defaults = root / ".config/kdedefaults/kcminputrc"
+    defaults = config_dir(root) / "kdedefaults/kcminputrc"
     if defaults.exists():
         text = defaults.read_text()
         updated, count = re.subn(r"^cursorTheme=.*$", f"cursorTheme={name}", text, count=1, flags=re.M)
         if count == 1 and updated != text:
             write_text(defaults, updated)
-    for rel in (".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"):
-        path = root / rel
+    for path in (config_dir(root) / "gtk-3.0/settings.ini", config_dir(root) / "gtk-4.0/settings.ini"):
         if not path.exists():
             continue
         text = path.read_text()
@@ -674,7 +1115,7 @@ def set_cursor_theme_name(root, name):
         )
         if count == 1 and updated != text:
             write_text(gtkrc, updated)
-    xsettings = root / ".config/xsettingsd/xsettingsd.conf"
+    xsettings = config_dir(root) / "xsettingsd/xsettingsd.conf"
     if xsettings.exists():
         text = xsettings.read_text()
         updated, count = re.subn(
@@ -690,10 +1131,19 @@ def set_cursor_theme_name(root, name):
 
 
 def write_cursors(root, pal):
-    template, source = cursor_template(root)
+    targets = resolve_targets(root)
+    output = targets.cursor_output
+    template, source = cursor_template(root, targets.cursor_source, output, targets.cursor_owned)
     if template is None:
         return 0
-    theme = root / ".icons" / CURSOR_THEME
+    theme = Path(root) / ".icons" / output
+    if same_path(theme, template):
+        print(f"übersprungen, Zeigerziel ist die Vorlage: {theme}")
+        return 0
+    found = find_cursor_theme(root, targets.cursor_source, reject=theme)
+    if found is not None and same_path(theme, found):
+        print(f"übersprungen, Zeigerziel ist die Quelle: {theme}")
+        return 0
     if theme.exists():
         shutil.rmtree(theme)
     shutil.copytree(template, theme, symlinks=True)
@@ -706,17 +1156,17 @@ def write_cursors(root, pal):
         rewritten += 1
     write_text(
         theme / "index.theme",
-        "[Icon Theme]\nName=Akzent-cursors\nComment=Darkwater accent cursor\n",
+        f"[Icon Theme]\nName={output}\nComment=Akzent cursor from {targets.cursor_source or CURSOR_SOURCE_FALLBACK}\n",
     )
     marker = theme / "source-accent"
     if marker.exists():
         marker.unlink()
-    set_cursor_theme_name(root, CURSOR_THEME)
+    set_cursor_theme_name(root, output)
     return rewritten
 
 
 def cursor_size(root):
-    path = root / ".config/gtk-3.0/settings.ini"
+    path = config_dir(root) / "gtk-3.0/settings.ini"
     if path.exists():
         match = re.search(r"^gtk-cursor-theme-size=(\d+)\s*$", path.read_text(), re.M)
         if match:
@@ -725,23 +1175,24 @@ def cursor_size(root):
 
 
 def apply_cursor_theme(root):
-    theme = root / ".icons" / CURSOR_THEME / "cursors"
+    output = resolve_targets(root).cursor_output
+    theme = Path(root) / ".icons" / output / "cursors"
     if not theme.is_dir():
         return
     size = cursor_size(root)
-    set_cursor_theme_name(root, CURSOR_THEME)
+    set_cursor_theme_name(root, output)
     subprocess.run(
         ["xrdb", "-merge"],
-        input=f"Xcursor.theme:\t{CURSOR_THEME}\nXcursor.size:\t{size}\n",
+        input=f"Xcursor.theme:\t{output}\nXcursor.size:\t{size}\n",
         text=True,
         capture_output=True,
     )
-    dconf = run(["dconf", "write", "/org/gnome/desktop/interface/cursor-theme", f"'{CURSOR_THEME}'"])
+    dconf = run(["dconf", "write", "/org/gnome/desktop/interface/cursor-theme", f"'{output}'"])
     if dconf.returncode != 0 and (dconf.stderr or dconf.stdout).strip():
         print((dconf.stderr or dconf.stdout).strip())
     # plasma-apply skips the X cursor when the name is already set, so the pixels never load.
     run(["plasma-apply-cursortheme", "--size", size, "breeze_cursors"])
-    applied = run(["plasma-apply-cursortheme", "--size", size, CURSOR_THEME])
+    applied = run(["plasma-apply-cursortheme", "--size", size, output])
     message = (applied.stdout or applied.stderr).strip()
     if message and "already set" not in message:
         print(message)
@@ -792,17 +1243,77 @@ def replace_ini_value(text, key, value):
     return re.subn(pattern, rf"\g<1>{value}", text, count=1, flags=re.M)
 
 
+def aurorae_uncolored_source(root, source_name, output_name, in_place):
+    if in_place and output_name == AURORAE_THEME:
+        return AURORAE_SOURCE
+    if in_place:
+        return recorded_source(root, "aurorae", output_name)
+    return source_name
+
+
+def aurorae_template_dir(root, source_name, output_name, in_place):
+    uncolored = aurorae_uncolored_source(root, source_name, output_name, in_place) or ""
+    if not uncolored:
+        print(f"übersprungen, Aurorae-Quelle für {output_name} fehlt")
+        return None, ""
+    share = akzent_share(root)
+    use_legacy = uncolored == AURORAE_SOURCE
+    dest = share / "aurorae-template" if use_legacy else share / "aurorae-templates" / safe_theme_name(uncolored)
+    if (dest / "close.svg").is_file():
+        record_source(root, "aurorae", output_name, uncolored)
+        return dest, uncolored
+    output_dir = data_dir(root) / "aurorae/themes" / output_name
+    src = find_aurorae_theme(root, uncolored, reject=output_dir)
+    if src is None:
+        print(f"übersprungen, Aurorae-Vorlage fehlt: {uncolored}")
+        return None, uncolored
+    if same_path(src, output_dir):
+        print(f"übersprungen, Aurorae-Quelle ist das Ziel: {src}")
+        return None, uncolored
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(src, dest)
+    record_source(root, "aurorae", output_name, uncolored)
+    return dest, uncolored
+
+
+def set_aurorae_selection(root, output):
+    kwin = config_dir(root) / "kwinrc"
+    if not kwin.is_file():
+        return False
+    text = kwin.read_text()
+    theme = read_ini_value(text, "org.kde.kdecoration2", "theme")
+    if theme and not theme.startswith("__aurorae__svg__"):
+        return False
+    new_line = f"theme=__aurorae__svg__{output}"
+    updated, count = re.subn(r"^theme=__aurorae__svg__.*$", new_line, text, count=1, flags=re.M)
+    if count == 1:
+        if updated != text:
+            write_text(kwin, updated)
+        return True
+    if not theme and "[org.kde.kdecoration2]" in text:
+        updated = text.replace("[org.kde.kdecoration2]\n", "[org.kde.kdecoration2]\n" + new_line + "\n", 1)
+        if updated != text:
+            write_text(kwin, updated)
+        return True
+    return False
+
+
 def write_aurorae(root, pal):
-    template = root / ".local/share/akzent/aurorae-template"
-    if not (template / "close.svg").is_file():
-        src = root / ".local/share/aurorae/themes" / AURORAE_SOURCE
-        if not (src / "close.svg").is_file():
-            print(f"übersprungen, Aurorae-Vorlage fehlt: {src}")
-            return 0
-        if template.exists():
-            shutil.rmtree(template)
-        shutil.copytree(src, template)
-    theme = root / ".local/share/aurorae/themes" / AURORAE_THEME
+    targets = resolve_targets(root)
+    if not targets.aurorae_apply:
+        print("übersprungen, Fensterdekoration ist keine Aurorae")
+        return 0
+    template, source_name = aurorae_template_dir(
+        root, targets.aurorae_source, targets.aurorae_output, targets.aurorae_owned
+    )
+    if template is None:
+        return 0
+    output = targets.aurorae_output
+    theme = data_dir(root) / "aurorae/themes" / output
+    if same_path(theme, template):
+        print(f"übersprungen, Aurorae-Ziel ist die Vorlage: {theme}")
+        return 0
     if theme.exists():
         shutil.rmtree(theme)
     shutil.copytree(template, theme)
@@ -819,29 +1330,18 @@ def write_aurorae(root, pal):
             rewritten += 1
     for name in ("metadata.desktop", "metadata.json"):
         path = theme / name
-        if path.is_file():
-            path.write_text(path.read_text().replace(AURORAE_SOURCE, AURORAE_THEME))
-    old_rc = theme / f"{AURORAE_SOURCE}rc"
-    new_rc = theme / f"{AURORAE_THEME}rc"
-    if old_rc.is_file():
+        if path.is_file() and source_name and source_name != output:
+            path.write_text(path.read_text().replace(source_name, output))
+    old_rc = theme / f"{source_name}rc"
+    new_rc = theme / f"{output}rc"
+    if old_rc.is_file() and old_rc != new_rc:
         old_rc.replace(new_rc)
-    kwin = root / ".config/kwinrc"
-    if kwin.is_file():
-        text = kwin.read_text()
-        updated, count = re.subn(
-            r"^theme=__aurorae__svg__.*$",
-            f"theme=__aurorae__svg__{AURORAE_THEME}",
-            text,
-            count=1,
-            flags=re.M,
-        )
-        if count == 1 and updated != text:
-            write_text(kwin, updated)
+    set_aurorae_selection(root, output)
     return rewritten
 
 
 def write_hexagon(root, pal):
-    path = root / ".config/kwinrc"
+    path = config_dir(root) / "kwinrc"
     if not path.is_file():
         return False
     text = path.read_text()
@@ -888,7 +1388,7 @@ def icon_dir_blocks(parent_text, directories):
 
 
 def set_icon_theme_name(root, name):
-    kde = root / ".config/kdeglobals"
+    kde = config_dir(root) / "kdeglobals"
     if kde.is_file():
         text = kde.read_text()
         chunks = re.split(r"(?=^\[)", text, flags=re.M)
@@ -902,8 +1402,7 @@ def set_icon_theme_name(root, name):
         updated = "".join(updated_chunks)
         if found and updated != text:
             write_text(kde, updated)
-    for rel in (".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"):
-        path = root / rel
+    for path in (config_dir(root) / "gtk-3.0/settings.ini", config_dir(root) / "gtk-4.0/settings.ini"):
         if not path.is_file():
             continue
         text = path.read_text()
@@ -922,7 +1421,7 @@ def set_icon_theme_name(root, name):
         )
         if count == 1 and updated != text:
             write_text(gtkrc, updated)
-    xset = root / ".config/xsettingsd/xsettingsd.conf"
+    xset = config_dir(root) / "xsettingsd/xsettingsd.conf"
     if xset.is_file():
         text = xset.read_text()
         updated, count = re.subn(
@@ -995,38 +1494,68 @@ def iter_place_svgs(src):
 
 
 
+def icon_uncolored_source(root, source_name, output_name, in_place):
+    if in_place and output_name == ICON_THEME:
+        return ICON_SOURCE
+    if in_place:
+        return recorded_source(root, "icon", output_name)
+    return source_name
+
+
+def fill_icon_template(template, src):
+    if template.exists():
+        shutil.rmtree(template)
+    copied = 0
+    for path in iter_place_svgs(src):
+        file = path.resolve() if path.is_symlink() else path
+        if not file.is_file():
+            continue
+        raw = file.read_bytes()
+        if ICON_BLUE.encode() not in raw.lower():
+            continue
+        target = template / path.relative_to(src)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+        copied += 1
+    if copied == 0:
+        return 0
+    (template / "source-color").write_text(ICON_BLUE + "\n")
+    return copied
+
+
 def write_folder_icons(root, pal):
-    template = root / ".local/share/akzent/icon-template"
+    targets = resolve_targets(root)
+    output = targets.icon_output
+    uncolored = icon_uncolored_source(root, targets.icon_source, output, targets.icon_owned) or ""
+    if targets.icon_owned and not uncolored:
+        print(f"übersprungen, Icon-Quelle für {output} fehlt")
+        return 0
+    share = akzent_share(root)
+    use_legacy = (uncolored or ICON_SOURCE) == ICON_SOURCE
+    template = share / "icon-template" if use_legacy else share / "icon-templates" / safe_theme_name(uncolored)
     stale = (template / "source-color").is_file() and not (template / "scalable/places/folder.svg").is_file()
     if stale and template.exists():
         shutil.rmtree(template)
     if not (template / "source-color").is_file():
-        src = root / ".local/share/icons" / ICON_SOURCE
-        if not src.is_dir():
-            print(f"übersprungen, Icon-Vorlage fehlt: {src}")
-            return 0
-        if template.exists():
-            shutil.rmtree(template)
-        copied = 0
-        for path in iter_place_svgs(src):
-            if "places" not in path.parts:
-                continue
-            file = path.resolve() if path.is_symlink() else path
-            if not file.is_file():
-                continue
-            raw = file.read_bytes()
-            if ICON_BLUE.encode() not in raw.lower():
-                continue
-            target = template / path.relative_to(src)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(raw)
-            copied += 1
-        if copied == 0:
-            print(f"übersprungen, kein {ICON_BLUE} in {src}")
-            return 0
-        (template / "source-color").write_text(ICON_BLUE + "\n")
+        vendored = vendored_template("icon-template")
+        if use_legacy and (vendored / "source-color").is_file():
+            if template.exists():
+                shutil.rmtree(template)
+            shutil.copytree(vendored, template)
+        else:
+            src = find_icon_theme(root, uncolored, reject=data_dir(root) / "icons" / output)
+            if src is None:
+                print(f"übersprungen, Icon-Vorlage fehlt: {uncolored}")
+                return 0
+            copied = fill_icon_template(template, src)
+            if copied == 0:
+                print(f"übersprungen, kein {ICON_BLUE} in {src}")
+                return 0
     source = (template / "source-color").read_text().strip().lower()
-    theme = root / ".local/share/icons" / ICON_THEME
+    theme = data_dir(root) / "icons" / output
+    if same_path(theme, template):
+        print(f"übersprungen, Icon-Ziel ist die Vorlage: {theme}")
+        return 0
     if theme.exists():
         shutil.rmtree(theme)
     accent = hx(pal["accent"])
@@ -1041,21 +1570,23 @@ def write_folder_icons(root, pal):
         target.write_text(text)
         directories.add(str(rel.parent))
         rewritten += 1
-    parent_index = root / ".local/share/icons" / ICON_SOURCE / "index.theme"
-    parent_text = parent_index.read_text() if parent_index.is_file() else ""
+    inherits = ICON_SOURCE if use_legacy else uncolored
+    parent = find_icon_theme(root, inherits, reject=theme)
+    parent_text = (parent / "index.theme").read_text() if parent and (parent / "index.theme").is_file() else ""
     listed = ",".join(sorted(directories))
     write_text(
         theme / "index.theme",
         "[Icon Theme]\n"
-        f"Name={ICON_THEME}\n"
-        "Comment=Tela places recolored from the Darkwater accent\n"
-        f"Inherits={ICON_SOURCE}\n"
+        f"Name={output}\n"
+        f"Comment=Places recolored from {inherits}\n"
+        f"Inherits={inherits}\n"
         "Example=folder\n"
         "FollowsColorScheme=false\n"
         f"Directories={listed}\n\n"
         + icon_dir_blocks(parent_text, directories),
     )
-    set_icon_theme_name(root, ICON_THEME)
+    set_icon_theme_name(root, output)
+    record_source(root, "icon", output, uncolored or ICON_SOURCE)
     return rewritten
 PANEL_FILES = (
     "widgets/panel-background.svgz",
@@ -1065,20 +1596,43 @@ PANEL_FILES = (
 )
 
 
+def panel_source_dir(root, name):
+    candidates = [
+        data_dir(root) / "plasma/desktoptheme" / name,
+        Path(root) / ".local/share/plasma/desktoptheme" / name,
+    ]
+    if using_real_home(root):
+        candidates.append(Path("/usr/share/plasma/desktoptheme") / name)
+    for path in candidates:
+        if (path / PANEL_FILES[0]).is_file():
+            return path
+    return None
+
+
 def write_panel_bars(root, pal):
-    live = root / ".local/share/plasma/desktoptheme/default"
-    template = root / ".local/share/akzent/panel-template"
+    name = resolve_targets(root).plasma_output or PLASMA_FALLBACK
+    live = data_dir(root) / "plasma/desktoptheme" / name
+    share = akzent_share(root)
+    use_legacy = name == PLASMA_FALLBACK
+    template = share / "panel-template" if use_legacy else share / "panel-templates" / safe_theme_name(name)
     if not (template / PANEL_FILES[0]).is_file():
-        if not (live / PANEL_FILES[0]).is_file():
-            print(f"übersprungen, Panel-Vorlage fehlt: {live}")
-            return 0
-        for rel in PANEL_FILES:
-            src = live / rel
-            if not src.is_file():
-                continue
-            dest = template / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)
+        vendored = vendored_template("panel-template")
+        if use_legacy and (vendored / PANEL_FILES[0]).is_file():
+            if template.exists():
+                shutil.rmtree(template)
+            shutil.copytree(vendored, template)
+        else:
+            source_live = panel_source_dir(root, name)
+            if source_live is None:
+                print(f"übersprungen, Panel-Vorlage fehlt: {name}")
+                return 0
+            for rel in PANEL_FILES:
+                src = source_live / rel
+                if not src.is_file():
+                    continue
+                dest = template / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
     accent = hx(pal["accent"])
     written = 0
     for rel in PANEL_FILES:
@@ -1096,7 +1650,9 @@ def write_panel_bars(root, pal):
 
 
 def apply_extra_themes(root):
-    if (root / ".local/share/icons" / ICON_THEME).is_dir():
+    output = resolve_targets(root).icon_output
+    icon_dirs = (data_dir(root) / "icons" / output, Path(root) / ".local/share/icons" / output)
+    if any(path.is_dir() for path in icon_dirs):
         cache = run(["kbuildsycoca6", "--noincremental"])
         if cache.returncode != 0:
             print((cache.stdout or cache.stderr).strip() or "Icon-Cache blieb alt.")
@@ -1108,9 +1664,13 @@ def apply_extra_themes(root):
         print("Hexagon-Glow gilt nach dem nächsten Login.")
 
 
-def reload_desktop_theme():
-    away = run(["plasma-apply-desktoptheme", "breeze-dark"])
-    back = run(["plasma-apply-desktoptheme", "default"])
+def reload_desktop_theme(current=None):
+    current = current or PLASMA_FALLBACK
+    away_name = "default" if current == "breeze-dark" else "breeze-dark"
+    if away_name == current:
+        away_name = "breeze"
+    away = run(["plasma-apply-desktoptheme", away_name])
+    back = run(["plasma-apply-desktoptheme", current])
     if away.returncode != 0 or back.returncode != 0:
         print((away.stdout or away.stderr or back.stdout or back.stderr).strip() or "Leisten gelten nach dem nächsten Login.")
         return False
@@ -1138,12 +1698,10 @@ def reload_konsole(root):
     services = [line.strip() for line in listed.stdout.splitlines() if line.strip().startswith("org.kde.konsole")]
     if not services:
         return 0
-    profile = "Profil 1"
-    path = root / ".config/konsolerc"
-    if path.is_file():
-        match = re.search(r"^DefaultProfile=(.+)$", path.read_text(), re.M)
-        if match:
-            profile = match.group(1).strip().removesuffix(".profile")
+    profile = konsole_profile_name(root)
+    if not profile:
+        print("übersprungen, kein eindeutiges Konsole-Profil")
+        return 0
     reloaded = 0
     for service in services:
         objects = run(["qdbus6", service])
@@ -1165,49 +1723,52 @@ def reload_konsole(root):
 
 
 
+def backup_slot(dest, src, label):
+    if not src.exists():
+        return 0
+    target = dest / label
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, target)
+    return 1
+
+
 def backup(root):
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    dest = root / ".config/rice-backups" / f"darkwater-recolor-{stamp}"
-    rels = [
-        ".local/share/color-schemes/Darkwater.colors",
-        ".local/share/konsole/Darkwater.colorscheme",
-        ".config/kitty/current-theme.conf",
-        ".config/kitty/alles.conf",
-        ".config/starship.toml",
-        ".config/cava/config",
-        ".config/fastfetch/config.jsonc",
-        ".config/kdeglobals",
-        ".config/plasma-org.kde.plasma.desktop-appletsrc",
-        ".config/gtk-3.0/colors.css",
-        ".config/gtk-4.0/colors.css",
-        ".config/kcminputrc",
-        ".config/gtk-3.0/settings.ini",
-        ".config/gtk-4.0/settings.ini",
-        ".config/kwinrc",
-        ".config/xsettingsd/xsettingsd.conf",
-        ".gtkrc-2.0",
-        ".local/share/plasma/desktoptheme/default/widgets/panel-background.svgz",
-        ".local/share/plasma/desktoptheme/default/translucent/widgets/panel-background.svgz",
-        ".local/share/plasma/desktoptheme/default/dialogs/background.svgz",
-        ".local/share/plasma/desktoptheme/default/translucent/dialogs/background.svgz",
-    ]
+    dest = config_dir(root) / "rice-backups" / f"darkwater-recolor-{stamp}"
+    targets = resolve_targets(root)
+    scheme = targets.scheme_output
+    plasma = targets.plasma_output or PLASMA_FALLBACK
     copied = 0
-    for rel in rels:
-        src = root / rel
-        if src.exists():
-            target = dest / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, target)
-            copied += 1
+    named = [
+        (data_dir(root) / "color-schemes" / f"{scheme}.colors", f"color-schemes/{scheme}.colors"),
+        (data_dir(root) / "konsole" / f"{scheme}.colorscheme", f"konsole/{scheme}.colorscheme"),
+        (config_dir(root) / "kitty/current-theme.conf", "kitty/current-theme.conf"),
+        (config_dir(root) / "kitty/alles.conf", "kitty/alles.conf"),
+        (config_dir(root) / "kitty/kitty.conf", "kitty/kitty.conf"),
+        (config_dir(root) / "starship.toml", "starship.toml"),
+        (config_dir(root) / "cava/config", "cava/config"),
+        (config_dir(root) / "fastfetch/config.jsonc", "fastfetch/config.jsonc"),
+        (config_dir(root) / "kdeglobals", "kdeglobals"),
+        (config_dir(root) / "plasma-org.kde.plasma.desktop-appletsrc", "plasma-org.kde.plasma.desktop-appletsrc"),
+        (config_dir(root) / "gtk-3.0/colors.css", "gtk-3.0/colors.css"),
+        (config_dir(root) / "gtk-4.0/colors.css", "gtk-4.0/colors.css"),
+        (config_dir(root) / "kcminputrc", "kcminputrc"),
+        (config_dir(root) / "gtk-3.0/settings.ini", "gtk-3.0/settings.ini"),
+        (config_dir(root) / "gtk-4.0/settings.ini", "gtk-4.0/settings.ini"),
+        (config_dir(root) / "kwinrc", "kwinrc"),
+        (config_dir(root) / "plasmarc", "plasmarc"),
+        (config_dir(root) / "konsolerc", "konsolerc"),
+        (config_dir(root) / "xsettingsd/xsettingsd.conf", "xsettingsd/xsettingsd.conf"),
+        (Path(root) / ".gtkrc-2.0", "gtkrc-2.0"),
+    ]
+    for rel in PANEL_FILES:
+        named.append((data_dir(root) / "plasma/desktoptheme" / plasma / rel, f"desktoptheme/{plasma}/{rel}"))
+    for src, label in named:
+        copied += backup_slot(dest, src, label)
     for profile in firefox_profiles(root):
         for name in ("userChrome.css", "modules/accent.css", "modules/layout.css"):
             src = profile / "chrome" / name
-            if not src.exists():
-                continue
-            target = dest / src.relative_to(root)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, target)
-            copied += 1
+            copied += backup_slot(dest, src, f"firefox/{profile.name}/{name}")
     return dest, copied
 
 
@@ -1216,15 +1777,11 @@ def run(cmd):
 
 
 def current_scheme(root):
-    path = root / ".config/kdeglobals"
-    if not path.exists():
-        return ""
-    match = re.search(r"^ColorScheme=(.*)$", path.read_text(), re.M)
-    return match.group(1).strip() if match else ""
+    return read_ini_value(read_text(config_dir(root) / "kdeglobals"), "General", "ColorScheme")
 
 
 def current_accent(root):
-    path = root / ".config/kdeglobals"
+    path = config_dir(root) / "kdeglobals"
     if not path.exists():
         return None
     match = re.search(r"^AccentColor=(\d+),(\d+),(\d+)\s*$", path.read_text(), re.M)
@@ -1233,7 +1790,7 @@ def current_accent(root):
     return tuple(int(match.group(i)) for i in (1, 2, 3))
 
 def pin_accent(root, accent):
-    path = root / ".config/kdeglobals"
+    path = config_dir(root) / "kdeglobals"
     text = path.read_text() if path.exists() else "[General]\n"
     red, green, blue = (int(accent[i:i + 2], 16) for i in (1, 3, 5))
     line = f"AccentColor={red},{green},{blue}"
@@ -1248,34 +1805,37 @@ def pin_accent(root, accent):
 
 
 def live_reload(root, accent):
+    targets = resolve_targets(root)
+    scheme = targets.scheme_output
     print("Plasma lädt die Farben neu. Der Desktop blinkt einmal.")
-    if current_scheme(root) == SCHEME:
-        bounced = run(["plasma-apply-colorscheme", BOUNCE])
+    bounce = bounce_scheme(current_scheme(root), scheme)
+    if bounce:
+        bounced = run(["plasma-apply-colorscheme", bounce])
         if bounced.returncode != 0:
             print(bounced.stdout.strip() or bounced.stderr.strip())
-            raise SystemExit("Zwischenschema BreezeDark ließ sich nicht setzen. Dateien sind schon geschrieben.")
-    switched = run(["plasma-apply-colorscheme", SCHEME])
+            raise SystemExit(f"Zwischenschema {bounce} ließ sich nicht setzen. Dateien sind schon geschrieben.")
+    switched = run(["plasma-apply-colorscheme", scheme])
     if switched.returncode != 0:
         print((switched.stdout or switched.stderr).strip())
         raise SystemExit("Farbschema ließ sich nicht anwenden. Dateien sind schon geschrieben.")
-    applied = run(["plasma-apply-colorscheme", "-a", accent, SCHEME])
+    applied = run(["plasma-apply-colorscheme", "-a", accent, scheme])
     print((applied.stdout or applied.stderr).strip())
     if applied.returncode != 0:
         raise SystemExit("Akzent ließ sich nicht setzen. Dateien sind schon geschrieben.")
     pin_accent(root, accent)
-    if current_scheme(root) != SCHEME:
-        print(f"Schema blieb {current_scheme(root) or 'leer'}, nicht {SCHEME}.")
+    if current_scheme(root) != scheme:
+        print(f"Schema blieb {current_scheme(root) or 'leer'}, nicht {scheme}.")
     run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])
     push_visualizer(root)
     apply_cursor_theme(root)
     apply_extra_themes(root)
-    reload_desktop_theme()
+    reload_desktop_theme(targets.plasma_output)
     reload_kitty()
     reload_konsole(root)
 
 
 def push_visualizer(root):
-    path = root / ".config/plasma-org.kde.plasma.desktop-appletsrc"
+    path = config_dir(root) / "plasma-org.kde.plasma.desktop-appletsrc"
     if not path.exists():
         return
     text = path.read_text()
@@ -1346,6 +1906,7 @@ def self_test():
     assert "DecorationFocus=196,92,38" in text
     scheme = konsole_text(pal)
     assert "Opacity=0.80" in scheme
+    assert "Description=Darkwater" in scheme
     assert "Color=0,0,0" not in scheme
     assert "background_opacity" not in kitty_theme(pal)
     assert "background #000000" in kitty_theme(pal)
@@ -1390,6 +1951,103 @@ def self_test():
     )
     assert 'class="Akzent-Highlight"' in painted and 'fill="#c45c26"' in painted, painted
     assert "ColorScheme-Highlight" not in painted
+    assert "ColorScheme=Darkwater" in scheme_text(pal)
+    assert safe_theme_name("Utterly Round/Dark") == "Utterly-Round-Dark"
+    assert safe_theme_name("") == "theme"
+    assert read_ini_value("[General]\nColorScheme=Darkwater\n", "General", "ColorScheme") == "Darkwater"
+    assert read_ini_value(
+        "[org.kde.kdecoration2]\ntheme=__aurorae__svg__Utterly-Round-Dark\n",
+        "org.kde.kdecoration2",
+        "theme",
+    ) == "__aurorae__svg__Utterly-Round-Dark"
+    assert scheme_target("Darkwater") == ("Darkwater", True)
+    assert scheme_target("") == ("Darkwater", True)
+    assert scheme_target("BreezeDark") == ("Akzent-BreezeDark", False)
+    assert scheme_target("Akzent-BreezeDark") == ("Akzent-BreezeDark", True)
+    assert variant_target("Nordic-cursors", CURSOR_SOURCE_FALLBACK, CURSOR_THEME) == (
+        "Nordic-cursors",
+        "Akzent-cursors",
+        False,
+    )
+    assert variant_target("Akzent-cursors", CURSOR_SOURCE_FALLBACK, CURSOR_THEME) == (
+        "Akzent-cursors",
+        "Akzent-cursors",
+        True,
+    )
+    assert variant_target("Bibata-Modern", CURSOR_SOURCE_FALLBACK, CURSOR_THEME) == (
+        "Bibata-Modern",
+        "Akzent-Bibata-Modern",
+        False,
+    )
+    assert variant_target("", CURSOR_SOURCE_FALLBACK, CURSOR_THEME)[:2] == (CURSOR_SOURCE_FALLBACK, CURSOR_THEME)
+    assert variant_target("Tela-circle-dark", ICON_SOURCE, ICON_THEME) == ("Tela-circle-dark", "Akzent-icons", False)
+    assert aurorae_target("Breeze") == ("", "", False, False)
+    assert aurorae_target("")[1] == AURORAE_THEME and aurorae_target("")[3] is True
+    assert aurorae_target("__aurorae__svg__Utterly-Round-Dark")[1] == AURORAE_THEME
+    assert bounce_scheme("Darkwater", "Darkwater") == "BreezeDark"
+    assert bounce_scheme("BreezeDark", "BreezeDark") == "Breeze"
+    assert bounce_scheme("BreezeDark", "Akzent-BreezeDark") == ""
+    named = scheme_text(pal, "Akzent-BreezeDark")
+    assert "ColorScheme=Akzent-BreezeDark" in named and "Name=Darkwater" not in named
+    profiles = parse_firefox_profiles(
+        "[Profile1]\nName=dev\nIsRelative=1\nPath=abc.default\n\n"
+        "[Profile0]\nName=other\nIsRelative=0\nPath=/tmp/abs-profile\n",
+        Path("/base"),
+    )
+    assert Path("/base/abc.default") in profiles and Path("/tmp/abs-profile") in profiles
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        cfg = root / ".config"
+        cfg.mkdir()
+        (cfg / "kdeglobals").write_text("[General]\nColorScheme=BreezeDark\n\n[Icons]\nTheme=Papirus\n")
+        (cfg / "kcminputrc").write_text("[Mouse]\ncursorTheme=Bibata\n")
+        (cfg / "kwinrc").write_text("[org.kde.kdecoration2]\nlibrary=org.kde.breeze\ntheme=Breeze\n")
+        (cfg / "plasmarc").write_text("[Theme]\nname=breeze-dark\n")
+        targets = resolve_targets(root)
+        assert targets.scheme_output == "Akzent-BreezeDark"
+        assert (targets.cursor_source, targets.cursor_output) == ("Bibata", "Akzent-Bibata")
+        assert targets.icon_output == "Akzent-Papirus"
+        assert targets.aurorae_apply is False
+        assert targets.plasma_output == "breeze-dark"
+        assert "Nordic-cursors" not in (targets.cursor_source, targets.cursor_output)
+        assert targets.icon_source != "Tela-circle-dark"
+        (cfg / "kdeglobals").write_text("[General]\nColorScheme=Darkwater\n\n[Icons]\nTheme=Tela-circle-dark\n")
+        (cfg / "kcminputrc").write_text("[Mouse]\ncursorTheme=Nordic-cursors\n")
+        (cfg / "kwinrc").write_text("[org.kde.kdecoration2]\ntheme=__aurorae__svg__Utterly-Round-Dark\n")
+        (cfg / "plasmarc").write_text("[Theme]\nname=default\n")
+        targets = resolve_targets(root)
+        assert targets.scheme_output == "Darkwater" and targets.scheme_owned
+        assert (targets.cursor_source, targets.cursor_output) == ("Nordic-cursors", "Akzent-cursors")
+        assert (targets.icon_source, targets.icon_output) == ("Tela-circle-dark", "Akzent-icons")
+        assert (targets.aurorae_source, targets.aurorae_output) == ("Utterly-Round-Dark", "Akzent-Round-Dark")
+        assert targets.aurorae_apply is True and targets.plasma_output == "default"
+        (cfg / "konsolerc").write_text("[Desktop Entry]\nDefaultProfile=Shell.profile\n")
+        assert konsole_profile_name(root) == "Shell"
+        (cfg / "konsolerc").unlink()
+        assert konsole_profile_name(root) == ""
+        profiles_dir = root / ".local/share/konsole"
+        profiles_dir.mkdir(parents=True)
+        (profiles_dir / "Dev.profile").write_text("[General]\n")
+        assert konsole_profile_name(root) == "Dev"
+    saved = {key: os.environ.get(key) for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["XDG_CONFIG_HOME"] = tmp
+            os.environ["XDG_DATA_HOME"] = tmp
+            os.environ["XDG_CACHE_HOME"] = tmp
+            assert config_dir(Path.home()) == Path(tmp)
+            assert data_dir(Path.home()) == Path(tmp)
+            assert cache_dir(Path.home()) == Path(tmp)
+            other = Path(tmp) / "not-home"
+            other.mkdir()
+            assert config_dir(other) == other / ".config"
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
     print("self-test ok")
 
 
@@ -1402,7 +2060,9 @@ def main():
     parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.gui:
-        gui = Path.home() / ".local/bin/akzent"
+        gui = Path(__file__).resolve().parent / "akzent"
+        if not gui.is_file():
+            gui = Path.home() / ".local/bin/akzent"
         if not gui.is_file():
             raise SystemExit(f"GUI fehlt: {gui}")
         cmd = [sys.executable, str(gui)]

@@ -23,7 +23,10 @@ from PyQt6.QtWidgets import (
 )
 
 ROOT = Path.home()
-ENGINE = ROOT / ".local/bin/darkwater"
+HERE = Path(__file__).resolve().parent
+ENGINE = HERE / "darkwater"
+if not ENGINE.is_file():
+    ENGINE = ROOT / ".local/bin/darkwater"
 
 PRESETS = (
     ("Cyan", "#38bab8"),
@@ -41,17 +44,17 @@ PRESETS = (
 )
 
 SURFACES = (
-    ("Plasma, GTK, Fensterfokus", "kdeglobals + Darkwater.colors", "sofort, Desktop blinkt"),
-    ("Kitty", "current-theme.conf, alles.conf", "sofort"),
-    ("Konsole", "Darkwater.colorscheme", "sofort, falls ein Fenster offen ist"),
+    ("Plasma, GTK, Fensterfokus", "aktuelles Farbschema, sonst Darkwater", "sofort, Desktop blinkt"),
+    ("Kitty", "current-theme.conf, kitty.conf, alles.conf falls da", "sofort"),
+    ("Konsole", "Farbschema des aktuellen Profils", "sofort, falls ein Fenster offen ist"),
     ("Starship, fastfetch", "starship.toml, config.jsonc", "Starship beim nächsten Prompt, fastfetch in der nächsten Shell"),
     ("cava", "Visualizer-Farbe, nicht die Systemfarbe", "sofort, sonst nächster Login"),
     ("Audio-Visualizer", "plasma appletsrc, Quelle Custom", "sofort, sonst nächster Login"),
-    ("Firefox Tab-Kante", "chrome/modules/accent.css", "Firefox neu starten"),
-    ("Mauszeiger", "Akzent-cursors aus Nordic", "sofort, GTK-Apps beim nächsten Start"),
-    ("Fensterknöpfe", "Akzent-Round-Dark aus Utterly", "sofort"),
-    ("Ordner-Icons", "Füllung in Akzent-icons aus Tela", "neue Fenster"),
-    ("Leisten, Hotbar", "panel-background und dialogs/background", "sofort, Desktop blinkt"),
+    ("Firefox Tab-Kante", "profiles.ini, chrome/modules/accent.css", "Firefox neu starten"),
+    ("Mauszeiger", "aktuelles Zeigerthema, sonst Nordic", "sofort, GTK-Apps beim nächsten Start"),
+    ("Fensterknöpfe", "aktuelle Aurorae-Dekoration, sonst Utterly", "sofort"),
+    ("Ordner-Icons", "aktuelles Icon-Thema, sonst Tela", "neue Fenster"),
+    ("Leisten, Hotbar", "aktueller Plasma-Stil aus plasmarc", "sofort, Desktop blinkt"),
     ("Hexagon-Glow", "kwinrc GlowColor", "sofort, sonst nächster Login"),
 )
 
@@ -192,13 +195,35 @@ class Window(QMainWindow):
         self._ready = True
 
     def surface_text(self):
-        lines = ["Wird umgefärbt:"]
+        lines = ["Wird umgefärbt (aktuelle Auswahl, sonst die Rice-Vorlage):"]
         for name, where, when in SURFACES:
             lines.append(f"· {name} — {where} — {when}")
+        detected = self.detected_text()
+        if detected:
+            lines.append("")
+            lines.append(detected)
         lines.append("")
         lines.append("Nicht angefasst:")
         lines.extend(f"· {item}" for item in LEFT_ALONE)
         return "\n".join(lines)
+
+    def detected_text(self):
+        resolve = getattr(self.engine, "resolve_targets", None)
+        if resolve is None:
+            return ""
+        try:
+            targets = resolve(ROOT)
+        except Exception:
+            return ""
+        window = targets.aurorae_output if targets.aurorae_apply else "übersprungen"
+        return (
+            "Erkannt: "
+            f"Schema {targets.scheme_output}, "
+            f"Zeiger {targets.cursor_output}, "
+            f"Icons {targets.icon_output}, "
+            f"Fenster {window}, "
+            f"Stil {targets.plasma_output}"
+        )
 
     def paint(self, rgb):
         pal = self.engine.palette(rgb)

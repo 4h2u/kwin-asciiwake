@@ -25,8 +25,12 @@ Basis: `187a263` (main, letzter als stabil bestätigter Build).
 
 ```bash
 tools/mouse-fix/rollback.sh            # Repo + installierte Dateien auf den Tag stable
-git -C /home/fj/Schreibtisch/kwin-alpha-patch switch main   # zurück zur neuen Version
+git -C "$REPO" switch main             # zurück zur neuen Version
 ```
+
+`rollback.sh` und `apply.sh` leiten das Repo aus ihrem eigenen Pfad ab
+(`tools/mouse-fix/../../`). Liegt das Checkout woanders, reicht
+`REPO=/pfad/zum/repo tools/mouse-fix/rollback.sh`.
 
 Der Rollback benutzt den gleitenden Tag `stable` (aktuell `e3f49de`, letzter bestätigter Build) und
 stellt Wallpaper, Shader, Bridge, KWin-Skript und Loader daraus wieder her.
