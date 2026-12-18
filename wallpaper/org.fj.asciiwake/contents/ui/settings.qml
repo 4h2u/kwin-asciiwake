@@ -18,6 +18,7 @@ Item {
     property string busyText: ""
     property string resultText: ""
     property bool busyHadEvent: false
+    property bool pendingVideoApply: false
     property string testResult: ""
     property var styleItems: []
     property int tab: 0
@@ -64,7 +65,35 @@ Item {
         commit()
     }
     function choosePath(file) { return decodeURIComponent(file.toString().replace(/^file:\/\//, "")) }
+    function videoConversionKey(source) {
+        var rows = Number(settings.Rows)
+        return source + "|" + Number(settings.Columns) + "|"
+            + (rows > 0 ? "rows:" + rows : "auto") + "|" + Number(settings.Style) + "|"
+            + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors) + "|av4"
+    }
+    function videoNeedsConvert() {
+        if (!settings.VideoEnabled)
+            return false
+        var source = String(settings.VideoLineSource || settings.VideoLoop || "")
+        if (!source)
+            return false
+        var key = videoConversionKey(source)
+        return String(settings.VideoLineKey || "") !== key
+            || (Number(settings.Style) === 3 && !String(settings.VideoGlyphIndex || ""))
+    }
     function save() {
+        if (!backend.testMode && root.videoNeedsConvert()) {
+            if (root.busy)
+                return
+            if (videoSocket.status !== WebSocket.Open) {
+                root.resultText = "Bridge is not ready for video conversion"
+                root.videoStatus = "Video conversion needs the bridge"
+                return
+            }
+            root.pendingVideoApply = true
+            root.convertVideo()
+            return
+        }
         root.videoStatus = ""
         root.busy = true
         root.busyHadEvent = false
@@ -194,22 +223,34 @@ Item {
                     root.lastVideoMs = Date.now() - root.videoStart
                     root.videoStart = 0
                 }
-                if (p.videoConverted && settings.Style === 3 && !p.videoGlyphIndex)
+                if (p.videoConverted && Number(settings.Style) === 3 && !p.videoGlyphIndex) {
+                    root.pendingVideoApply = false
                     finishWork(false, "Video index missing")
-                else
+                } else {
+                    if (!p.videoConverted)
+                        root.pendingVideoApply = false
                     finishWork(p.videoConverted, p.videoConverted ? "Video ready" : (p.message || "Video conversion failed"))
+                }
             }
             if (p.perf) {
                 root.wake = p.perf
                 root.perfFps = Number(p.perf.fps || 0)
             }
-            if (p.videoReady && !p.videoCache && (settings.Style !== 3 || p.videoGlyphIndex)) {
+            if (p.videoReady && (Number(settings.Style) !== 3 || p.videoGlyphIndex)
+                    && (!p.videoCache || root.busy || root.pendingVideoApply)) {
                 root.set("VideoLoop", p.videoReady)
-                root.set("VideoGlyphIndex", settings.Style === 3 ? p.videoGlyphIndex : "")
+                root.set("VideoGlyphIndex", Number(settings.Style) === 3 ? p.videoGlyphIndex : "")
                 root.set("VideoLineKey", p.videoLineKey || "")
                 root.set("VideoLineSource", p.source || settings.VideoLineSource)
                 root.set("VideoEnabled", true)
+                if (p.videoCache && root.busy)
+                    finishWork(true, "Video ready")
                 videoStatus = "Video converted. Apply to save."
+                if (root.pendingVideoApply) {
+                    root.pendingVideoApply = false
+                    root.videoStatus = ""
+                    Qt.callLater(function() { root.save() })
+                }
             }
         } catch (e) { videoStatus = "Invalid bridge response" }
     }
@@ -1230,7 +1271,7 @@ Item {
         var source = String(settings.VideoLineSource || settings.VideoLoop || "")
         if (!source || videoSocket.status !== WebSocket.Open) { videoStatus = "Bridge or source is not ready"; return }
         var rows = Number(settings.Rows)
-        var key = source + "|" + Number(settings.Columns) + "|" + (rows > 0 ? "rows:" + rows : "auto") + "|" + Number(settings.Style) + "|" + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors) + "|av4"
+        var key = videoConversionKey(source)
         videoStatus = "Converting…"
         root.busy = true; root.busyHadEvent = false; root.busyText = "Preparing video · " + baseName(source)
         busyFallback.restart()
