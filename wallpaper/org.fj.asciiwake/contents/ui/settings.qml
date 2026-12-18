@@ -27,6 +27,8 @@ Item {
     property var accentPreview: ({hex: "#7a173a", source: "Sakura accent"})
     property var recentImages: []
     property var recentVideos: []
+    property bool recentImagesExpanded: true
+    property bool recentVideosExpanded: true
     property bool deskAvailable: false
     property bool deskHidden: false
     property bool deskBusy: false
@@ -714,19 +716,52 @@ Item {
                         InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { root.set("Image", text) } }
                         AppButton { text: "Choose…"; onClicked: imageDialog.open() }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 6
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.preferredHeight: 24
                         visible: root.recentImages.length > 0
-                        Label { font.family: root.menuFont; text: "Recent"; color: "#80656e"; font.pixelSize: 10; Layout.preferredWidth: 50 }
-                        Repeater {
-                            model: root.recentImages
-                            RecentChip {
-                                visible: modelData.path !== settings.Image
-                                label: root.baseName(modelData.path)
-                                fullPath: modelData.path
-                                thumbSource: backend.thumbnailUrl(modelData.path, false)
-                                isVideo: false
-                                onClicked: root.restoreRecent(modelData, "image")
+                        color: "transparent"
+                        Row {
+                            id: recentImagesLabelRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Text {
+                                text: "Recent"; color: "#7a173a"; font.family: root.menuFont
+                                font.pixelSize: 13; font.bold: true; font.letterSpacing: 0.6
+                            }
+                            Text {
+                                text: root.recentImagesExpanded ? "▾" : "▸"
+                                color: "#7a173a"; font.family: root.menuFont; font.pixelSize: 12
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.recentImagesExpanded = !root.recentImagesExpanded
+                        }
+                    }
+                    Item {
+                        id: recentImagesTray
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.recentImagesExpanded ? recentImagesRow.implicitHeight : 0
+                        visible: root.recentImages.length > 0
+                        clip: true
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        RowLayout {
+                            id: recentImagesRow
+                            width: parent.width; spacing: 6
+                            x: root.recentImagesExpanded ? 0 : 28
+                            opacity: root.recentImagesExpanded ? 1 : 0
+                            Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Repeater {
+                                model: root.recentImages
+                                RecentChip {
+                                    visible: modelData.path !== settings.Image
+                                    label: root.baseName(modelData.path)
+                                    fullPath: modelData.path
+                                    thumbSource: backend.thumbnailUrl(modelData.path, false)
+                                    isVideo: false
+                                    onClicked: root.restoreRecent(modelData, "image")
+                                }
                             }
                         }
                     }
@@ -803,19 +838,52 @@ Item {
                         AppButton { text: "Choose…"; onClicked: videoDialog.open() }
                         AppButton { text: "Convert"; onClicked: convertVideo() }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 6
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.preferredHeight: 24
                         visible: root.recentVideos.length > 0
-                        Label { font.family: root.menuFont; text: "Recent"; color: "#80656e"; font.pixelSize: 10; Layout.preferredWidth: 50 }
-                        Repeater {
-                            model: root.recentVideos
-                            RecentChip {
-                                visible: modelData.path !== root.currentVideoPath()
-                                label: root.baseName(modelData.path)
-                                fullPath: modelData.path
-                                thumbSource: backend.thumbnailUrl(modelData.path, true)
-                                isVideo: true
-                                onClicked: root.restoreRecent(modelData, "video")
+                        color: "transparent"
+                        Row {
+                            id: recentVideosLabelRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Text {
+                                text: "Recent"; color: "#7a173a"; font.family: root.menuFont
+                                font.pixelSize: 13; font.bold: true; font.letterSpacing: 0.6
+                            }
+                            Text {
+                                text: root.recentVideosExpanded ? "▾" : "▸"
+                                color: "#7a173a"; font.family: root.menuFont; font.pixelSize: 12
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.recentVideosExpanded = !root.recentVideosExpanded
+                        }
+                    }
+                    Item {
+                        id: recentVideosTray
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: root.recentVideosExpanded ? recentVideosRow.implicitHeight : 0
+                        visible: root.recentVideos.length > 0
+                        clip: true
+                        Behavior on Layout.preferredHeight { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                        RowLayout {
+                            id: recentVideosRow
+                            width: parent.width; spacing: 6
+                            x: root.recentVideosExpanded ? 0 : 28
+                            opacity: root.recentVideosExpanded ? 1 : 0
+                            Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                            Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Repeater {
+                                model: root.recentVideos
+                                RecentChip {
+                                    visible: modelData.path !== root.currentVideoPath()
+                                    label: root.baseName(modelData.path)
+                                    fullPath: modelData.path
+                                    thumbSource: backend.thumbnailUrl(modelData.path, true)
+                                    isVideo: true
+                                    onClicked: root.restoreRecent(modelData, "video")
+                                }
                             }
                         }
                     }
