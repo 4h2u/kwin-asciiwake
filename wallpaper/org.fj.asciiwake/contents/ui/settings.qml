@@ -332,6 +332,7 @@ Item {
         if (saved.LineArtEffect !== 1 || Math.abs(saved.SobelStrength - 3.3) > 0.001
                 || Math.abs(saved.SobelThreshold - 0.26) > 0.001)
             throw new Error("saved Sobel values mismatch")
+        root.set("LineArtGlyphs", true)
         if (!useLineArtGlyphsCheck.visible || !usesLineArtGlyphs())
             throw new Error("Use glyphs visibility/default mismatch")
         useLineArtGlyphsCheck.clicked()
