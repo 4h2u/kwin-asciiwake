@@ -17,7 +17,7 @@
 
 </div>
 
-> *Work in progress — stable and working, still polishing a few edges.*
+> *Work in progress — stable and working, still polishing a few edges.Adding some features and doing hardening*
 
 Interactive colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin patch so a QML effect can composite with alpha. It does not replace `kwin`. It never writes to `/usr`. License: GPL-2.0-or-later. Tested on Arch and EndeavourOS; Plasma 6 itself is not tied to those two.
 
