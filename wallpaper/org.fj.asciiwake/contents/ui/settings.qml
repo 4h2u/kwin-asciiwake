@@ -672,11 +672,11 @@ Item {
             visible: root.tab === 1; color: "#ffffff"
             Image {
                 anchors.right: parent.right; anchors.bottom: parent.bottom
-                anchors.rightMargin: 16; anchors.bottomMargin: 8
-                width: 290; height: 225
-                source: "sakura-oni.svg"
+                anchors.rightMargin: 14; anchors.bottomMargin: 6
+                width: 250; height: 370
+                source: "sakura-illustration.png"
                 fillMode: Image.PreserveAspectFit
-                opacity: 0.42
+                opacity: 0.62
                 asynchronous: false
             }
             ColumnLayout {
