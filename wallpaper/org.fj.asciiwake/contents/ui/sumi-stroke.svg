@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original dry-brush / sumi-e meter stroke for ASCII Wake. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 24" fill="none">
+  <path d="M3 12 C20 8 40 10 65 9 C92 7 120 10 150 8 C190 6 226 9 263 8 C292 7 320 9 347 9 C365 9 382 11 397 12 C378 15 355 14 332 15 C300 17 267 14 236 16 C201 18 166 15 132 16 C100 17 69 15 39 16 C22 16 9 14 2 13 Z" fill="#7a173a" opacity=".9"/>
+  <path d="M2 12 C5 10 8 11 10 12 C8 14 4 14 2 12 Z" fill="#7a173a" opacity=".7"/>
+  <path d="M394 11 C397 11 399 12 400 13 C397 15 394 14 393 13 Z" fill="#7a173a" opacity=".7"/>
+  <g fill="#7a173a" opacity=".45">
+    <path d="M22 7 L42 8 L47 9 L20 9 Z"/>
+    <path d="M175 17 L218 15 L226 17 L180 19 Z"/>
+    <path d="M322 6 L351 8 L356 10 L318 8 Z"/>
+    <path d="M88 18 L112 18 L117 19 L87 19 Z"/>
+    <path d="M285 18 L302 17 L304 18 L286 19 Z"/>
+  </g>
+  <g fill="#e7a3b4" opacity=".6">
+    <circle cx="410" cy="15" r="1.6"/>
+    <circle cx="417" cy="9" r="1.1"/>
+  </g>
+</svg>

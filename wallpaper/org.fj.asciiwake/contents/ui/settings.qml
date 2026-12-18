@@ -378,11 +378,16 @@ Item {
             Text { font.family: root.menuFont; text: (jp.length ? jp + " / " : "") + en; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 1 }
             Text { font.family: root.menuFont; text: unavailable ? "—" : Math.round(value) + "%"; color: "#7a173a"; font.bold: true; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
         }
-        Rectangle {
-            Layout.fillWidth: true; height: 8; radius: 4; color: "#f7e3e8"
-            Rectangle {
+        Item {
+            Layout.fillWidth: true; height: 18
+            Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; height: 3; radius: 1; color: "#f0d7de" }
+            Image {
+                anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 width: parent.width * Math.min(1, Math.max(0, value / Math.max(1, max)))
-                height: parent.height; radius: 4; color: "#7a173a"
+                height: 18
+                source: "sumi-stroke.svg"
+                fillMode: Image.Stretch
+                opacity: 0.95
                 Behavior on width { NumberAnimation { duration: 220 } }
             }
         }
@@ -683,10 +688,17 @@ Item {
                 anchors.fill: parent; anchors.margins: 32; spacing: 14
                 RowLayout {
                     Layout.fillWidth: true; spacing: 34
-                    Rectangle {
-                        width: 168; height: 168; radius: 84; color: "#fff5f7"; border.color: "#7a173a"; border.width: 2
+                    Item {
+                        width: 186; height: 186
+                        Image {
+                            anchors.fill: parent
+                            source: "enso-circle.svg"
+                            fillMode: Image.PreserveAspectFit
+                            opacity: 0.9
+                            asynchronous: false
+                        }
                         Column {
-                            anchors.centerIn: parent; spacing: 4
+                            anchors.centerIn: parent; spacing: 3
                             Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: root.perfFps > 0 ? root.perfFps.toFixed(1) : "—"; color: "#7a173a"; font.pixelSize: 38; font.bold: true }
                             Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: "RENDER / FPS"; color: "#6b4a56"; font.pixelSize: 11; font.letterSpacing: 2 }
                             Text { font.family: root.menuFont; anchors.horizontalCenter: parent.horizontalCenter; text: "TICK " + (1000 / Math.max(8, Number(settings.PollMs))).toFixed(1) + " Hz"; color: "#80656e"; font.pixelSize: 10 }

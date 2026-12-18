@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original enso brush ring for ASCII Wake. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <g stroke="#7a173a" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M203 61 C173 25 113 18 70 47 C22 80 9 140 37 184 C64 226 126 236 171 214 C202 199 222 171 226 139" stroke-width="8"/>
+    <path d="M204 66 C174 32 114 25 73 54 C28 86 17 142 43 183 C68 222 123 231 167 211 C198 196 218 170 222 140" stroke-width="2.2" opacity=".65"/>
+    <path d="M206 72 C180 43 128 37 91 57" stroke-width="1.4" opacity=".7"/>
+    <path d="M50 203 C29 183 18 157 17 130" stroke-width="1.2" opacity=".55"/>
+    <path d="M226 139 C228 147 227 156 224 164" stroke-width="2.4" opacity=".8"/>
+    <path d="M229 132 C231 138 232 144 231 150" stroke-width="1" opacity=".5"/>
+  </g>
+  <g fill="#e7a3b4" opacity=".55">
+    <circle cx="218" cy="178" r="2.2"/>
+    <circle cx="205" cy="196" r="1.5"/>
+    <circle cx="228" cy="154" r="1.4"/>
+  </g>
+</svg>
