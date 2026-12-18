@@ -925,7 +925,12 @@ Item {
             required property var modelData
             required property int index
             width: ListView.view ? ListView.view.width : choiceRoot.width
-            text: String(modelData)
+            text: {
+                var role = choiceRoot.textRole
+                if (role && choiceItem.modelData !== null && typeof choiceItem.modelData === "object")
+                    return String(choiceItem.modelData[role] === undefined ? "" : choiceItem.modelData[role])
+                return String(choiceItem.modelData)
+            }
             highlighted: choiceRoot.highlightedIndex === index
             hoverEnabled: true
             background: Rectangle {
