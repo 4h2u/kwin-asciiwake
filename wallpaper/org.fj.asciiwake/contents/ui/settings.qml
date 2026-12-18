@@ -20,6 +20,8 @@ Item {
     property bool busyHadEvent: false
     property string testResult: ""
     property var styleItems: []
+    property int tab: 0
+    property string menuFont: backend.font()
     property int styleSelectionCount: {
         if (!ready) return 0
         var n = 0
@@ -155,14 +157,15 @@ Item {
     Keys.onEscapePressed: Qt.quit()
 
     component InputField: TextField {
-        color: "#26343c"
-        palette { base: "#ffffff"; text: "#26343c"; placeholderText: "#687780"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
-        background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
+        color: "#3d2730"
+        palette { base: "#ffffff"; text: "#3d2730"; placeholderText: "#80656e"; highlight: "#7a173a"; highlightedText: "#ffffff" }
+        background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
     }
     component AppButton: Button {
-        palette { button: "#f5f7fa"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
-        background: Rectangle { color: parent.checked ? "#e23b2f" : "#f5f7fa"; border.color: parent.checked ? "#e23b2f" : "#d5dde3"; radius: 1 }
-        contentItem: Text { text: parent.text; color: parent.checked ? "#ffffff" : "#26343c"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+        property bool selected: false
+        palette { button: "#fff7f9"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
+        background: Rectangle { color: parent.selected ? "#7a173a" : "#fff7f9"; border.color: parent.selected ? "#7a173a" : "#e5cbd2"; radius: 1 }
+        contentItem: Text { text: parent.text; color: parent.selected ? "#ffffff" : "#3d2730"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
     }
     component NumberField: RowLayout {
         property string label: ""
@@ -172,12 +175,12 @@ Item {
         property alias stepSize: spin.stepSize
         signal modified()
         Layout.fillWidth: true
-        Label { text: label; color: "#53616b"; Layout.preferredWidth: 132 }
+        Label { text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
         SpinBox {
             id: spin
             onValueChanged: if (root.ready) { parent.modified(); root.markDirty() }
-            palette { base: "#ffffff"; button: "#f5f7fa"; text: "#26343c"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
-            background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
+            palette { base: "#ffffff"; button: "#fff7f9"; text: "#3d2730"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
+            background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
         }
     }
     component HueSlider: RowLayout {
@@ -188,7 +191,7 @@ Item {
         property int to: 359
         signal modified()
         Layout.fillWidth: true
-        Label { text: label; color: "#53616b"; Layout.preferredWidth: 132 }
+        Label { text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
         Slider {
             id: hueSlider
             Layout.fillWidth: true
@@ -236,40 +239,40 @@ Item {
                 x: hueSlider.leftPadding + hueSlider.visualPosition * (hueSlider.availableWidth - width)
                 y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
                 width: 18; height: 18; radius: 9
-                color: "#ffffff"; border.color: "#e23b2f"; border.width: 2
+                color: "#ffffff"; border.color: "#7a173a"; border.width: 2
             }
         }
-        Label { text: hueSlider.value + "°"; color: "#53616b"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
+        Label { text: hueSlider.value + "°"; color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
     }
     component Check: CheckBox {
         onToggled: if (root.ready) root.markDirty()
         indicator: Rectangle {
-            width: 18; height: 18; color: parent.checked ? "#e23b2f" : "#ffffff"; border.color: "#9aabb5"; radius: 1
+            width: 18; height: 18; color: parent.checked ? "#7a173a" : "#ffffff"; border.color: "#c4a4ae"; radius: 1
             Text { anchors.centerIn: parent; text: parent.parent.checked ? "✓" : ""; color: "#ffffff"; font.bold: true }
         }
-        contentItem: Text { text: parent.text; color: "#26343c"; leftPadding: parent.indicator.width + 8; verticalAlignment: Text.AlignVCenter }
+        contentItem: Text { text: parent.text; color: "#3d2730"; leftPadding: parent.indicator.width + 8; verticalAlignment: Text.AlignVCenter }
     }
     component Choice: ComboBox {
         id: choiceRoot
         onActivated: if (root.ready) root.markDirty()
         Layout.fillWidth: true
-        palette { window: "#ffffff"; windowText: "#26343c"; base: "#ffffff"; text: "#26343c"; button: "#f5f7fa"; buttonText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
-        background: Rectangle { color: "#ffffff"; border.color: "#d5dde3"; radius: 1 }
-        contentItem: Text { text: parent.displayText; color: "#26343c"; leftPadding: 10; verticalAlignment: Text.AlignVCenter }
-        indicator: Text { text: "▾"; color: "#52616c"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
+        palette { window: "#ffffff"; windowText: "#3d2730"; base: "#ffffff"; text: "#3d2730"; button: "#fff7f9"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
+        background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
+        contentItem: Text { text: parent.displayText; color: "#3d2730"; leftPadding: 10; verticalAlignment: Text.AlignVCenter }
+        indicator: Text { text: "▾"; color: "#5c3144"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
         popup: Popup {
             y: choiceRoot.height
             width: choiceRoot.width
             implicitHeight: Math.min(320, contentItem.implicitHeight + 8)
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-            palette { window: "#ffffff"; windowText: "#26343c"; text: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
-            background: Rectangle { color: "#ffffff"; border.color: "#d5dde3" }
+            palette { window: "#ffffff"; windowText: "#3d2730"; text: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
+            background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2" }
             contentItem: ListView {
                 clip: true
                 implicitHeight: contentHeight
                 model: choiceRoot.popup.visible ? choiceRoot.delegateModel : null
                 currentIndex: choiceRoot.highlightedIndex
-                palette { text: "#26343c"; windowText: "#26343c"; highlight: "#e23b2f"; highlightedText: "#ffffff" }
+                palette { text: "#3d2730"; windowText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
                 ScrollIndicator.vertical: ScrollIndicator { }
             }
         }
@@ -279,42 +282,51 @@ Item {
         default property alias content: inner.data
         Layout.fillWidth: true
         spacing: 10
-        Text { text: title.toUpperCase(); color: "#9a3a34"; font.bold: true; font.letterSpacing: 2.2; font.pixelSize: 12 }
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#e4e8ee" }
+        Text { text: title.toUpperCase(); color: "#7a173a"; font.bold: true; font.letterSpacing: 2.2; font.pixelSize: 12 }
+        Rectangle { Layout.fillWidth: true; height: 1; color: "#f2dce1" }
         ColumnLayout { id: inner; Layout.fillWidth: true; spacing: 8 }
     }
 
-    Rectangle { anchors.fill: parent; color: "#d5e2ea" }
+    Rectangle { anchors.fill: parent; color: "#fbe7ea" }
 
     Rectangle {
         anchors.fill: parent
         anchors.margins: 24
         color: "#ffffff"
-        border.color: "#e4e8ee"
+        border.color: "#f2dce1"
         radius: 2
         Rectangle {
             id: header
             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-            height: 68
-            color: "#f7f9fb"
-            Text { anchors.centerIn: parent; text: "ASCII WAKE"; font.letterSpacing: 5; font.pixelSize: 20; font.bold: true; color: "#52616c" }
-            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 12; width: 62; height: 3; color: "#e23b2f" }
+            height: 106
+            color: "#fffafb"
+            Rectangle { x: 28; y: 20; width: 42; height: 42; radius: 21; color: "#7a173a"; Text { anchors.centerIn: parent; text: "朝"; color: "#ffffff"; font.pixelSize: 22 } }
+            Text { anchors.top: parent.top; anchors.topMargin: 16; anchors.horizontalCenter: parent.horizontalCenter; text: "ASCII WAKE"; font.letterSpacing: 5; font.pixelSize: 20; font.bold: true; color: "#5c3144" }
+            Text { anchors.top: parent.top; anchors.topMargin: 48; anchors.horizontalCenter: parent.horizontalCenter; text: "桜 · Sakura Editorial"; color: "#80656e"; font.pixelSize: 11; font.letterSpacing: 2 }
+            Row {
+                anchors.left: parent.left; anchors.leftMargin: 28; anchors.bottom: parent.bottom; anchors.bottomMargin: 8; spacing: 8
+                AppButton { text: "01 SETTINGS"; selected: root.tab === 0; onClicked: root.tab = 0 }
+                AppButton { text: "02 PERFORMANCE"; selected: root.tab === 1; onClicked: root.tab = 1 }
+            }
         }
         Rectangle {
             id: rail
             anchors.top: header.bottom; anchors.bottom: parent.bottom; anchors.right: parent.right
-            width: 58; color: "#f5f7fa"
-            border.color: "#e4e8ee"
-            Text { anchors.centerIn: parent; text: "設\n定"; color: "#e23b2f"; font.pixelSize: 22; font.letterSpacing: 4; horizontalAlignment: Text.AlignHCenter }
+            width: 58; color: "#fff7f9"
+            border.color: "#f2dce1"
+            Text { anchors.centerIn: parent; text: root.tab === 0 ? "01\n/\n02" : "02\n/\n02"; color: "#7a173a"; font.pixelSize: 16; font.letterSpacing: 3; horizontalAlignment: Text.AlignHCenter }
         }
+        Text { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "桜\nま\nつ\nり"; color: "#7a173a"; opacity: 0.42; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter }
+        Text { anchors.right: rail.left; anchors.bottom: footer.top; anchors.rightMargin: 24; anchors.bottomMargin: 10; text: "桜"; color: "#f8e8ec"; font.pixelSize: 150; opacity: 0.55 }
         ScrollView {
             anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
             clip: true
             contentWidth: availableWidth
+            visible: root.tab === 0
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
-                contentItem: Rectangle { color: "#b8c5cc"; radius: 2 }
-                background: Rectangle { color: "#eef2f5" }
+                contentItem: Rectangle { color: "#b993a0"; radius: 2 }
+                background: Rectangle { color: "#f8e8ec" }
             }
             ColumnLayout {
                 width: Math.max(100, parent.width - 56)
@@ -341,8 +353,8 @@ Item {
                                 onClicked: { root.set("Style", index) }
                                 background: Rectangle {
                                     id: cardBg
-                                    color: "#f5f7fa"
-                                    border.color: parent.selected ? "#e23b2f" : "#e4e8ee"
+                                    color: "#fff7f9"
+                                    border.color: parent.selected ? "#7a173a" : "#f2dce1"
                                     radius: 2
                                     clip: true
                                     Rectangle {
@@ -350,13 +362,13 @@ Item {
                                         anchors.top: parent.top
                                         anchors.bottom: parent.bottom
                                         width: cardBg.parent && cardBg.parent.selected ? cardBg.width : 0
-                                        color: "#e23b2f"
+                                        color: "#7a173a"
                                         Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
                                     }
                                 }
                                 contentItem: Text {
                                     text: parent.text
-                                    color: parent.selected ? "#ffffff" : "#33444e"
+                                    color: parent.selected ? "#ffffff" : "#3d2730"
                                     horizontalAlignment: Text.AlignHCenter
                                     verticalAlignment: Text.AlignVCenter
                                     wrapMode: Text.WordWrap
@@ -370,10 +382,22 @@ Item {
                         Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { root.set("RandomGlyphs", !settings.RandomGlyphs) } enabled: settings.Style === 0 || settings.Style === 2 }
                     }
                     RowLayout {
+                        Label { text: "Menu typeface"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice {
+                            id: fontChoice; Layout.preferredWidth: 360; model: backend.fonts(); textRole: "name"
+                            onActivated: backend.setFont(model[currentIndex].family)
+                            Component.onCompleted: {
+                                for (var i = 0; i < model.length; ++i)
+                                    if (model[i].family === backend.font()) currentIndex = i
+                            }
+                        }
+                        Text { text: "桜 · Sakura · ASCII 123"; color: "#3d2730"; font.family: root.menuFont; font.pixelSize: 16 }
+                    }
+                    RowLayout {
                         visible: settings.Style === 3
                         InputField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { root.set("LineBackground", text) } }
                         InputField { text: settings.LineEdge; onEditingFinished: { root.set("LineEdge", text) } }
-                        Label { text: "background / edges"; color: "#687780" }
+                        Label { text: "background / edges"; color: "#80656e" }
                     }
                     RowLayout {
                         NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 }
@@ -389,7 +413,7 @@ Item {
                         AppButton { text: "Choose…"; onClicked: videoDialog.open() }
                         AppButton { text: "Convert"; onClicked: convertVideo() }
                     }
-                    Text { text: videoStatus; color: "#9a3a34"; wrapMode: Text.WordWrap; visible: text.length > 0 }
+                    Text { text: videoStatus; color: "#7a173a"; wrapMode: Text.WordWrap; visible: text.length > 0 }
                 }
                 Section {
                     title: "Layout"
@@ -448,23 +472,32 @@ Item {
             }
         }
         Rectangle {
+            anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
+            visible: root.tab === 1; color: "#ffffff"
+            Column {
+                anchors.centerIn: parent; spacing: 12
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "02 PERFORMANCE"; color: "#7a173a"; font.bold: true; font.letterSpacing: 3 }
+                Text { text: "Live telemetry is active only while this tab is visible."; color: "#80656e" }
+            }
+        }
+        Rectangle {
             id: footer
             anchors.left: parent.left; anchors.right: rail.left; anchors.bottom: parent.bottom
-            height: 64; color: "#f7f9fb"
-            Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: "#e4e8ee" }
+            height: 64; color: "#fffafb"
+            Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: "#f2dce1" }
             RowLayout {
                 anchors.fill: parent; anchors.margins: 16
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: 5
-                    Text { text: root.busy ? root.busyText : (root.resultText || (dirty ? "Unsaved changes" : "All changes applied")); color: root.busy || dirty ? "#e23b2f" : "#687780"; Layout.fillWidth: true; elide: Text.ElideMiddle }
+                    Text { text: root.busy ? root.busyText : (root.resultText || (dirty ? "Unsaved changes" : "All changes applied")); color: root.busy || dirty ? "#7a173a" : "#80656e"; Layout.fillWidth: true; elide: Text.ElideMiddle }
                     ProgressBar {
                         visible: root.busy; indeterminate: true; Layout.fillWidth: true; Layout.preferredHeight: 5
-                        background: Rectangle { color: "#e4e8ee"; radius: 2 }
+                        background: Rectangle { color: "#f2dce1"; radius: 2 }
                         contentItem: Item {
                             id: progressTrack
                             clip: true
                             Rectangle {
-                                width: parent.width * 0.35; height: 5; color: "#e23b2f"; radius: 2
+                                width: parent.width * 0.35; height: 5; color: "#7a173a"; radius: 2
                                 SequentialAnimation on x {
                                     running: root.busy; loops: Animation.Infinite
                                     NumberAnimation { from: 0; to: progressTrack.width * 0.65; duration: 800 }
@@ -480,7 +513,7 @@ Item {
                     enabled: !root.busy
                     Layout.preferredWidth: 150
                     onClicked: save()
-                    background: Rectangle { color: "#e23b2f"; radius: 2 }
+                    background: Rectangle { color: "#7a173a"; radius: 2 }
                     contentItem: Text { text: parent.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 }
             }
@@ -520,6 +553,7 @@ Item {
         target: backend
         function onSaved() { root.dirty = false }
         function onStatusChanged(message) { if (message && message !== "Applied") root.videoStatus = message }
+        function onFontChanged(family) { root.menuFont = family }
     }
     Timer {
         id: busyFallback

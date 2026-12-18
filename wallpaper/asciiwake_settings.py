@@ -11,12 +11,15 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal, pyqtSlot, QUrl, QSize
 from PyQt6.QtCore import pyqtProperty
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtGui import QGuiApplication, QFont, QFontDatabase
 from PyQt6.QtQuick import QQuickView
 
 HOME = Path.home()
 APPLET = Path(os.environ.get("AW_TEST_CONFIG", HOME / ".config/plasma-org.kde.plasma.desktop-appletsrc"))
 TEST_SAVE = Path(os.environ.get("AW_TEST_SAVE", "")) if os.environ.get("AW_TEST_SAVE") else None
+UI_CONFIG = Path(os.environ.get("AW_TEST_UI_CONFIG", "/tmp/asciiwake-settings-ui-test.json"
+                                  if os.environ.get("AW_TEST_CONFIG") else
+                                  str(HOME / ".config/asciiwake-settings.json")))
 DEFAULTS = {
     "Image": "", "VideoEnabled": False, "VideoLoop": "", "VideoGlyphIndex": "",
     "VideoLineKey": "", "VideoLineSource": "", "Columns": 300, "Rows": 0,
@@ -94,6 +97,7 @@ def send_config_push() -> None:
 class Backend(QObject):
     statusChanged = pyqtSignal(str)
     saved = pyqtSignal()
+    fontChanged = pyqtSignal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -101,6 +105,28 @@ class Backend(QObject):
         self.test_mode = bool(os.environ.get("AW_TEST_CONFIG"))
         self.test_shot = os.environ.get("AW_TEST_SHOT", "")
         self.test_interactive = bool(os.environ.get("AW_TEST_INTERACTIVE"))
+        self.qtest_mode = bool(os.environ.get("AW_QTEST"))
+        self._fonts = []
+        font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
+        if not font_dir.is_dir():
+            font_dir = Path(__file__).resolve().parent / "org.fj.asciiwake/contents/ui/fonts"
+        for path in sorted(font_dir.glob("*.ttf")):
+            font_id = QFontDatabase.addApplicationFont(str(path))
+            for family in QFontDatabase.applicationFontFamilies(font_id):
+                self._fonts.append({"name": family, "family": family})
+        self._fonts += [
+            {"name": "Noto Sans JP (system)", "family": "Noto Sans CJK JP"},
+            {"name": "Noto Serif JP (system)", "family": "Noto Serif CJK JP"},
+        ]
+        available = [entry["family"] for entry in self._fonts]
+        self._font = "Shippori Mincho" if "Shippori Mincho" in available else "Noto Sans CJK JP"
+        try:
+            requested = json.loads(UI_CONFIG.read_text()).get("font", "")
+            if requested:
+                self._font = requested
+        except (OSError, ValueError, TypeError):
+            pass
+        QGuiApplication.setFont(QFont(self._font))
 
     @pyqtProperty(bool, constant=True)
     def testMode(self) -> bool:
@@ -109,6 +135,32 @@ class Backend(QObject):
     @pyqtProperty(str, constant=True)
     def testShot(self) -> str:
         return self.test_shot
+
+    @pyqtProperty(bool, constant=True)
+    def qtestMode(self) -> bool:
+        return self.qtest_mode
+
+    @pyqtProperty(bool, constant=True)
+    def testInteractive(self) -> bool:
+        return self.test_interactive
+
+    @pyqtSlot(result="QVariantList")
+    def fonts(self) -> list:
+        return self._fonts
+
+    @pyqtSlot(result=str)
+    def font(self) -> str:
+        return self._font
+
+    @pyqtSlot(str)
+    def setFont(self, family: str) -> None:
+        self._font = family
+        QGuiApplication.setFont(QFont(family))
+        UI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        temporary = UI_CONFIG.with_suffix(".tmp")
+        temporary.write_text(json.dumps({"font": family}), encoding="utf-8")
+        temporary.replace(UI_CONFIG)
+        self.fontChanged.emit(family)
 
     @pyqtSlot(str)
     def recordTestResult(self, text: str) -> None:
