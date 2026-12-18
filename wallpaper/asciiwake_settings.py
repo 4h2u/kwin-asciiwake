@@ -638,6 +638,31 @@ class Backend(QObject):
         write_ui_config({"accentMode": mode, "accentColor": target})
         return True
 
+    @staticmethod
+    def _recent_video_path(values: dict) -> str:
+        return str(values.get("VideoLineSource") or values.get("VideoLoop") or "")
+
+    def _record_recent(self, key: str, path: str, snapshot: dict) -> None:
+        if not path:
+            return
+        recents = read_ui_config().get(key, [])
+        if not isinstance(recents, list):
+            recents = []
+        recents = [entry for entry in recents
+                   if isinstance(entry, dict) and entry.get("path") != path]
+        recents.insert(0, {"path": path, "settings": snapshot})
+        write_ui_config({key: recents[:6]})
+
+    @pyqtSlot(result="QVariantList")
+    def recentImages(self) -> list:
+        entries = read_ui_config().get("recentImages", [])
+        return entries if isinstance(entries, list) else []
+
+    @pyqtSlot(result="QVariantList")
+    def recentVideos(self) -> list:
+        entries = read_ui_config().get("recentVideos", [])
+        return entries if isinstance(entries, list) else []
+
     @pyqtSlot(str, result=bool)
     def save(self, text: str) -> bool:
         try:
@@ -645,6 +670,14 @@ class Backend(QObject):
             if not isinstance(values, dict):
                 raise ValueError("config is not an object")
             values = {key: values.get(key, default) for key, default in DEFAULTS.items()}
+            old = read_config()
+            snapshot = {key: old.get(key, DEFAULTS[key]) for key in DEFAULTS}
+            old_image = str(old.get("Image") or "")
+            if old_image and old_image != str(values.get("Image") or ""):
+                self._record_recent("recentImages", old_image, snapshot)
+            old_video = self._recent_video_path(old)
+            if old_video and old_video != self._recent_video_path(values):
+                self._record_recent("recentVideos", old_video, snapshot)
             if TEST_SAVE:
                 TEST_SAVE.write_text(json.dumps(values, sort_keys=True), encoding="utf-8")
             else:

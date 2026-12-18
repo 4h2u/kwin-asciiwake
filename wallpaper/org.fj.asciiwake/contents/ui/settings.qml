@@ -25,6 +25,8 @@ Item {
     property string accentMode: "off"
     property string accentColor: "#7a173a"
     property var accentPreview: ({hex: "#7a173a", source: "Sakura accent"})
+    property var recentImages: []
+    property var recentVideos: []
     property bool deskAvailable: false
     property bool deskHidden: false
     property bool deskBusy: false
@@ -79,8 +81,30 @@ Item {
             return
         }
         root.refreshAccentPreview()
+        root.refreshRecents()
     }
     function baseName(path) { return String(path || "").split("/").pop() }
+    function refreshRecents() {
+        root.recentImages = backend.recentImages()
+        root.recentVideos = backend.recentVideos()
+    }
+    function currentVideoPath() {
+        return String(settings.VideoLineSource || settings.VideoLoop || "")
+    }
+    function restoreRecent(entry, kind) {
+        if (root.busy || !entry || !entry.path)
+            return
+        var next = Object.assign({}, entry.settings || {})
+        if (kind === "image") {
+            next.Image = entry.path
+        } else {
+            next.VideoLineSource = entry.path
+            next.VideoLoop = entry.path
+        }
+        root.settings = next
+        root.commit()
+        save()
+    }
     function normalizeAccent(value) {
         var text = String(value || "").trim()
         if (text.length === 7 && text.charAt(0) === "#" && /^[0-9A-Fa-f]{6}$/.test(text.substring(1)))
@@ -249,6 +273,7 @@ Item {
         root.accentMode = backend.accentMode()
         root.accentColor = backend.accentColor()
         root.refreshAccentPreview()
+        root.refreshRecents()
         root.refreshDeskClear()
         root.refreshOutline()
         if (backend.testTab === 1)
@@ -299,6 +324,28 @@ Item {
         palette { button: "#fff7f9"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
         background: Rectangle { color: parent.selected ? "#7a173a" : "#fff7f9"; border.color: parent.selected ? "#7a173a" : "#e5cbd2"; radius: 1 }
         contentItem: Text { text: parent.text; color: parent.selected ? "#ffffff" : "#3d2730"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+    }
+    component RecentChip: Rectangle {
+        id: recentChip
+        property string label: ""
+        property string fullPath: ""
+        signal clicked()
+        implicitWidth: 104; implicitHeight: 22; radius: 2
+        color: chipMouse.containsMouse ? "#f2dce1" : "#fff7f9"
+        border.color: "#e5cbd2"
+        Text {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: 7; anchors.rightMargin: 7
+            text: recentChip.label; color: "#5c3144"; font.family: root.menuFont; font.pixelSize: 11
+            elide: Text.ElideMiddle; horizontalAlignment: Text.AlignHCenter
+        }
+        MouseArea {
+            id: chipMouse
+            anchors.fill: parent; hoverEnabled: true
+            onClicked: recentChip.clicked()
+        }
+        ToolTip.visible: chipMouse.containsMouse
+        ToolTip.text: recentChip.fullPath
     }
     component NumberField: RowLayout {
         property string label: ""
@@ -616,6 +663,20 @@ Item {
                         InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { root.set("Image", text) } }
                         AppButton { text: "Choose…"; onClicked: imageDialog.open() }
                     }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 6
+                        visible: root.recentImages.length > 0
+                        Label { font.family: root.menuFont; text: "Recent"; color: "#80656e"; font.pixelSize: 10; Layout.preferredWidth: 50 }
+                        Repeater {
+                            model: root.recentImages
+                            RecentChip {
+                                visible: modelData.path !== settings.Image
+                                label: root.baseName(modelData.path)
+                                fullPath: modelData.path
+                                onClicked: root.restoreRecent(modelData, "image")
+                            }
+                        }
+                    }
                     GridLayout {
                         Layout.fillWidth: true; columns: 4
                         Repeater {
@@ -688,6 +749,20 @@ Item {
                         InputField { Layout.fillWidth: true; text: settings.VideoLineSource || settings.VideoLoop; placeholderText: "/path/to/video.mp4"; onEditingFinished: { root.set("VideoLineSource", text); root.set("VideoLoop", text) } }
                         AppButton { text: "Choose…"; onClicked: videoDialog.open() }
                         AppButton { text: "Convert"; onClicked: convertVideo() }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 6
+                        visible: root.recentVideos.length > 0
+                        Label { font.family: root.menuFont; text: "Recent"; color: "#80656e"; font.pixelSize: 10; Layout.preferredWidth: 50 }
+                        Repeater {
+                            model: root.recentVideos
+                            RecentChip {
+                                visible: modelData.path !== root.currentVideoPath()
+                                label: root.baseName(modelData.path)
+                                fullPath: modelData.path
+                                onClicked: root.restoreRecent(modelData, "video")
+                            }
+                        }
                     }
                     Text { font.family: root.menuFont; text: videoStatus; color: "#7a173a"; wrapMode: Text.WordWrap; visible: text.length > 0 }
                 }
