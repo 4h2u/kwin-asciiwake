@@ -666,7 +666,41 @@ Item {
         }
         Rectangle {
             anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
-            visible: root.tab === 1; color: "#ffffff"
+            visible: root.tab === 1; color: "transparent"
+            Canvas {
+                id: seigaiha
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                height: 150
+                opacity: 0.75
+                clip: true
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.strokeStyle = "#eed2da";
+                    ctx.lineWidth = 2;
+                    var r = 32, stepY = 16;
+                    for (var row = 0; row < Math.ceil(height / stepY) + 2; row++) {
+                        var y = height - row * stepY;
+                        var offset = (row % 2 === 0) ? 0 : r;
+                        for (var x = -r * 2 + offset; x < width + r * 2; x += r * 2) {
+                            for (var k = 0; k < 3; k++) {
+                                ctx.beginPath();
+                                ctx.arc(x, y, r - k * 8, Math.PI, 2 * Math.PI, false);
+                                ctx.stroke();
+                            }
+                        }
+                    }
+                }
+                onWidthChanged: requestPaint()
+            }
+            Text {
+                anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 18
+                text: "桜"
+                color: "#f6dbe2"
+                opacity: 0.55
+                font.pixelSize: 190
+                font.family: "Shippori Mincho"
+            }
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 36; spacing: 22
                 RowLayout {
@@ -693,8 +727,8 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 8
                         Text { font.family: root.menuFont; text: "CONVERT"; color: "#7a173a"; font.bold: true; font.letterSpacing: 2; font.pixelSize: 11 }
-                        Text { font.family: root.menuFont; text: Image   + (root.lastImageMs >= 0 ? Math.round(root.lastImageMs) + " ms" : "—"); color: "#3d2730" }
-                        Text { font.family: root.menuFont; text: Video   + (root.lastVideoMs >= 0 ? (root.lastVideoMs / 1000).toFixed(2) + " s" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "Image  " + (root.lastImageMs >= 0 ? Math.round(root.lastImageMs) + " ms" : "—"); color: "#3d2730" }
+                        Text { font.family: root.menuFont; text: "Video  " + (root.lastVideoMs >= 0 ? (root.lastVideoMs / 1000).toFixed(2) + " s" : "—"); color: "#3d2730" }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 8
