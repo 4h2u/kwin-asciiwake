@@ -968,8 +968,36 @@ Item {
                     }
                     RowLayout {
                         visible: settings.Style === 3
-                        InputField { text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { root.set("LineBackground", text) } }
-                        InputField { text: settings.LineEdge; onEditingFinished: { root.set("LineEdge", text) } }
+                        Rectangle {
+                            width: 28; height: 28; radius: 1
+                            color: String(settings.LineBackground || "#ffffff")
+                            border.color: "#c4a4ae"
+                            MouseArea {
+                                anchors.fill: parent; hoverEnabled: true
+                                onClicked: {
+                                    lineBackgroundDialog.selectedColor = String(settings.LineBackground || "#ffffff")
+                                    lineBackgroundDialog.open()
+                                }
+                                ToolTip.visible: containsMouse
+                                ToolTip.text: "Choose line background color"
+                            }
+                        }
+                        InputField { Layout.preferredWidth: 96; text: settings.LineBackground; inputMethodHints: Qt.ImhLatinOnly; onEditingFinished: { root.set("LineBackground", text) } }
+                        Rectangle {
+                            width: 28; height: 28; radius: 1
+                            color: String(settings.LineEdge || "#000000")
+                            border.color: "#c4a4ae"
+                            MouseArea {
+                                anchors.fill: parent; hoverEnabled: true
+                                onClicked: {
+                                    lineEdgeDialog.selectedColor = String(settings.LineEdge || "#000000")
+                                    lineEdgeDialog.open()
+                                }
+                                ToolTip.visible: containsMouse
+                                ToolTip.text: "Choose line edge color"
+                            }
+                        }
+                        InputField { Layout.preferredWidth: 96; text: settings.LineEdge; onEditingFinished: { root.set("LineEdge", text) } }
                         Label { font.family: root.menuFont; text: "background / edges"; color: "#80656e" }
                     }
                     RowLayout {
@@ -1328,6 +1356,18 @@ Item {
         title: "System accent color"
         selectedColor: root.accentColor
         onAccepted: { root.accentColor = selectedColor.toString().toLowerCase(); root.markDirty() }
+    }
+    ColorDialog {
+        id: lineBackgroundDialog
+        title: "Line background"
+        selectedColor: String(settings.LineBackground || "#ffffff")
+        onAccepted: root.set("LineBackground", selectedColor.toString().toLowerCase())
+    }
+    ColorDialog {
+        id: lineEdgeDialog
+        title: "Line edges"
+        selectedColor: String(settings.LineEdge || "#000000")
+        onAccepted: root.set("LineEdge", selectedColor.toString().toLowerCase())
     }
     FileDialog {
         id: imageDialog
