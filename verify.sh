@@ -77,6 +77,11 @@ if [[ -f "$wall_main" ]] && grep -q 'contextualActions' "$wall_main"; then
 else
   bad "desktop context-menu action missing from main.qml: $wall_main"
 fi
+if [[ -x "$PREFIX/bin/deskclear" && -f "$HOME/.local/share/applications/deskclear.desktop" ]]; then
+  ok "Desk Clear"
+else
+  bad "Desk Clear tool missing"
+fi
 if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]]; then
   ok "Bridge"
 else

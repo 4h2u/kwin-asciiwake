@@ -7,6 +7,7 @@ import importlib.util
 from importlib.machinery import SourceFileLoader
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -232,6 +233,7 @@ class Backend(QObject):
         self._accent_engine = None
         self._accent_engine_loaded = False
         self._accent_backup_done = False
+        self._deskclear_message = ""
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
             font_dir = Path(__file__).resolve().parent / "org.fj.asciiwake/contents/ui/fonts"
@@ -509,6 +511,55 @@ class Backend(QObject):
             return True
         except (Exception, SystemExit):
             return False
+
+    @staticmethod
+    def deskclear_path():
+        candidates = [HOME / ".local/bin/deskclear"]
+        found = shutil.which("deskclear")
+        if found:
+            candidates.append(Path(found))
+        for path in candidates:
+            if path.is_file() and os.access(path, os.X_OK):
+                return path
+        return None
+
+    @pyqtSlot(result=bool)
+    def deskClearAvailable(self) -> bool:
+        return self.deskclear_path() is not None
+
+    @pyqtSlot(result=bool)
+    def deskClearHidden(self) -> bool:
+        path = self.deskclear_path()
+        if path is None:
+            return False
+        try:
+            result = subprocess.run([str(path), "status"], capture_output=True,
+                                    text=True, timeout=5, check=False)
+            return result.returncode == 0 and result.stdout.strip().lower() == "hidden"
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    @pyqtSlot(result=bool)
+    def toggleDeskClear(self) -> bool:
+        path = self.deskclear_path()
+        if path is None:
+            self._deskclear_message = "Desk Clear tool is not installed"
+            return False
+        try:
+            result = subprocess.run([str(path), "toggle"], capture_output=True,
+                                    text=True, timeout=120, check=False)
+            output = (result.stdout or result.stderr or "").strip()
+            hidden = self.deskClearHidden()
+            self._deskclear_message = (f"Desktop icons {'hidden' if hidden else 'shown'}"
+                                       if result.returncode == 0 else (output or "Desk Clear failed"))
+            return result.returncode == 0
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._deskclear_message = f"Desk Clear failed: {exc}"
+            return False
+
+    @pyqtSlot(result=str)
+    def deskClearMessage(self) -> str:
+        return self._deskclear_message
 
     @pyqtSlot(str, str, result=bool)
     def applyAccent(self, mode: str, color: str) -> bool:

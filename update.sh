@@ -139,6 +139,8 @@ for f in "${changed[@]}"; do
       ;;
     wallpaper/*)
       need_wall=1; need_bridge=1 ;;
+    deskclear/*)
+      need_wall=1 ;;
     update.sh|check-update.sh)
       install -Dm755 "$SOURCE/$f" "$SHARE/$f" ;;
     README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md)
@@ -172,6 +174,9 @@ install -Dm755 "$SOURCE/wallpaper/glyph_random.py" "$SHARE/bridge/glyph_random.p
 install -Dm755 "$SOURCE/wallpaper/video_convert.py" "$SHARE/bridge/video_convert.py"
 install -Dm755 "$SOURCE/wallpaper/asciiwake_settings.py" "$PREFIX/bin/asciiwake-settings"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-settings.desktop" "$HOME/.local/share/applications/asciiwake-settings.desktop"
+rm -f "$PREFIX/bin/deskclear"
+install -Dm755 "$SOURCE/deskclear/deskclear" "$PREFIX/bin/deskclear"
+install -Dm644 "$SOURCE/deskclear/deskclear.desktop" "$HOME/.local/share/applications/deskclear.desktop"
 install -Dm755 "$SOURCE/wallpaper/grade.py" "$SHARE/bridge/grade.py"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$SOURCE/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"

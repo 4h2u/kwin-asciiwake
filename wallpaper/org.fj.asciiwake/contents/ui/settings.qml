@@ -25,6 +25,10 @@ Item {
     property string accentMode: "off"
     property string accentColor: "#7a173a"
     property var accentPreview: ({hex: "#7a173a", source: "Sakura accent"})
+    property bool deskAvailable: false
+    property bool deskHidden: false
+    property bool deskBusy: false
+    property string deskMessage: ""
     property var perf: ({})
     property real perfFps: 0
     property var wake: ({})
@@ -81,6 +85,23 @@ Item {
     }
     function refreshAccentPreview() {
         root.accentPreview = backend.wallpaperAccent(String(settings.Image || ""))
+    }
+    function refreshDeskClear() {
+        root.deskAvailable = backend.deskClearAvailable()
+        root.deskHidden = backend.deskClearHidden()
+    }
+    function toggleDeskClear() {
+        if (!root.deskAvailable || root.deskBusy)
+            return
+        root.deskBusy = true
+        root.deskMessage = "Toggling desktop icons…"
+        deskToggleDelay.restart()
+    }
+    function finishDeskClear() {
+        var ok = backend.toggleDeskClear()
+        root.deskBusy = false
+        root.deskHidden = backend.deskClearHidden()
+        root.deskMessage = backend.deskClearMessage() || (ok ? (root.deskHidden ? "Desktop icons hidden" : "Desktop icons shown") : "Desk Clear failed")
     }
     function syncPerfWatch() {
         if (videoSocket.status === WebSocket.Open)
@@ -207,6 +228,7 @@ Item {
         root.accentMode = backend.accentMode()
         root.accentColor = backend.accentColor()
         root.refreshAccentPreview()
+        root.refreshDeskClear()
         if (backend.testTab === 1)
             root.tab = 1
         styleItems = [styleRepeater.itemAt(0), styleRepeater.itemAt(1), styleRepeater.itemAt(2), styleRepeater.itemAt(3)]
@@ -739,6 +761,31 @@ Item {
                         color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
                     }
                 }
+                Section {
+                    title: "Desk Clear"
+                    RowLayout {
+                        Label { font.family: root.menuFont; text: "Desktop icons"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Label { font.family: root.menuFont; text: root.deskHidden ? "Hidden" : "Shown"; color: "#3d2730" }
+                        Item { Layout.fillWidth: true }
+                        AppButton {
+                            text: root.deskBusy ? "Working…" : (root.deskHidden ? "Show icons" : "Hide icons")
+                            enabled: root.deskAvailable && !root.deskBusy
+                            onClicked: root.toggleDeskClear()
+                        }
+                    }
+                    Text {
+                        font.family: root.menuFont
+                        text: "Hide folders and loose files on the desktop; panels and widgets stay. Toggling restarts plasmashell once. Uses the bundled deskclear tool."
+                        color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                    }
+                    Text {
+                        visible: root.deskMessage.length > 0
+                        font.family: root.menuFont
+                        text: root.deskMessage
+                        color: "#7a173a"
+                        font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                    }
+                }
                 Item { Layout.preferredHeight: 8 }
             }
         }
@@ -861,6 +908,12 @@ Item {
         MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 6; z: 20; onPressed: backend.startMove() }
+    }
+    Timer {
+        id: deskToggleDelay
+        interval: 50
+        repeat: false
+        onTriggered: root.finishDeskClear()
     }
     ColorDialog {
         id: accentColorDialog

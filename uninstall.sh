@@ -60,6 +60,8 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
     "$PREFIX/bin/kwin-asciiwake-update"
     "$PREFIX/bin/asciiwake-settings"
     "$HOME/.local/share/applications/asciiwake-settings.desktop"
+    "$PREFIX/bin/deskclear"
+    "$HOME/.local/share/applications/deskclear.desktop"
   )
 fi
 
