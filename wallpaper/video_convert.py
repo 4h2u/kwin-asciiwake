@@ -53,6 +53,11 @@ def main() -> int:
                     help="line art: 0 Contour (DoG), 1 Sobel Lines")
     ap.add_argument("--sobel-strength", type=float, default=1.2)
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
+    ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,
+                    default=True, help="glyph-index line art; --no-line-art-glyphs writes coloured masks")
+    ap.add_argument("--line-direct-out", default="")
+    ap.add_argument("--line-background", default="#ffffff")
+    ap.add_argument("--line-edge", default="#000000")
     args = ap.parse_args()
 
     ffmpeg = shutil.which("ffmpeg")
@@ -97,11 +102,16 @@ def main() -> int:
         return done.returncode
     print(f"{out}: {args.cols}x{args.rows} @ {args.fps} fps")
     if args.line_art:
-        if not args.line_index_out:
+        direct = not args.line_art_glyphs
+        if not direct and not args.line_index_out:
             print("--line-index-out fehlt", file=sys.stderr)
             return 2
+        if direct and not args.line_direct_out:
+            print("--line-direct-out fehlt", file=sys.stderr)
+            return 2
         import numpy as np
-        from glyph_edges import fast_line_ids
+        from glyph_edges import fast_line_ids, line_art_mask
+        from glyph_sets import normalize_color
 
         cols, rows = max(8, args.cols), max(8, args.rows)
         fps = max(1, min(30, args.fps))
@@ -114,11 +124,17 @@ def main() -> int:
             decode += ["-t", f"{args.duration:.3f}"]
         decode += ["-vf", f"fps={fps},scale={aw}:{ah}:flags=area",
                    "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+        direct_path = args.line_direct_out if direct else args.line_index_out
+        direct_background = normalize_color(args.line_background, "#ffffff")
+        direct_edge = normalize_color(args.line_edge, "#000000")
+        direct_bg = tuple(int(direct_background[i:i + 2], 16) for i in (1, 3, 5))
+        direct_ink = tuple(int(direct_edge[i:i + 2], 16) for i in (1, 3, 5))
         encoder = subprocess.Popen([
             ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-            "-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{cols}x{rows}",
+            "-f", "rawvideo", "-pix_fmt", "rgb24" if direct else "gray",
+            "-s", f"{aw}x{ah}" if direct else f"{cols}x{rows}",
             "-r", str(fps), "-i", "-", "-c:v", "libwebp_anim",
-            "-lossless", "1", "-loop", "0", str(args.line_index_out),
+            "-lossless", "1", "-loop", "0", direct_path,
         ], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         decoder = subprocess.Popen(decode, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         frame_size = aw * ah * 3
@@ -131,12 +147,21 @@ def main() -> int:
                 if len(raw) != frame_size:
                     raise RuntimeError("unvollstaendiger Video-Frame")
                 rgb = np.frombuffer(raw, dtype=np.uint8).reshape(ah, aw, 3)
-                ids = fast_line_ids(
-                    rgb, cols, rows, threshold=args.edge_threshold,
-                    line_art_effect=args.line_art_effect,
-                    sobel_strength=args.sobel_strength,
-                    sobel_threshold=args.sobel_threshold)
-                encoder.stdin.write(ids.tobytes())
+                if direct:
+                    mask = line_art_mask(
+                        rgb, args.edge_threshold, args.line_art_effect,
+                        args.sobel_strength, args.sobel_threshold)
+                    pixels = np.empty((ah, aw, 3), dtype=np.uint8)
+                    pixels[:] = direct_bg
+                    pixels[mask] = direct_ink
+                    encoder.stdin.write(pixels.tobytes())
+                else:
+                    ids = fast_line_ids(
+                        rgb, cols, rows, threshold=args.edge_threshold,
+                        line_art_effect=args.line_art_effect,
+                        sobel_strength=args.sobel_strength,
+                        sobel_threshold=args.sobel_threshold)
+                    encoder.stdin.write(ids.tobytes())
                 frames += 1
         finally:
             decoder.stdout.close()
@@ -149,7 +174,7 @@ def main() -> int:
         if not frames or encode_status != 0:
             print(f"Line-art Video fehlgeschlagen: {decode_error or encode_error}", file=sys.stderr)
             return 2
-        print(f"{args.line_index_out}: {frames} monochrome edge-index frames")
+        print(f"{direct_path}: {frames} {'direct line-mask' if direct else 'monochrome edge-index'} frames")
     return 0
 
 

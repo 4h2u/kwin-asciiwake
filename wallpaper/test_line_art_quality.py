@@ -12,7 +12,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from glyph_edges import (
     convert_array, edge_overrides, fast_line_ids, index_stamp, line_art_ids,
-    line_art_ids_2x, line_art_mask, rasterize, sobel_line_mask,
+    line_art_ids_2x, line_art_mask, rasterize, render_line_mask, sobel_line_mask,
 )
 
 
@@ -131,6 +131,28 @@ def test_sobel_static_cache_plumbing() -> None:
     assert ":sobel:3.3:0.26" in index_stamp(
         3, 17, 3, 8, line_art_effect=1,
         sobel_strength=3.3, sobel_threshold=0.26)
+    assert index_stamp(3, 17, 3, 8, line_art_glyphs=False).endswith(":direct\n")
+    assert index_stamp(3, 17, 3, 8) == index_stamp(
+        3, 17, 3, 8, line_art_glyphs=True)
+
+
+def test_direct_line_mask_colors_without_glyphs() -> None:
+    background = (251, 231, 234)
+    ink = (122, 23, 58)
+    flat = np.full((64, 64, 3), 127, dtype=np.uint8)
+    flat_grid = convert_array(flat, 4, 4, line_art=True, line_art_effect=1)
+    flat_grid.atlas = None
+    flat_image = render_line_mask(flat_grid, 64, 64, background, ink)
+    assert {tuple(p) for p in np.asarray(flat_image).reshape(-1, 3)} == {background}
+
+    grid = convert_array(_step_image(), 4, 4, line_art=True, line_art_effect=1)
+    grid.atlas = None
+    direct = np.asarray(render_line_mask(grid, 64, 64, background, ink))
+    assert grid.line_mask is not None and grid.line_mask.any()
+    assert np.all(direct[grid.line_mask] == ink)
+    assert np.all(direct[~grid.line_mask] == background)
+    direct_colors = {tuple(p) for p in direct.reshape(-1, 3)}
+    assert direct_colors == {background, ink}
 
 
 def test_sobel_bridge_cache_hash() -> None:
@@ -153,21 +175,40 @@ def test_sobel_bridge_cache_hash() -> None:
         sys.modules["dbus_next"] = dbus
         sys.modules["dbus_next.aio"] = aio
         sys.modules["dbus_next.service"] = service
-    from asciiwake_bridge import state_hash
+    import asciiwake_bridge as bridge
 
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "source.png"
         source.write_bytes(b"temporary test source")
-        default_hash = state_hash(str(source), style=3)
-        assert default_hash == state_hash(
+        default_hash = bridge.state_hash(str(source), style=3)
+        assert default_hash == bridge.state_hash(
             str(source), style=3, line_art_effect=0,
             sobel_strength=4.0, sobel_threshold=0.9)
-        sobel_hash = state_hash(str(source), style=3, line_art_effect=1)
+        sobel_hash = bridge.state_hash(str(source), style=3, line_art_effect=1)
         assert sobel_hash != default_hash
-        assert sobel_hash != state_hash(str(source), style=3, line_art_effect=1,
-                                        sobel_strength=3.3)
-        assert sobel_hash != state_hash(str(source), style=3, line_art_effect=1,
-                                        sobel_threshold=0.26)
+        assert sobel_hash != bridge.state_hash(str(source), style=3, line_art_effect=1,
+                                               sobel_strength=3.3)
+        assert sobel_hash != bridge.state_hash(str(source), style=3, line_art_effect=1,
+                                               sobel_threshold=0.26)
+        assert default_hash == bridge.state_hash(str(source), style=3,
+                                                 line_art_glyphs=True)
+        assert default_hash != bridge.state_hash(str(source), style=3,
+                                                 line_art_glyphs=False)
+
+        old_plugin = bridge.PLUGIN
+        try:
+            bridge.PLUGIN = Path(tmp)
+            direct_loop = Path(tmp) / "direct.webp"
+            direct_loop.write_bytes(b"direct video")
+            bridge.save_video_cache("direct-key", source, direct_loop, None, True)
+            cached = bridge.load_video_cache("direct-key")
+            assert cached is not None and cached["direct"] is True
+            payload = bridge.cache_video_payload(cached)
+            assert payload["videoDirect"] is True
+            assert payload["videoReady"] == str(direct_loop)
+            assert payload["videoGlyphIndex"] == ""
+        finally:
+            bridge.PLUGIN = old_plugin
 
 
 if __name__ == "__main__":
@@ -177,5 +218,6 @@ if __name__ == "__main__":
     test_sobel_threshold_and_strength()
     test_sobel_selection_preserves_dog_and_line_only_mapping()
     test_sobel_static_cache_plumbing()
+    test_direct_line_mask_colors_without_glyphs()
     test_sobel_bridge_cache_hash()
     print("line-art crossings, DoG/Sobel selection, and cache plumbing OK")

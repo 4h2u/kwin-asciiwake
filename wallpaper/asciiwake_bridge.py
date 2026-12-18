@@ -124,17 +124,21 @@ def load_video_cache(key: str) -> dict | None:
                 or int(data["mtime_ns"]) != stat.st_mtime_ns
                 or int(data["size"]) != stat.st_size):
             return None
-        if not Path(data["loop"]).is_file() or not Path(data["index"]).is_file():
+        if not Path(data["loop"]).is_file():
+            return None
+        if not data.get("direct", False) and not Path(data["index"]).is_file():
             return None
         return data
     except (OSError, KeyError, ValueError, TypeError, json.JSONDecodeError):
         return None
 
 
-def save_video_cache(key: str, source: Path, loop: Path, index: Path) -> dict:
+def save_video_cache(key: str, source: Path, loop: Path, index: Path | None,
+                     direct: bool = False) -> dict:
     stat = source.stat()
     data = {"key": key, "source": str(source), "mtime_ns": stat.st_mtime_ns,
-            "size": stat.st_size, "loop": str(loop), "index": str(index)}
+            "size": stat.st_size, "loop": str(loop),
+            "index": str(index) if index else "", "direct": direct}
     target = PLUGIN / "video-cache.json"
     temporary = PLUGIN / "video-cache.json.tmp"
     temporary.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
@@ -145,12 +149,14 @@ def save_video_cache(key: str, source: Path, loop: Path, index: Path) -> dict:
 def cache_video_payload(data: dict) -> dict:
     return {"videoCache": True, "videoReady": data["loop"],
             "videoGlyphIndex": data["index"], "videoLineKey": data["key"],
-            "source": data["source"]}
+            "videoDirect": data.get("direct", False), "source": data["source"]}
 
 
-def prune_video_files(loop: Path, index: Path, mask: Path) -> None:
+def prune_video_files(loop: Path, index: Path, mask: Path,
+                      direct: Path | None = None) -> None:
     for pattern, current in (("video-loop-*.webp", loop),
                              ("video-line-index-*.webp", index),
+                             ("video-line-direct-*.webp", direct),
                              ("video-mask-*.png", mask)):
         files = sorted(PLUGIN.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True)
         kept_previous = False
@@ -428,6 +434,14 @@ def clamp_sobel_threshold(value) -> float:
     return max(0.0, min(1.0, threshold)) if math.isfinite(threshold) else 0.12
 
 
+def clamp_line_art_glyphs(value) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return value.strip().lower() not in ("false", "0", "off", "no")
+    return bool(value)
+
+
 def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                brightness: int = 0, cols: int = 300, rects: int = 18, real: int = 50,
                nonce: int = 0, style: int = 0, rows: int = 0,
@@ -436,7 +450,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                   random_glyphs: bool = False, pixel_width: int = 0,
                   pixel_height: int = 0, line_background: str = "#ffffff",
                   line_edge: str = "#000000", line_art_effect: int = 0,
-                  sobel_strength: float = 1.2, sobel_threshold: float = 0.12) -> str:
+                  sobel_strength: float = 1.2, sobel_threshold: float = 0.12,
+                  line_art_glyphs: bool = True) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
@@ -469,6 +484,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
         if clamp_line_art_effect(line_art_effect) == 1:
             base += (f":sobel:{clamp_sobel_strength(sobel_strength):.6g}"
                      f":{clamp_sobel_threshold(sobel_threshold):.6g}")
+        if not clamp_line_art_glyphs(line_art_glyphs):
+            base += ":direct"
     if contrast or hue or saturation or brightness:
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
@@ -486,7 +503,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                        pixel_height: int = 0, line_background: str = "#ffffff",
                        line_edge: str = "#000000", line_art_effect: int = 0,
                        sobel_strength: float = 1.2,
-                       sobel_threshold: float = 0.12) -> tuple[bool, str]:
+                       sobel_threshold: float = 0.12,
+                       line_art_glyphs: bool = True) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -501,6 +519,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     line_art_effect = clamp_line_art_effect(line_art_effect)
     sobel_strength = clamp_sobel_strength(sobel_strength)
     sobel_threshold = clamp_sobel_threshold(sobel_threshold)
+    line_art_glyphs = clamp_line_art_glyphs(line_art_glyphs)
     pixel_width, pixel_height = clamp_pixel(pixel_width), clamp_pixel(pixel_height)
     try:
         get_glyph_set(glyph_set)
@@ -516,7 +535,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     digest = state_hash(image, contrast, hue, saturation, brightness, cols, rects, real, nonce,
                         style, rows, edge_threshold, edge_colors, partial_style, glyph_set,
                         random_glyphs, pixel_width, pixel_height, line_background, line_edge,
-                        line_art_effect, sobel_strength, sobel_threshold)
+                        line_art_effect, sobel_strength, sobel_threshold, line_art_glyphs)
     try:
         if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
             return True, "unveraendert"
@@ -545,7 +564,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
         common += ["--line-background", line_background, "--line-edge", line_edge]
         common += ["--line-art-effect", str(line_art_effect),
                    "--sobel-strength", str(sobel_strength),
-                   "--sobel-threshold", str(sobel_threshold)]
+                   "--sobel-threshold", str(sobel_threshold),
+                   "--line-art-glyphs" if line_art_glyphs else "--no-line-art-glyphs"]
     atlas_args = [str(VENV), str(TOOLS / "glyph_atlas.py"),
                   "--glyph-set", str(glyph_set), "--out", str(PLUGIN / "density-atlas.png")]
     if random_glyphs:
@@ -636,7 +656,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                            pixel_height: int = 0, line_background: str = "#ffffff",
                            line_edge: str = "#000000", line_art_effect: int = 0,
                            sobel_strength: float = 1.2,
-                           sobel_threshold: float = 0.12) -> None:
+                           sobel_threshold: float = 0.12,
+                           line_art_glyphs: bool = True) -> None:
     global LATEST_CONVERT
     global VIDEO_GENERATION, VIDEO_ACTIVE_KEY
     # Static Apply has priority over an expensive video conversion.
@@ -663,7 +684,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
             None, convert_blocking, image, contrast, hue, saturation, brightness, cols,
             rects, real, nonce, style, rows, edge_threshold, edge_colors,
             partial_style, glyph_set, random_glyphs, pixel_width, pixel_height,
-            line_background, line_edge, line_art_effect, sobel_strength, sobel_threshold)
+            line_background, line_edge, line_art_effect, sobel_strength, sobel_threshold,
+            line_art_glyphs)
         # A newer request arrived while this one ran. Its files are on disk,
         # but showing them would flash an intermediate state; the newer run
         # overwrites them right after.
@@ -695,7 +717,10 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                                  edge_threshold: int = 3, edge_colors: int = 8,
                                  line_key: str = "", line_art_effect: int = 0,
                                  sobel_strength: float = 1.2,
-                                 sobel_threshold: float = 0.12) -> None:
+                                 sobel_threshold: float = 0.12,
+                                 line_art_glyphs: bool = True,
+                                 line_background: str = "#ffffff",
+                                 line_edge: str = "#000000") -> None:
     global VIDEO_GENERATION, VIDEO_ACTIVE_KEY
     if line_key and line_key == VIDEO_ACTIVE_KEY:
         return
@@ -732,14 +757,21 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
                "--fps", str(max(1, min(30, fps))),
                "--duration", str(max(1.0, min(120.0, duration)))]
         line_out = PLUGIN / f"video-line-index-{stamp}.webp"
+        direct = clamp_style(style) == 3 and not clamp_line_art_glyphs(line_art_glyphs)
+        direct_out = PLUGIN / f"video-line-direct-{stamp}.webp"
         if clamp_style(style) == 3:
             cmd[0] = str(VENV)
-            cmd += ["--line-art", "--line-index-out", str(line_out),
-                    "--edge-threshold", str(clamp_edge_threshold(edge_threshold)),
+            cmd += ["--line-art", "--edge-threshold", str(clamp_edge_threshold(edge_threshold)),
                     "--edge-colors", str(clamp_edge_colors(edge_colors)),
                     "--line-art-effect", str(clamp_line_art_effect(line_art_effect)),
                     "--sobel-strength", str(clamp_sobel_strength(sobel_strength)),
                     "--sobel-threshold", str(clamp_sobel_threshold(sobel_threshold))]
+            if direct:
+                cmd += ["--no-line-art-glyphs", "--line-direct-out", str(direct_out),
+                        "--line-background", normalize_color(line_background, "#ffffff"),
+                        "--line-edge", normalize_color(line_edge, "#000000")]
+            else:
+                cmd += ["--line-art-glyphs", "--line-index-out", str(line_out)]
         process = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             start_new_session=True)
@@ -764,14 +796,18 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         if generation != VIDEO_GENERATION:
             return
         ok = done.returncode == 0 and out.is_file()
-        if clamp_style(style) == 3:
+        if direct:
+            ok = ok and direct_out.is_file()
+        elif clamp_style(style) == 3:
             ok = ok and line_out.is_file()
         if line_key:
             VIDEO_ACTIVE_KEY = ""
         mask_out = PLUGIN / f"video-mask-{stamp}.png"
+        active_loop = direct_out if direct else out
         if ok:
             if line_key:
-                save_video_cache(line_key, source_path, out, line_out)
+                save_video_cache(line_key, source_path, active_loop,
+                                 None if direct else line_out, direct)
             neutral = PLUGIN / "video-mask-neutral.png"
             if neutral.is_file():
                 mask_out.write_bytes(neutral.read_bytes())
@@ -779,11 +815,12 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
             frame.unlink(missing_ok=True)
             if mask_out.is_file():
                 (PLUGIN / "video-mask.png").write_bytes(mask_out.read_bytes())
-            prune_video_files(out, line_out, mask_out)
+            prune_video_files(out, line_out, mask_out, direct_out)
         await broadcast({"videoConverted": ok,
-                         "videoReady": str(out) if ok else "",
+                         "videoReady": str(active_loop) if ok else "",
                           "videoMask": str(mask_out) if ok and mask_out.is_file() else "",
-                         "videoGlyphIndex": str(line_out) if ok and clamp_style(style) == 3 else "",
+                         "videoGlyphIndex": str(line_out) if ok and clamp_style(style) == 3 and not direct else "",
+                         "videoDirect": direct,
                          "videoLineKey": line_key if ok else "",
                          "source": source,
                          "message": (done.stderr or done.stdout or "")[-300:]})
@@ -854,7 +891,10 @@ async def ws_handler(ws) -> None:
                     str(data.get("videoLineKey", "")),
                     clamp_line_art_effect(data.get("lineArtEffect", 0)),
                     clamp_sobel_strength(data.get("sobelStrength", 1.2)),
-                    clamp_sobel_threshold(data.get("sobelThreshold", 0.12))))
+                    clamp_sobel_threshold(data.get("sobelThreshold", 0.12)),
+                    clamp_line_art_glyphs(data.get("lineArtGlyphs", True)),
+                    normalize_color(data.get("lineBackground"), "#ffffff"),
+                    normalize_color(data.get("lineEdge"), "#000000")))
             if "convert" in data:
                 asyncio.get_running_loop().create_task(handle_convert(
                     ws, str(data.get("convert") or ""),
@@ -881,7 +921,8 @@ async def ws_handler(ws) -> None:
                     normalize_color(data.get("lineEdge"), "#000000"),
                     clamp_line_art_effect(data.get("lineArtEffect", 0)),
                     clamp_sobel_strength(data.get("sobelStrength", 1.2)),
-                    clamp_sobel_threshold(data.get("sobelThreshold", 0.12))))
+                    clamp_sobel_threshold(data.get("sobelThreshold", 0.12)),
+                    clamp_line_art_glyphs(data.get("lineArtGlyphs", True))))
     except Exception:
         pass
     finally:

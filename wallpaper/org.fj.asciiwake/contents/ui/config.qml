@@ -28,6 +28,7 @@ Kirigami.FormLayout {
     property string cfg_LineBackground: "#ffffff"
     property string cfg_LineEdge: "#000000"
     property int cfg_LineArtEffect: 0
+    property bool cfg_LineArtGlyphs: true
     property real cfg_SobelStrength: 1.2
     property real cfg_SobelThreshold: 0.12
     property string cfg_VideoGlyphIndex: ""
@@ -101,12 +102,17 @@ Kirigami.FormLayout {
                     style: root.cfg_Style, edgeThreshold: edgeThresholdSpin.value,
                     edgeColors: edgeColorsSpin.value,
                     lineArtEffect: root.cfg_LineArtEffect,
+                    lineArtGlyphs: root.cfg_LineArtGlyphs,
+                    lineBackground: root.cfg_LineBackground,
+                    lineEdge: root.cfg_LineEdge,
                     sobelStrength: root.cfg_SobelStrength,
                     sobelThreshold: root.cfg_SobelThreshold,
                     videoLineKey: path + "|" + detail + "|" + (rowsSpin.value > 0 ? "rows:" + rowsSpin.value : "auto") + "|" + root.cfg_Style
                                    + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
                                    + (root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
                                       ? "|sobel:" + root.cfg_SobelStrength + ":" + root.cfg_SobelThreshold : "")
+                                   + (root.cfg_Style === 3 && !root.cfg_LineArtGlyphs
+                                      ? "|direct:" + root.cfg_LineBackground + ":" + root.cfg_LineEdge : "")
                                    + "|av4"
                 }))
             } else {
@@ -331,9 +337,17 @@ Kirigami.FormLayout {
         id: lineArtEffectBox
         Kirigami.FormData.label: "Line effect:"
         visible: root.cfg_Style === 3
-        model: ["Contour (DoG)", "Sobel Lines"]
+        model: ["Contour (DoG)", "Sobel Lines (recommended)"]
         currentIndex: root.cfg_LineArtEffect
         onActivated: root.cfg_LineArtEffect = currentIndex
+    }
+    CheckBox {
+        id: lineArtGlyphsBox
+        Kirigami.FormData.label: "Line rendering:"
+        visible: root.cfg_Style === 3
+        text: "Use glyphs (off draws the direct line mask)"
+        checked: root.cfg_LineArtGlyphs
+        onClicked: root.cfg_LineArtGlyphs = checked
     }
     Slider {
         id: sobelStrengthSlider
@@ -657,7 +671,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Line art shows only edge glyphs in one Edge color on one solid Background color (default black on white), including video through a lossless animated glyph-index loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. Contour (DoG) is the existing adaptive 2D detector and uses Contour threshold. Sobel Lines applies vkpaint's Rec.601 3x3 Sobel mask directly to the original source image; Strength (0–4) and Threshold (0–1) control its remaining black lines. Edge colours is disabled."
+        text: "Line art uses one Edge color on one solid Background color (default black on white), including video. Use glyphs selects the existing box-drawing glyph rendering; off shows the direct line mask instead, with a lossless colored video loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. Contour (DoG) is the existing adaptive 2D detector and uses Contour threshold. Sobel Lines applies vkpaint's Rec.601 3x3 Sobel mask directly to the original source image; Strength (0–4) and Threshold (0–1) control its remaining black lines. Edge colours is disabled."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

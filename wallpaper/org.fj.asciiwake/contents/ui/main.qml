@@ -150,6 +150,12 @@ WallpaperItem {
         return Math.round(Number(v)) === 1 ? 1 : 0
     }
 
+    function clampLineArtGlyphs(v) {
+        if (v === undefined || v === null)
+            return true
+        return !(v === false || Number(v) === 0 || String(v).toLowerCase() === "false")
+    }
+
     function clampSobelStrength(v) {
         var n = Number(v)
         return isFinite(n) ? Math.max(0, Math.min(4, n)) : 1.2
@@ -193,6 +199,14 @@ WallpaperItem {
     property string runtimeVideoLoop: ""
     property string runtimeVideoIndex: ""
     property string runtimeVideoSource: ""
+    property bool runtimeVideoDirect: false
+    property int directLineRevision: 0
+
+    readonly property bool directLineArt: {
+        root.configEpoch
+        return root.clampStyle(root.configuration.Style) === 3
+               && !root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)
+    }
 
     function maybeVideoConvert() {
         if (!root.videoMode || root.clampStyle(root.configuration.Style) !== 3
@@ -210,6 +224,12 @@ WallpaperItem {
                   + root.clampEdgeColors(root.configuration.EdgeColors)
         if (effect === 1)
             key += "|sobel:" + strength + ":" + threshold
+        if (!root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)) {
+            var bg = String(root.configuration.LineBackground || "#ffffff")
+            var edge = String(root.configuration.LineEdge || "#000000")
+            key += "|direct:" + (/^#[0-9a-fA-F]{6}$/.test(bg) ? bg.toLowerCase() : "#ffffff")
+                   + ":" + (/^#[0-9a-fA-F]{6}$/.test(edge) ? edge.toLowerCase() : "#000000")
+        }
         key += "|av4"
         var stored = String(root.runtimeVideoKey || root.configuration.VideoLineKey || "")
         if (stored === key || root.lastVideoAttempt === key)
@@ -219,7 +239,10 @@ WallpaperItem {
             videoConvert: path, cols: detail, rows: videoRows, fps: 15, duration: 10,
             style: 3, edgeThreshold: root.clampEdgeThreshold(root.configuration.EdgeThreshold),
             edgeColors: root.clampEdgeColors(root.configuration.EdgeColors), videoLineKey: key,
-            lineArtEffect: effect, sobelStrength: strength, sobelThreshold: threshold
+            lineArtEffect: effect, sobelStrength: strength, sobelThreshold: threshold,
+            lineArtGlyphs: root.clampLineArtGlyphs(root.configuration.LineArtGlyphs),
+            lineBackground: root.configuration.LineBackground || "#ffffff",
+            lineEdge: root.configuration.LineEdge || "#000000"
         }))
     }
 
@@ -283,8 +306,48 @@ WallpaperItem {
         fragmentShader: "shaders/partial-tint.frag.qsb"
     }
 
+    Rectangle {
+        anchors.fill: parent
+        color: String(root.configuration.LineBackground || "#ffffff")
+        visible: root.directLineArt
+    }
+
+    Image {
+        id: directLineImage
+        x: field.contentX; y: field.contentY
+        width: Math.max(1, field.contentW); height: Math.max(1, field.contentH)
+        source: root.directLineArt && !root.videoMode
+                ? "line-direct.png?t=" + root.directLineRevision : ""
+        fillMode: Image.Stretch
+        smooth: false
+        asynchronous: true
+        cache: false
+        visible: root.directLineArt && !root.videoMode && status === Image.Ready
+    }
+
+    AnimatedImage {
+        id: directLineVideo
+        x: field.contentX; y: field.contentY
+        width: Math.max(1, field.contentW); height: Math.max(1, field.contentH)
+        source: {
+            root.configEpoch
+            if (!root.directLineArt || !root.videoMode)
+                return ""
+            if (root.runtimeVideoDirect && root.runtimeVideoLoop)
+                return root.runtimeVideoLoop
+            return String(root.configuration.VideoLineKey || "").indexOf("|direct:") >= 0
+                   ? String(root.configuration.VideoLoop || "") : ""
+        }
+        fillMode: root.configuration.Fit === 1 ? Image.Stretch : Image.PreserveAspectCrop
+        smooth: false
+        playing: !root.videoPaused
+        cache: false
+        visible: root.directLineArt && root.videoMode && status === Image.Ready
+    }
+
     GlyphField {
         id: field
+        visible: !root.directLineArt
         anchors.fill: parent
         overlayOnly: root.videoMode ? false : root.conversion === 1
         asciiRects: root.videoMode ? [] : (root.conversion === 1 ? root.maskRects : [])
@@ -394,11 +457,10 @@ WallpaperItem {
             var edge = String(root.configuration.LineEdge || "#000000")
             parts.push(/^#[0-9a-fA-F]{6}$/.test(bg) ? bg.toLowerCase() : "#ffffff")
             parts.push(/^#[0-9a-fA-F]{6}$/.test(edge) ? edge.toLowerCase() : "#000000")
-            if (root.clampLineArtEffect(root.configuration.LineArtEffect) === 1) {
-                parts.push(1)
-                parts.push(root.clampSobelStrength(root.configuration.SobelStrength))
-                parts.push(root.clampSobelThreshold(root.configuration.SobelThreshold))
-            }
+            parts.push(root.clampLineArtEffect(root.configuration.LineArtEffect))
+            parts.push(root.clampSobelStrength(root.configuration.SobelStrength))
+            parts.push(root.clampSobelThreshold(root.configuration.SobelThreshold))
+            parts.push(root.clampLineArtGlyphs(root.configuration.LineArtGlyphs) ? 1 : 0)
         }
         return parts.join("\u001f")
     }
@@ -430,9 +492,10 @@ WallpaperItem {
         if (body.style === 3) {
             body.lineBackground = parts[18] || "#ffffff"
             body.lineEdge = parts[19] || "#000000"
-            body.lineArtEffect = parts.length > 20 ? Number(parts[20]) : 0
-            body.sobelStrength = parts.length > 21 ? Number(parts[21]) : 1.2
-            body.sobelThreshold = parts.length > 22 ? Number(parts[22]) : 0.12
+            body.lineArtEffect = Number(parts[20])
+            body.sobelStrength = Number(parts[21])
+            body.sobelThreshold = Number(parts[22])
+            body.lineArtGlyphs = Number(parts[23]) !== 0
         }
         return body
     }
@@ -542,10 +605,16 @@ WallpaperItem {
                     root.lastVideoAttempt = ""
                 }
                 if (p.videoReady) {
-                    root.runtimeVideoLoop = p.videoReady
-                    root.runtimeVideoSource = p.source || ""
-                    root.lastVideoAttempt = ""
-                    root.configEpoch++
+                    var directPayload = p.videoDirect === true
+                    root.runtimeVideoKey = p.videoLineKey || ""
+                    root.runtimeVideoSource = p.source || root.runtimeVideoSource
+                    if (root.clampStyle(root.configuration.Style) !== 3
+                            || directPayload === root.directLineArt) {
+                        root.runtimeVideoDirect = directPayload
+                        root.runtimeVideoLoop = p.videoReady
+                        root.lastVideoAttempt = ""
+                        root.configEpoch++
+                    }
                 } else if (p.videoConverted === false) {
                     root.lastVideoAttempt = ""
                 }
@@ -558,6 +627,8 @@ WallpaperItem {
                     partialImage.source = p.partial
                 else if (p.converted)
                     root.reloadPartial()
+                if (p.converted)
+                    root.directLineRevision++
                 if (p.chars) {
                     if (p.seq !== undefined && p.seq > 0)
                         root.appliedSeq = Math.max(root.appliedSeq, p.seq)

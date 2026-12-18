@@ -65,6 +65,14 @@ Item {
         commit()
     }
     function choosePath(file) { return decodeURIComponent(file.toString().replace(/^file:\/\//, "")) }
+    function openColorPicker(title, value, target) {
+        colorPicker.openValue(title, value, target)
+    }
+    function usesLineArtGlyphs() {
+        var value = settings.LineArtGlyphs
+        return !(value === false || Number(value) === 0
+                 || String(value).toLowerCase() === "false")
+    }
     function videoConversionKey(source) {
         var rows = Number(settings.Rows)
         var key = source + "|" + Number(settings.Columns) + "|"
@@ -72,6 +80,11 @@ Item {
             + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors)
         if (Number(settings.Style) === 3 && Number(settings.LineArtEffect) === 1)
             key += "|sobel:" + Number(settings.SobelStrength) + ":" + Number(settings.SobelThreshold)
+        if (Number(settings.Style) === 3 && !usesLineArtGlyphs()) {
+            var bg = normalizeAccent(settings.LineBackground) || "#ffffff"
+            var edge = normalizeAccent(settings.LineEdge) || "#000000"
+            key += "|direct:" + bg + ":" + edge
+        }
         return key + "|av4"
     }
     function videoNeedsConvert() {
@@ -82,7 +95,8 @@ Item {
             return false
         var key = videoConversionKey(source)
         return String(settings.VideoLineKey || "") !== key
-            || (Number(settings.Style) === 3 && !String(settings.VideoGlyphIndex || ""))
+            || (Number(settings.Style) === 3 && usesLineArtGlyphs()
+                && !String(settings.VideoGlyphIndex || ""))
     }
     function save() {
         if (!backend.testMode && root.videoNeedsConvert()) {
@@ -226,9 +240,11 @@ Item {
                     root.lastVideoMs = Date.now() - root.videoStart
                     root.videoStart = 0
                 }
-                if (p.videoConverted && Number(settings.Style) === 3 && !p.videoGlyphIndex) {
+                var lineReady = Number(settings.Style) !== 3
+                                || (usesLineArtGlyphs() ? !!p.videoGlyphIndex : p.videoDirect === true)
+                if (p.videoConverted && !lineReady) {
                     root.pendingVideoApply = false
-                    finishWork(false, "Video index missing")
+                    finishWork(false, usesLineArtGlyphs() ? "Video index missing" : "Direct video missing")
                 } else {
                     if (!p.videoConverted)
                         root.pendingVideoApply = false
@@ -239,10 +255,11 @@ Item {
                 root.wake = p.perf
                 root.perfFps = Number(p.perf.fps || 0)
             }
-            if (p.videoReady && (Number(settings.Style) !== 3 || p.videoGlyphIndex)
+            if (p.videoReady && (Number(settings.Style) !== 3
+                    || (usesLineArtGlyphs() ? !!p.videoGlyphIndex : p.videoDirect === true))
                     && (!p.videoCache || root.busy || root.pendingVideoApply)) {
                 root.set("VideoLoop", p.videoReady)
-                root.set("VideoGlyphIndex", Number(settings.Style) === 3 ? p.videoGlyphIndex : "")
+                root.set("VideoGlyphIndex", Number(settings.Style) === 3 && usesLineArtGlyphs() ? p.videoGlyphIndex : "")
                 root.set("VideoLineKey", p.videoLineKey || "")
                 root.set("VideoLineSource", p.source || settings.VideoLineSource)
                 root.set("VideoEnabled", true)
@@ -315,6 +332,44 @@ Item {
         if (saved.LineArtEffect !== 1 || Math.abs(saved.SobelStrength - 3.3) > 0.001
                 || Math.abs(saved.SobelThreshold - 0.26) > 0.001)
             throw new Error("saved Sobel values mismatch")
+        if (!useLineArtGlyphsCheck.visible || !usesLineArtGlyphs())
+            throw new Error("Use glyphs visibility/default mismatch")
+        useLineArtGlyphsCheck.clicked()
+        if (usesLineArtGlyphs() || videoConversionKey("/tmp/catvid.mp4").indexOf("|direct:") < 0)
+            throw new Error("direct line-art selection/key mismatch")
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("Use glyphs save failed")
+        if (JSON.parse(backend.readSaved()).LineArtGlyphs !== false)
+            throw new Error("saved Use glyphs mismatch")
+        handleBridgeText(JSON.stringify({videoConverting: true, source: "/tmp/catvid.mp4"}))
+        handleBridgeText(JSON.stringify({videoConverted: true, videoDirect: true}))
+        if (busy || resultText !== "Video ready")
+            throw new Error("direct video completion was not accepted")
+
+        root.openColorPicker("Line background", "#ffffff", "LineBackground")
+        if (!colorPicker.visible || !colorPicker.setFromHex("#123456"))
+            throw new Error("Sakura color picker did not open/accept hex")
+        colorPicker.colorAccepted(colorPicker.currentHex)
+        colorPicker.close()
+        if (settings.LineBackground !== "#123456")
+            throw new Error("color picker OK did not commit")
+        root.openColorPicker("Line edges", "#000000", "LineEdge")
+        colorPicker.setFromHex("#abcdef")
+        colorPicker.close()
+        if (settings.LineEdge !== "#000000")
+            throw new Error("color picker Cancel changed the setting")
+        if (colorPicker.setFromHex("invalid"))
+            throw new Error("color picker accepted invalid hex")
+        root.openColorPicker("System accent color", root.accentColor, "accent")
+        colorPicker.hue = 0.58
+        colorPicker.saturation = 0.55
+        colorPicker.value = 0.72
+        colorPicker.syncFromHSV()
+        var pickedAccent = colorPicker.currentHex
+        colorPicker.colorAccepted(pickedAccent)
+        colorPicker.close()
+        if (root.accentColor !== pickedAccent)
+            throw new Error("accent picker did not commit")
         save()
         if (!busy)
             throw new Error("apply busy state missing")
@@ -323,6 +378,8 @@ Item {
             throw new Error("apply fallback did not clear busy")
         handleBridgeText(JSON.stringify({videoConverting: true, source: "/tmp/catvid.mp4"}))
         glyphSetChoice.popup.close()
+        if (backend.testInteractive)
+            root.openColorPicker("Line background", settings.LineBackground, "LineBackground")
         testResult = JSON.stringify({styles: styles, selections: selections,
             glyphSet: Number(settings.GlyphSet), random: settings.RandomGlyphs,
             edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors),
@@ -408,6 +465,206 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        }
+    }
+    component SakuraColorPicker: Popup {
+        id: picker
+        property string title: "Choose color"
+        property string target: ""
+        property color currentColor: "#7a173a"
+        property string currentHex: "#7a173a"
+        property real hue: 0
+        property real saturation: 0
+        property real value: 0
+        signal colorAccepted(string value)
+
+        width: 640
+        height: 500
+        x: Math.round((root.width - width) / 2)
+        y: Math.round((root.height - height) / 2)
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape
+        padding: 24
+        background: Rectangle {
+            color: "#fbe7ea"
+            border.color: "#e2b8c2"
+            border.width: 2
+            radius: 3
+        }
+
+        function hexFromCurrent() {
+            function channel(v) {
+                var text = Math.max(0, Math.min(255, Math.round(v * 255))).toString(16)
+                return text.length < 2 ? "0" + text : text
+            }
+            return "#" + channel(currentColor.r) + channel(currentColor.g) + channel(currentColor.b)
+        }
+        function syncFromHSV() {
+            currentColor = Qt.hsva(hue, saturation, value, 1)
+            currentHex = hexFromCurrent()
+            hexInput.text = currentHex
+        }
+        function setFromHex(text) {
+            var normalized = root.normalizeAccent(text)
+            if (!normalized)
+                return false
+            var r = parseInt(normalized.substring(1, 3), 16) / 255
+            var g = parseInt(normalized.substring(3, 5), 16) / 255
+            var b = parseInt(normalized.substring(5, 7), 16) / 255
+            var maximum = Math.max(r, g, b)
+            var minimum = Math.min(r, g, b)
+            var delta = maximum - minimum
+            var h = 0
+            if (delta > 0) {
+                if (maximum === r)
+                    h = ((g - b) / delta) / 6
+                else if (maximum === g)
+                    h = ((b - r) / delta + 2) / 6
+                else
+                    h = ((r - g) / delta + 4) / 6
+            }
+            hue = (h + 1) % 1
+            saturation = maximum > 0 ? delta / maximum : 0
+            value = maximum
+            currentColor = Qt.hsva(hue, saturation, value, 1)
+            currentHex = normalized
+            hexInput.text = normalized
+            return true
+        }
+        function openValue(newTitle, color, newTarget) {
+            title = newTitle
+            target = newTarget
+            setFromHex(color)
+            open()
+        }
+        function pickSV(mouse) {
+            saturation = Math.max(0, Math.min(1, mouse.x / Math.max(1, svArea.width)))
+            value = 1 - Math.max(0, Math.min(1, mouse.y / Math.max(1, svArea.height)))
+            syncFromHSV()
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 16
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: picker.title
+                    color: "#7a173a"
+                    font.family: root.menuFont
+                    font.pixelSize: 20
+                    font.bold: true
+                }
+                AppButton { text: "×"; Layout.preferredWidth: 42; onClicked: picker.close() }
+            }
+            Rectangle {
+                id: svArea
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 210
+                color: Qt.hsva(picker.hue, 1, 1, 1)
+                border.color: "#e2b8c2"
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "#ffffff" }
+                        GradientStop { position: 1; color: "transparent" }
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        orientation: Gradient.Vertical
+                        GradientStop { position: 0; color: "transparent" }
+                        GradientStop { position: 1; color: "#000000" }
+                    }
+                }
+                Rectangle {
+                    x: Math.max(0, Math.min(parent.width - width, picker.saturation * parent.width - width / 2))
+                    y: Math.max(0, Math.min(parent.height - height, (1 - picker.value) * parent.height - height / 2))
+                    width: 18; height: 18; radius: 9
+                    color: "transparent"
+                    border.color: "#3d2730"
+                    border.width: 4
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: 7
+                        color: "transparent"
+                        border.color: "#fffafb"
+                        border.width: 2
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: picker.pickSV(mouse)
+                    onPositionChanged: if (pressed) picker.pickSV(mouse)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Label { text: "Hue"; color: "#3d2730"; font.family: root.menuFont; Layout.preferredWidth: 54 }
+                Slider {
+                    id: hueSlider
+                    Layout.fillWidth: true
+                    from: 0; to: 1; stepSize: 0.001
+                    value: picker.hue
+                    onMoved: { picker.hue = value; picker.syncFromHSV() }
+                    background: Rectangle {
+                        x: hueSlider.leftPadding
+                        y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
+                        width: hueSlider.availableWidth
+                        height: 10
+                        radius: 5
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.00; color: "#ff0000" }
+                            GradientStop { position: 0.17; color: "#ffff00" }
+                            GradientStop { position: 0.33; color: "#00ff00" }
+                            GradientStop { position: 0.50; color: "#00ffff" }
+                            GradientStop { position: 0.67; color: "#0000ff" }
+                            GradientStop { position: 0.83; color: "#ff00ff" }
+                            GradientStop { position: 1.00; color: "#ff0000" }
+                        }
+                    }
+                    handle: Rectangle {
+                        x: hueSlider.leftPadding + hueSlider.visualPosition * (hueSlider.availableWidth - width)
+                        y: hueSlider.topPadding + hueSlider.availableHeight / 2 - height / 2
+                        width: 18; height: 18; radius: 9
+                        color: Qt.hsva(picker.hue, 1, 1, 1)
+                        border.color: "#7a173a"
+                        border.width: 2
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Rectangle {
+                    width: 76; height: 42
+                    color: picker.currentColor
+                    border.color: "#c4a4ae"
+                }
+                InputField {
+                    id: hexInput
+                    Layout.fillWidth: true
+                    text: picker.currentHex
+                    inputMethodHints: Qt.ImhLatinOnly
+                    onEditingFinished: if (!picker.setFromHex(text)) text = picker.currentHex
+                }
+                Label { text: "HSV " + Math.round(picker.hue * 360) + "°"; color: "#6b4a56"; font.family: root.menuFont }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                AppButton { text: "Cancel"; onClicked: picker.close() }
+                AppButton {
+                    text: "OK"
+                    selected: true
+                    onClicked: { picker.colorAccepted(picker.currentHex); picker.close() }
+                }
+            }
         }
     }
     component RecentChip: Rectangle {
@@ -641,6 +898,31 @@ Item {
         background: Rectangle { color: "#ffffff"; border.color: "#e5cbd2"; radius: 1 }
         contentItem: Text { text: parent.displayText; color: "#3d2730"; leftPadding: 10; verticalAlignment: Text.AlignVCenter }
         indicator: Text { text: "▾"; color: "#5c3144"; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
+        delegate: ItemDelegate {
+            id: choiceItem
+            required property var modelData
+            required property int index
+            width: ListView.view ? ListView.view.width : choiceRoot.width
+            text: String(modelData)
+            highlighted: choiceRoot.highlightedIndex === index
+            hoverEnabled: true
+            background: Rectangle {
+                color: choiceItem.highlighted ? "#7a173a" : (choiceItem.hovered ? "#f2dce1" : "#fffafb")
+            }
+            contentItem: Text {
+                text: choiceItem.text
+                color: choiceItem.highlighted ? "#fffafb" : "#3d2730"
+                font.family: root.menuFont
+                font.pixelSize: 13
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            onClicked: {
+                choiceRoot.currentIndex = index
+                choiceRoot.activated(index)
+                choiceRoot.popup.close()
+            }
+        }
         popup: Popup {
             y: choiceRoot.height
             width: choiceRoot.width
@@ -957,7 +1239,12 @@ Item {
                         Layout.fillWidth: true
                         visible: settings.Style === 3
                         Label { font.family: root.menuFont; text: "Line effect"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: lineArtEffectChoice; objectName: "LineArtEffectChoice"; model: ["Contour (DoG)", "Sobel Lines"]; currentIndex: Number(settings.LineArtEffect); onActivated: root.set("LineArtEffect", currentIndex) }
+                        Choice { id: lineArtEffectChoice; objectName: "LineArtEffectChoice"; model: ["Contour (DoG)", "Sobel Lines (recommended)"]; currentIndex: Number(settings.LineArtEffect); onActivated: root.set("LineArtEffect", currentIndex) }
+                    }
+                    RowLayout {
+                        visible: settings.Style === 3
+                        Check { id: useLineArtGlyphsCheck; objectName: "UseLineArtGlyphs"; text: "Use glyphs"; checked: usesLineArtGlyphs(); onClicked: root.set("LineArtGlyphs", !usesLineArtGlyphs()) }
+                        Label { font.family: root.menuFont; text: "Off draws the direct line mask"; color: "#80656e" }
                     }
                     ColumnLayout {
                         id: sobelControls
@@ -975,8 +1262,7 @@ Item {
                             MouseArea {
                                 anchors.fill: parent; hoverEnabled: true
                                 onClicked: {
-                                    lineBackgroundDialog.selectedColor = String(settings.LineBackground || "#ffffff")
-                                    lineBackgroundDialog.open()
+                                    root.openColorPicker("Line background", String(settings.LineBackground || "#ffffff"), "LineBackground")
                                 }
                                 ToolTip.visible: containsMouse
                                 ToolTip.text: "Choose line background color"
@@ -990,8 +1276,7 @@ Item {
                             MouseArea {
                                 anchors.fill: parent; hoverEnabled: true
                                 onClicked: {
-                                    lineEdgeDialog.selectedColor = String(settings.LineEdge || "#000000")
-                                    lineEdgeDialog.open()
+                                    root.openColorPicker("Line edges", String(settings.LineEdge || "#000000"), "LineEdge")
                                 }
                                 ToolTip.visible: containsMouse
                                 ToolTip.text: "Choose line edge color"
@@ -1133,7 +1418,7 @@ Item {
                         Label { font.family: root.menuFont; text: "Accent color"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Rectangle {
                             width: 28; height: 28; radius: 1; color: root.accentColor; border.color: "#c4a4ae"
-                            MouseArea { anchors.fill: parent; onClicked: { accentColorDialog.selectedColor = root.accentColor; accentColorDialog.open() } }
+                            MouseArea { anchors.fill: parent; onClicked: root.openColorPicker("System accent color", root.accentColor, "accent") }
                         }
                         InputField {
                             Layout.fillWidth: true
@@ -1143,7 +1428,7 @@ Item {
                                 if (c) root.accentColor = c; else text = root.accentColor
                             }
                         }
-                        AppButton { text: "Choose…"; onClicked: { accentColorDialog.selectedColor = root.accentColor; accentColorDialog.open() } }
+                        AppButton { text: "Choose…"; onClicked: root.openColorPicker("System accent color", root.accentColor, "accent") }
                     }
                     RowLayout {
                         visible: root.accentMode === "auto"
@@ -1351,23 +1636,16 @@ Item {
         repeat: false
         onTriggered: root.finishDeskClear()
     }
-    ColorDialog {
-        id: accentColorDialog
-        title: "System accent color"
-        selectedColor: root.accentColor
-        onAccepted: { root.accentColor = selectedColor.toString().toLowerCase(); root.markDirty() }
-    }
-    ColorDialog {
-        id: lineBackgroundDialog
-        title: "Line background"
-        selectedColor: String(settings.LineBackground || "#ffffff")
-        onAccepted: root.set("LineBackground", selectedColor.toString().toLowerCase())
-    }
-    ColorDialog {
-        id: lineEdgeDialog
-        title: "Line edges"
-        selectedColor: String(settings.LineEdge || "#000000")
-        onAccepted: root.set("LineEdge", selectedColor.toString().toLowerCase())
+    SakuraColorPicker {
+        id: colorPicker
+        onColorAccepted: function(value) {
+            if (target === "accent") {
+                root.accentColor = value
+                root.markDirty()
+            } else if (target) {
+                root.set(target, value)
+            }
+        }
     }
     FileDialog {
         id: imageDialog
@@ -1391,7 +1669,7 @@ Item {
         videoStatus = "Converting…"
         root.busy = true; root.busyHadEvent = false; root.busyText = "Preparing video · " + baseName(source)
         busyFallback.restart()
-        videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key, lineArtEffect: Number(settings.LineArtEffect), sobelStrength: Number(settings.SobelStrength), sobelThreshold: Number(settings.SobelThreshold)}))
+        videoSocket.sendTextMessage(JSON.stringify({videoConvert: source, cols: Number(settings.Columns), rows: rows, fps: 15, duration: 10, style: Number(settings.Style), edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors), videoLineKey: key, lineArtEffect: Number(settings.LineArtEffect), sobelStrength: Number(settings.SobelStrength), sobelThreshold: Number(settings.SobelThreshold), lineArtGlyphs: usesLineArtGlyphs(), lineBackground: normalizeAccent(settings.LineBackground) || "#ffffff", lineEdge: normalizeAccent(settings.LineEdge) || "#000000"}))
     }
     WebSocket {
         id: videoSocket

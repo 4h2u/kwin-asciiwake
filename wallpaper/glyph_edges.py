@@ -77,6 +77,7 @@ class EdgeGrid:
     filled: int
     render_atlas: np.ndarray | None = None
     render_fill_start: int = 0
+    line_mask: np.ndarray | None = None
 
 
 def _font_cell(px: int, font_path: str = FONT,
@@ -934,7 +935,8 @@ def convert_array(
         ids = line_art_ids(edges, cols, rows, cell)
         return EdgeGrid(
             cols=cols, rows=rows, ids=ids, glyphs=glyphs,
-            atlas=atlas_image(bitmaps), filled=int((ids > 0).sum()))
+            atlas=atlas_image(bitmaps), filled=int((ids > 0).sum()),
+            line_mask=edges)
     labels, _palette = quantize(work, k)
     ridges = transfer_mask(thin_ridges(src), work.shape[0], work.shape[1])
     protect = _line_pixels(labels) | ridges
@@ -1059,7 +1061,8 @@ def index_stamp(style: int, glyph_count: int,
                  line_background: str = "#ffffff", line_edge: str = "#000000",
                  line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
                  sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
-                 sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD) -> str:
+                 sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD,
+                 line_art_glyphs: bool = True) -> str:
     """Style 1 with no overrides keeps the old one-line count.
 
     A cached index from before this branch still pairs with the edge atlas.
@@ -1078,6 +1081,8 @@ def index_stamp(style: int, glyph_count: int,
         if clamp_line_art_effect(line_art_effect) == 1:
             suffix += (f":sobel:{clamp_sobel_strength(sobel_strength):.6g}"
                        f":{clamp_sobel_threshold(sobel_threshold):.6g}")
+        if not line_art_glyphs:
+            suffix += ":direct"
     return f"{style}:{glyph_count}:{th}:{co}{suffix}\n"
 
 
@@ -1232,6 +1237,19 @@ def write_index(path: Path, ids: np.ndarray) -> None:
 def write_atlas(path: Path, atlas: np.ndarray) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(atlas, "L").convert("RGB").save(path)
+
+
+def render_line_mask(grid: EdgeGrid, png_w: int, png_h: int,
+                     background: tuple[int, int, int] = (255, 255, 255),
+                     ink: tuple[int, int, int] = (0, 0, 0)) -> Image.Image:
+    """Render the selected source mask directly, without any glyph atlas."""
+    if grid.line_mask is None:
+        raise ValueError("direct line-art rendering needs a source line mask")
+    pixels = np.empty((*grid.line_mask.shape, 3), dtype=np.uint8)
+    pixels[:] = background
+    pixels[grid.line_mask] = ink
+    return Image.fromarray(pixels, "RGB").resize(
+        (max(1, png_w), max(1, png_h)), Image.Resampling.NEAREST)
 
 
 def render_png(

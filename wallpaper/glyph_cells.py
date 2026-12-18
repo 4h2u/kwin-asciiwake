@@ -79,6 +79,8 @@ def main() -> int:
                     help="line art: 0 Contour (DoG), 1 Sobel Lines")
     ap.add_argument("--sobel-strength", type=float, default=1.2)
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
+    ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,
+                    default=True, help="glyph line art; --no-line-art-glyphs selects the direct mask")
     ap.add_argument("--edge-threshold", type=int, default=None,
                     help="edge pixels a cell needs (1-12); omitted keeps the converter default")
     ap.add_argument("--edge-colors", type=int, default=None,
@@ -163,7 +165,8 @@ def main() -> int:
         expected = index_stamp(
             args.style, len(glyphs), args.edge_threshold, args.edge_colors,
             glyph_set.index, random_glyphs, line_background, line_edge,
-            args.line_art_effect, args.sobel_strength, args.sobel_threshold).strip()
+            args.line_art_effect, args.sobel_strength, args.sobel_threshold,
+            args.line_art_glyphs).strip()
         stamp_ok = stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == expected
         grid = None
         if cached.is_file() and stamp_ok and cached.stat().st_mtime >= src.stat().st_mtime:
@@ -190,7 +193,8 @@ def main() -> int:
             index_stamp(args.style, len(grid.glyphs),
                         args.edge_threshold, args.edge_colors, glyph_set.index,
                         random_glyphs, line_background, line_edge,
-                        args.line_art_effect, args.sobel_strength, args.sobel_threshold),
+                        args.line_art_effect, args.sobel_strength, args.sobel_threshold,
+                        args.line_art_glyphs),
             encoding="utf-8")
         text_path = out.with_name("edge-glyphs.txt")
         text_path.write_text(as_text(grid) + "\n", encoding="utf-8")

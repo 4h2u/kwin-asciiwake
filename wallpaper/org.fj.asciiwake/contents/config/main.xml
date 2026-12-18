@@ -74,6 +74,10 @@
       <label>Sobel Lines threshold</label>
       <default>0.12</default>
     </entry>
+    <entry name="LineArtGlyphs" type="Bool">
+      <label>Use glyphs for line art instead of the direct line mask</label>
+      <default>true</default>
+    </entry>
     <entry name="EdgeThreshold" type="Int">
       <label>Edge pixels a cell needs before it takes an edge glyph</label>
       <default>3</default>

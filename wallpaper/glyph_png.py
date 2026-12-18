@@ -464,6 +464,8 @@ def main() -> int:
                     help="line art: 0 Contour (DoG), 1 Sobel Lines")
     ap.add_argument("--sobel-strength", type=float, default=1.2)
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
+    ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,
+                    default=True, help="draw line art with glyphs; --no-line-art-glyphs uses the direct mask")
     ap.add_argument("--edge-threshold", type=int, default=None,
                     help="edge pixels a cell needs (1-12); omitted keeps the converter default")
     ap.add_argument("--edge-colors", type=int, default=None,
@@ -522,7 +524,7 @@ def main() -> int:
     if args.style in (1, 2, 3):
         from glyph_edges import (
             convert_image, edge_overrides, index_stamp, render_png, shade_grid,
-            write_atlas, write_index,
+            render_line_mask, write_atlas, write_index,
         )
 
         kw = edge_overrides(args.edge_threshold, args.edge_colors,
@@ -549,14 +551,18 @@ def main() -> int:
                         args.edge_threshold, args.edge_colors, glyph_set.index,
                         random_glyphs, normalize_color(args.line_background, "#ffffff"),
                         normalize_color(args.line_edge, "#000000"),
-                        args.line_art_effect, args.sobel_strength, args.sobel_threshold),
+                        args.line_art_effect, args.sobel_strength, args.sobel_threshold,
+                        args.line_art_glyphs),
             encoding="utf-8")
         if args.style == 3:
             bg = normalize_color(args.line_background, "#ffffff")
             edge = normalize_color(args.line_edge, "#000000")
             rgb = lambda value: tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
-            img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h,
-                             background=rgb(bg), ink_override=rgb(edge), monochrome=True)
+            if args.line_art_glyphs:
+                img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h,
+                                 background=rgb(bg), ink_override=rgb(edge), monochrome=True)
+            else:
+                img = render_line_mask(grid, png_w, png_h, rgb(bg), rgb(edge))
         else:
             img = render_png(grid, [ink for ink, _fill in rgbs], png_w, png_h)
     else:
@@ -606,6 +612,10 @@ def main() -> int:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     img.save(out, optimize=True)
+    if args.style == 3 and not args.line_art_glyphs:
+        # A separate name prevents an old glyph base.png being shown while a
+        # newly selected direct conversion is still running.
+        img.save(out.with_name("line-direct.png"), optimize=True)
 
     if args.partial_out and args.style == 3:
         img.save(args.partial_out, optimize=True)
