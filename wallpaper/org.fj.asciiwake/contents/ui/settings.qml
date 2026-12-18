@@ -1030,7 +1030,7 @@ Item {
         height: 480
         source: "sakura-totoro.png"
         fillMode: Image.PreserveAspectFit
-        opacity: 0.42
+        opacity: 0.55
         asynchronous: false
     }
 
@@ -1140,7 +1140,7 @@ Item {
             height: 360
             source: "sakura-totoro.png"
             fillMode: Image.PreserveAspectFit
-            opacity: 0.18
+            opacity: 0.28
             asynchronous: false
         }
         ScrollView {
