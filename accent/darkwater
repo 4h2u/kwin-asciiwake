@@ -1794,6 +1794,16 @@ def pin_accent(root, accent):
     text = path.read_text() if path.exists() else "[General]\n"
     red, green, blue = (int(accent[i:i + 2], 16) for i in (1, 3, 5))
     line = f"AccentColor={red},{green},{blue}"
+    # The outline KWin effect watches kdeglobals for AccentColor changes.
+    # Use KConfig's notify path on the real home so the effect gets a
+    # configChanged signal; a raw file write is not reliably broadcast.
+    if using_real_home(root):
+        notified = run([
+            "kwriteconfig6", "--file", "kdeglobals", "--group", "General",
+            "--key", "AccentColor", f"{red},{green},{blue}", "--notify",
+        ])
+        if notified.returncode == 0:
+            return
     if re.search(r"^AccentColor=.*$", text, re.M):
         text = re.sub(r"^AccentColor=.*$", line, text, count=1, flags=re.M)
     elif "[General]" in text:
