@@ -1,10 +1,30 @@
 import QtQuick
 import QtQuick.Window
 import QtWebSockets
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 
 WallpaperItem {
     id: root
+
+    // Wallpaper items can contribute actions to the desktop context menu.
+    // The action opens our standalone settings window through the bridge.
+    property bool settingsRequestPending: false
+    function requestSettings() {
+        if (bridge.status === WebSocket.Open) {
+            bridge.sendTextMessage(JSON.stringify({openSettings: true}))
+        } else {
+            settingsRequestPending = true
+            bridgeRetry.restart()
+        }
+    }
+    contextualActions: [
+        PlasmaCore.Action {
+            text: "ASCII Wake Settings…"
+            icon.name: "preferences-desktop-wallpaper"
+            onTriggered: root.requestSettings()
+        }
+    ]
 
     // Preview windows are small. Only the real desktop window gets the observer,
     // otherwise the settings dialog would be covered.
@@ -414,6 +434,10 @@ WallpaperItem {
             if (st === WebSocket.Open) {
                 root.lastConvertRequest = "\u0000"
                 root.lastVideoAttempt = ""
+                if (root.settingsRequestPending) {
+                    root.settingsRequestPending = false
+                    bridge.sendTextMessage(JSON.stringify({openSettings: true}))
+                }
                 root.tryConvert()
                 root.pushPoll()
                 root.maybeVideoConvert()

@@ -159,6 +159,11 @@ refuse_dest "$BRIDGE"
 rm -rf "$WALL"
 mkdir -p "$WALL" "$BRIDGE" "$HOME/.local/share/kwin/scripts" "$HOME/.config/autostart" "$PREFIX/bin"
 cp -a "$ROOT/wallpaper/org.fj.asciiwake/." "$WALL/"
+# The desktop right-click entry is supplied by the wallpaper's contextualActions.
+grep -q 'contextualActions' "$WALL/contents/ui/main.qml" || {
+  echo "ERROR: desktop context-menu action missing from installed main.qml" >&2
+  exit 1
+}
 install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.py"
 install -Dm755 "$ROOT/wallpaper/glyph_cells.py" "$BRIDGE/glyph_cells.py"
 install -Dm755 "$ROOT/wallpaper/glyph_png.py" "$BRIDGE/glyph_png.py"

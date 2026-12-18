@@ -71,6 +71,12 @@ if [[ -f "$wall" ]] && grep -q 'org.fj.asciiwake' "$wall"; then
 else
   bad "wallpaper plugin missing: $wall"
 fi
+wall_main="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/main.qml"
+if [[ -f "$wall_main" ]] && grep -q 'contextualActions' "$wall_main"; then
+  ok "desktop context-menu action (ASCII Wake Settings)"
+else
+  bad "desktop context-menu action missing from main.qml: $wall_main"
+fi
 if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]]; then
   ok "Bridge"
 else
