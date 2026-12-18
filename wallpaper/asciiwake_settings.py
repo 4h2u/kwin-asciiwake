@@ -164,15 +164,25 @@ def apply_kde_accent(color: str) -> bool:
     if not qcolor.isValid():
         return False
     rgb = f"{qcolor.red()},{qcolor.green()},{qcolor.blue()}"
+    # Write the persistent state first; plasma-apply-colorscheme applies the
+    # color scheme and broadcasts the change to Plasma/KWin/apps. kwriteconfig6
+    # alone only edits the file: existing palettes never update live.
     commands = [
         ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "AccentColor", rgb, "--notify"],
         ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "accentColorFromWallpaper", "false", "--notify"],
     ]
-    for command in commands:
-        try:
+    try:
+        for command in commands:
             subprocess.run(command, check=True, capture_output=True, text=True, timeout=5)
-        except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError):
+        return False
+    try:
+        result = subprocess.run(["plasma-apply-colorscheme", "-a", color],
+                                check=False, capture_output=True, text=True, timeout=15)
+        if result.returncode != 0:
             return False
+    except (OSError, subprocess.SubprocessError):
+        return False
     return True
 
 
