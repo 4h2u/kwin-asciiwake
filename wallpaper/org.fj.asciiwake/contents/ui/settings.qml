@@ -1028,9 +1028,9 @@ Item {
         anchors.bottom: parent.bottom
         width: 340
         height: 480
-        source: "sakura-branch.svg"
+        source: "sakura-totoro.png"
         fillMode: Image.PreserveAspectFit
-        opacity: 0.55
+        opacity: 0.42
         asynchronous: false
     }
 
@@ -1138,9 +1138,9 @@ Item {
             anchors.bottomMargin: 4
             width: 250
             height: 360
-            source: "sakura-branch.svg"
+            source: "sakura-totoro.png"
             fillMode: Image.PreserveAspectFit
-            opacity: 0.22
+            opacity: 0.18
             asynchronous: false
         }
         ScrollView {
