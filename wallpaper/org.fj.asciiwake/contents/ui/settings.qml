@@ -428,8 +428,15 @@ Item {
         Rectangle {
             id: header
             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-            height: 106
+            height: 132
             color: "#fffafb"
+            Image {
+                x: 24; y: 2; width: 112; height: 88
+                source: "sakura-cat.png"
+                fillMode: Image.PreserveAspectFit
+                opacity: 1.0
+                asynchronous: false
+            }
             MouseArea {
                 anchors.left: parent.left
                 anchors.right: closeButton.left
