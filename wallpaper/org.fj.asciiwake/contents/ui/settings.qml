@@ -94,7 +94,9 @@ Item {
         if (!source)
             return false
         var key = videoConversionKey(source)
+        var loop = String(settings.VideoLoop || "")
         return String(settings.VideoLineKey || "") !== key
+            || loop === source
             || (Number(settings.Style) === 3 && usesLineArtGlyphs()
                 && !String(settings.VideoGlyphIndex || ""))
     }
@@ -139,6 +141,14 @@ Item {
     function currentVideoPath() {
         return String(settings.VideoLineSource || settings.VideoLoop || "")
     }
+    function setVideoSource(path) {
+        settings.VideoLineSource = path
+        settings.VideoLoop = path
+        // The old conversion is no longer valid for a freshly selected source.
+        settings.VideoLineKey = ""
+        settings.VideoGlyphIndex = ""
+        commit()
+    }
     function restoreRecent(entry, kind) {
         if (root.busy || !entry || !entry.path)
             return
@@ -148,6 +158,8 @@ Item {
         } else {
             next.VideoLineSource = entry.path
             next.VideoLoop = entry.path
+            next.VideoLineKey = ""
+            next.VideoGlyphIndex = ""
         }
         root.settings = next
         root.commit()
@@ -1144,7 +1156,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
                             Text {
-                                text: "Recent"; color: "#7a173a"; font.family: root.menuFont
+                                text: "Recent images"; color: "#7a173a"; font.family: root.menuFont
                                 font.pixelSize: 13; font.bold: true; font.letterSpacing: 0.6
                             }
                             Text {
@@ -1305,7 +1317,7 @@ Item {
                     Check { text: "Use video colour loop"; checked: settings.VideoEnabled; onToggled: root.set("VideoEnabled", checked )}
                     RowLayout {
                         Layout.fillWidth: true
-                        InputField { Layout.fillWidth: true; text: settings.VideoLineSource || settings.VideoLoop; placeholderText: "/path/to/video.mp4"; onEditingFinished: { root.set("VideoLineSource", text); root.set("VideoLoop", text) } }
+                        InputField { Layout.fillWidth: true; text: settings.VideoLineSource || settings.VideoLoop; placeholderText: "/path/to/video.mp4"; onEditingFinished: root.setVideoSource(text) }
                         AppButton { text: "Choose…"; onClicked: videoDialog.open() }
                         AppButton { text: "Convert"; onClicked: convertVideo() }
                     }
@@ -1318,7 +1330,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
                             Text {
-                                text: "Recent"; color: "#7a173a"; font.family: root.menuFont
+                                text: "Recent videos"; color: "#7a173a"; font.family: root.menuFont
                                 font.pixelSize: 13; font.bold: true; font.letterSpacing: 0.6
                             }
                             Text {
@@ -1669,7 +1681,7 @@ Item {
         title: "Video"
         fileMode: FileDialog.OpenFile
         nameFilters: ["Video (*.mp4 *.mkv *.webm *.mov *.webp)", "All files (*)"]
-        onAccepted: { var picked = choosePath(selectedFile); root.set("VideoLineSource", picked); root.set("VideoLoop", picked) }
+        onAccepted: { root.setVideoSource(choosePath(selectedFile)) }
     }
     function convertVideo() {
         var source = String(settings.VideoLineSource || settings.VideoLoop || "")
