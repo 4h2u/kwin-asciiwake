@@ -334,8 +334,6 @@ Item {
         signal clicked()
         implicitWidth: 104; implicitHeight: 80; radius: 2
         color: chipMouse.containsMouse ? "#f2dce1" : "#fff7f9"
-        border.color: "#7a173a"
-        border.width: chipMouse.containsMouse ? 2 : 1
         clip: true
         Image {
             id: chipImage
@@ -377,9 +375,18 @@ Item {
                 font.family: root.menuFont; font.pixelSize: 8; font.letterSpacing: 0.6
             }
         }
+        Rectangle {
+            anchors.fill: parent
+            z: 10
+            color: "transparent"
+            radius: 2
+            border.color: "#7a173a"
+            border.width: chipMouse.containsMouse ? 2 : 1
+        }
         MouseArea {
             id: chipMouse
             anchors.fill: parent; hoverEnabled: true
+            z: 20
             onClicked: recentChip.clicked()
         }
         ToolTip.visible: chipMouse.containsMouse
