@@ -446,34 +446,62 @@ def clamp_line_art_glyph_set(value) -> int:
     return index if 0 <= index <= 5 else 0
 
 
-def line_art_rasterize(selection: int = 0) -> tuple[tuple[str, ...], np.ndarray]:
-    """Box topology IDs with either the exact default or a selected ramp atlas.
+def line_art_render_atlas(selection: int = 0,
+                         glyphs: tuple[str, ...] | None = None) -> np.ndarray | None:
+    """High-resolution display strip for selected glyph sets.
 
-    Non-box sets reuse the existing box IDs, so static and video indices stay
-    identical. Equal-coverage strokes map to the same ramp level; denser
-    strokes select denser characters from the chosen set and its real font.
+    Default box drawing stays on its historical 16 px bitmaps. Font sets are
+    rendered like the static image styles (64 px, real font, font_scale) so
+    Kanji/Kana strokes do not collapse into tiny binary blobs on the wallpaper.
     """
-    box_glyphs, box_bitmaps = rasterize()
+    selection = clamp_line_art_glyph_set(selection)
+    if selection == 0 or not glyphs:
+        return None
+    from glyph_sets import get_glyph_set
+    spec = get_glyph_set(selection - 1)
+    images = [_draw_char_gray(ch, HYBRID_CELL, spec.font, spec.font_scale)
+              for ch in glyphs]
+    return np.concatenate(images, axis=1)
+
+
+def line_art_rasterize(selection: int = 0) -> tuple[tuple[str, ...], np.ndarray]:
+    """Box IDs for default line art, or the selected ramp's 16 px masks.
+
+    The selected set is not mapped to the 34 box-drawing positions; each
+    occupied cell later chooses a ramp glyph from its ink coverage. That keeps
+    the selected alphabet visible instead of collapsing to a few box shapes.
+    """
     selection = clamp_line_art_glyph_set(selection)
     if selection == 0:
-        return box_glyphs, box_bitmaps
+        return rasterize()
     from glyph_sets import get_glyph_set
-
     spec = get_glyph_set(selection - 1)
-    coverage = box_bitmaps.mean(axis=(1, 2))
-    bands = np.unique(coverage[1:])
-    glyphs = [box_glyphs[0]]
-    for i in range(1, len(box_glyphs)):
-        band = int(np.searchsorted(bands, coverage[i]))
-        level = 1 + round(band * (len(spec.ramp) - 2) / max(1, len(bands) - 1))
-        glyphs.append(spec.ramp[level])
+    glyphs = tuple(spec.ramp)
     bitmaps = np.stack([
-        box_bitmaps[0],
-        *(_draw_char(ch, CELL, spec.font, spec.full_width, spec.font_scale)
-          for ch in glyphs[1:]),
+        _draw_char(ch, CELL, spec.font, spec.full_width, spec.font_scale)
+        for ch in glyphs
     ])
-    return tuple(glyphs), bitmaps
+    return glyphs, bitmaps
 
+
+def _line_art_ramp_levels(spec, coverage: np.ndarray) -> np.ndarray:
+    levels = max(1, len(spec.ramp) - 1)
+    scaled = np.clip(np.asarray(coverage, dtype=np.float32) / 0.30, 0.0, 1.0)
+    return (1 + np.floor(scaled * (levels - 1)).astype(np.int32)).clip(1, levels).astype(np.uint8)
+
+
+def line_art_glyph_ids(mask: np.ndarray, cols: int, rows: int, cell: int = CELL,
+                       selection: int = 0) -> np.ndarray:
+    """Map each occupied line cell to a glyph from the selected ramp."""
+    box_ids = line_art_ids(mask, cols, rows, cell)
+    selection = clamp_line_art_glyph_set(selection)
+    if selection == 0:
+        return box_ids
+    from glyph_sets import get_glyph_set
+    spec = get_glyph_set(selection - 1)
+    coverage = _cells(mask, cols, rows, cell).mean(axis=(2, 3))
+    levels = _line_art_ramp_levels(spec, coverage)
+    return np.where(box_ids > 0, levels, 0).astype(np.uint8)
 
 def clamp_sobel_strength(value) -> float:
     try:
@@ -972,10 +1000,11 @@ def convert_array(
     if line_art:
         edges = line_art_mask(work, threshold, line_art_effect,
                               sobel_strength, sobel_threshold)
-        ids = line_art_ids(edges, cols, rows, cell)
+        ids = line_art_glyph_ids(edges, cols, rows, cell, line_art_glyph_set)
         return EdgeGrid(
             cols=cols, rows=rows, ids=ids, glyphs=glyphs,
             atlas=atlas_image(bitmaps), filled=int((ids > 0).sum()),
+            render_atlas=line_art_render_atlas(line_art_glyph_set, glyphs),
             line_mask=edges)
     labels, _palette = quantize(work, k)
     ridges = transfer_mask(thin_ridges(src), work.shape[0], work.shape[1])
@@ -1075,7 +1104,15 @@ def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
     padded = np.pad(work_luma, 1, mode="edge")
     gx = (padded[1:-1, 2:] - padded[1:-1, :-2])
     gy = (padded[2:, 1:-1] - padded[:-2, 1:-1])
-    return line_art_ids_2x(mask, cols, rows, gx, gy)
+    ids = line_art_ids_2x(mask, cols, rows, gx, gy)
+    selection = clamp_line_art_glyph_set(line_art_glyph_set)
+    if selection:
+        from glyph_sets import get_glyph_set
+        spec = get_glyph_set(selection - 1)
+        coverage = mask.reshape(rows, 2, cols, 2).mean(axis=(1, 3))
+        levels = _line_art_ramp_levels(spec, coverage)
+        ids = np.where(ids > 0, levels, 0).astype(np.uint8)
+    return ids
 
 
 def edge_overrides(threshold: int | None = None, colors: int | None = None,

@@ -148,8 +148,8 @@ def main() -> int:
     if args.style in (1, 2, 3):
         from glyph_edges import (
             EdgeGrid, as_text, atlas_image, convert_image, edge_overrides,
-            extend_atlas, index_stamp, line_art_rasterize, rasterize, shade_grid,
-            write_atlas, write_index,
+            extend_atlas, index_stamp, line_art_rasterize, line_art_render_atlas,
+            rasterize, shade_grid, write_atlas, write_index,
         )
 
         # glyph_png.py already ran the same analysis moments ago and wrote the
@@ -179,7 +179,10 @@ def main() -> int:
             import numpy as _np
             ids = _np.asarray(_Image.open(cached).convert("L"), dtype=_np.uint8)
             if ids.shape == (rows, cols) and int(ids.max()) < len(glyphs):
-                grid = EdgeGrid(cols, rows, ids, glyphs, atlas_image(bitmaps), int((ids > 0).sum()))
+                grid = EdgeGrid(cols, rows, ids, glyphs, atlas_image(bitmaps),
+                                int((ids > 0).sum()),
+                                render_atlas=line_art_render_atlas(args.line_art_glyph_set, glyphs)
+                                if args.style == 3 else None)
         if grid is None:
             grid = convert_image(src, cols, rows, line_art=args.style == 3, **kw)
         if args.style == 2:

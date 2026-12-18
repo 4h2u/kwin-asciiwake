@@ -175,19 +175,22 @@ def test_line_art_glyph_sets_share_ids_and_use_selected_atlases() -> None:
     for selection in range(1, 6):
         spec = get_glyph_set(selection - 1)
         glyphs, bitmaps = line_art_rasterize(selection)
-        assert len(glyphs) == len(box_glyphs)
-        assert bitmaps.shape == box_bitmaps.shape
+        assert glyphs == tuple(spec.ramp)
+        assert bitmaps.shape[0] == len(glyphs)
         assert glyphs[0] == " "
         assert all(ch in spec.ramp for ch in glyphs)
-        assert len(set(glyphs[1:])) > 1
         grid = convert_array(image, 4, 4, line_art=True, line_art_effect=1,
                              line_art_glyph_set=selection)
-        assert np.array_equal(grid.ids, default_grid.ids)
         assert grid.glyphs == glyphs
         assert np.array_equal(grid.atlas, atlas_image(bitmaps))
+        assert grid.render_atlas is not None
+        assert grid.render_atlas.shape[0] == 64
+        assert int(grid.ids.max()) < len(glyphs)
+        assert np.array_equal(grid.ids > 0, default_grid.ids > 0)
         video = fast_line_ids(video_source, 4, 4, line_art_effect=1,
                               line_art_glyph_set=selection)
-        assert np.array_equal(video, default_video)
+        assert int(video.max()) < len(glyphs)
+        assert (video > 0).sum() == (default_video > 0).sum()
     assert np.array_equal(default_grid.ids, line_art_ids(default_grid.line_mask, 4, 4))
 
 
