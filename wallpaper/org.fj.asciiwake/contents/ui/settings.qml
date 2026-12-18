@@ -450,6 +450,17 @@ Item {
             Text { anchors.centerIn: parent; text: root.tab === 0 ? "01\n/\n02" : "02\n/\n02"; color: "#7a173a"; font.pixelSize: 16; font.letterSpacing: 3; horizontalAlignment: Text.AlignHCenter }
         }
         Text { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "桜\nま\nつ\nり"; color: "#7a173a"; opacity: 0.42; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter }
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: 70
+            anchors.top: header.bottom
+            anchors.topMargin: 2
+            text: "朝"
+            color: "#f2d7df"
+            opacity: 0.62
+            font.pixelSize: 170
+            font.family: "Shippori Mincho"
+        }
         Image {
             anchors.right: parent.right
             anchors.bottom: footer.top
