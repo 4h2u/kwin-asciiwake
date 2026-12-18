@@ -818,6 +818,8 @@ def main() -> int:
     app.setPalette(palette)
     single_instance = not bool(os.environ.get("AW_TEST_CONFIG"))
     server_name = f"asciiwake-settings-{os.getuid()}"
+    server = None
+    raise_target = {"view": None}
     if single_instance:
         probe = QLocalSocket()
         probe.connectToServer(server_name)
@@ -827,6 +829,24 @@ def main() -> int:
             probe.waitForBytesWritten(120)
             probe.disconnectFromServer()
             return 0
+        server = QLocalServer()
+        if not server.listen(server_name):
+            QLocalServer.removeServer(server_name)
+            server.listen(server_name)
+        def raise_existing() -> None:
+            while server.hasPendingConnections():
+                connection = server.nextPendingConnection()
+                try:
+                    connection.readAll()
+                except Exception:
+                    pass
+                target = raise_target["view"]
+                if target is not None:
+                    target.raise_()
+                    target.requestActivate()
+                    QTimer.singleShot(30, target.requestActivate)
+                connection.disconnectFromServer()
+        server.newConnection.connect(raise_existing)
     backend = Backend()
     backend.test_shot = ""
     view = QQuickView()
@@ -858,24 +878,7 @@ def main() -> int:
     view.raise_()
     view.requestActivate()
     QTimer.singleShot(50, view.requestActivate)
-    server = None
-    if single_instance:
-        server = QLocalServer()
-        if not server.listen(server_name):
-            QLocalServer.removeServer(server_name)
-            server.listen(server_name)
-        def raise_existing() -> None:
-            while server.hasPendingConnections():
-                connection = server.nextPendingConnection()
-                try:
-                    connection.readAll()
-                except Exception:
-                    pass
-                view.raise_()
-                view.requestActivate()
-                QTimer.singleShot(30, view.requestActivate)
-                connection.disconnectFromServer()
-        server.newConnection.connect(raise_existing)
+    raise_target["view"] = view
     quit_ms = int(os.environ.get("AW_TEST_QUIT_MS", "0"))
     if quit_ms:
         QTimer.singleShot(quit_ms, app.quit)
