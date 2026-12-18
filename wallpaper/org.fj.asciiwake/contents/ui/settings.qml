@@ -317,15 +317,37 @@ Item {
             width: parent.selected ? labelText.implicitWidth : 0
             height: 2
             color: "#7a173a"
+            Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         }
         MouseArea { anchors.fill: parent; onClicked: parent.clicked() }
     }
     component AppButton: Button {
+        id: control
         font.family: root.menuFont
+        hoverEnabled: true
         property bool selected: false
         palette { button: "#fff7f9"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
-        background: Rectangle { color: parent.selected ? "#7a173a" : "#fff7f9"; border.color: parent.selected ? "#7a173a" : "#e5cbd2"; radius: 1 }
-        contentItem: Text { text: parent.text; color: parent.selected ? "#ffffff" : "#3d2730"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+        background: Rectangle {
+            color: control.selected ? "#7a173a" : "#fff7f9"
+            border.color: control.selected ? "#7a173a" : "#e5cbd2"
+            radius: 1
+            clip: true
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: (control.hovered || control.pressed) ? parent.width : 0
+                color: "#7a173a"
+                Behavior on width { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+            }
+        }
+        contentItem: Text {
+            text: control.text
+            color: (control.selected || control.hovered || control.pressed) ? "#ffffff" : "#3d2730"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        }
     }
     component RecentChip: Rectangle {
         id: recentChip
@@ -786,6 +808,14 @@ Item {
                                         anchors.left: parent.left
                                         anchors.top: parent.top
                                         anchors.bottom: parent.bottom
+                                        width: cardBg.parent && cardBg.parent.hovered && !cardBg.parent.selected ? cardBg.width : 0
+                                        color: "#f2dce1"
+                                        Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+                                    }
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.top: parent.top
+                                        anchors.bottom: parent.bottom
                                         width: cardBg.parent && cardBg.parent.selected ? cardBg.width : 0
                                         color: "#7a173a"
                                         Behavior on width { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
@@ -1144,7 +1174,16 @@ Item {
                     enabled: !root.busy
                     Layout.preferredWidth: 150
                     onClicked: save()
-                    background: Rectangle { color: "#7a173a"; radius: 2 }
+                    background: Rectangle {
+                        id: applyBg
+                        color: "#7a173a"; radius: 2; clip: true
+                        Rectangle {
+                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                            width: (applyBg.parent.hovered || applyBg.parent.pressed) ? applyBg.width : 0
+                            color: "#a23a5c"
+                            Behavior on width { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+                        }
+                    }
                     contentItem: Text { text: parent.text; color: "white"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 }
             }
