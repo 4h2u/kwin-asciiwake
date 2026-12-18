@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 from importlib.machinery import SourceFileLoader
+import hashlib
 import json
 import os
 import shutil
@@ -461,6 +462,83 @@ class Backend(QObject):
     def wallpaperAccent(self, image: str) -> dict:
         return accent_preview(image)
 
+    @staticmethod
+    def _local_media_path(value: str) -> Path:
+        text = str(value or "").strip()
+        if not text:
+            return Path("")
+        if text.startswith("file://"):
+            local = QUrl(text).toLocalFile()
+            if local:
+                return Path(local)
+        return Path(text).expanduser()
+
+    def video_preview(self, path: Path) -> Path | None:
+        """Extract and cache one representative frame for a video preview."""
+        try:
+            info = path.stat()
+        except OSError:
+            return None
+        cache = Path(os.environ.get("XDG_CACHE_HOME", str(HOME / ".cache"))) / "asciiwake-preview"
+        cache.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha1(str(path.resolve()).encode("utf-8")).hexdigest()[:16]
+        output = cache / f"{key}-{info.st_mtime_ns}-{info.st_size}.jpg"
+        if output.is_file() and output.stat().st_size > 0:
+            return output
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            return None
+        temp = output.with_suffix(".tmp.jpg")
+        for seek in ("0.5", "0"):
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            try:
+                subprocess.run(
+                    [ffmpeg, "-v", "error", "-ss", seek, "-i", str(path),
+                     "-frames:v", "1", "-vf",
+                     "scale=480:-2:force_original_aspect_ratio=decrease",
+                     "-q:v", "3", "-y", str(temp)],
+                    capture_output=True, timeout=10, check=False)
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if temp.is_file() and temp.stat().st_size > 0:
+                try:
+                    temp.replace(output)
+                except OSError:
+                    return None
+                # keep the preview cache small
+                try:
+                    files = sorted(cache.glob("*.jpg"), key=lambda item: item.stat().st_mtime, reverse=True)
+                    for old in files[20:]:
+                        old.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                return output
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return None
+
+    @pyqtSlot(str, str, bool, result="QVariantMap")
+    def previewSource(self, image: str, video: str, video_enabled: bool) -> dict:
+        """Return the image/video preview URL and kind for the settings header."""
+        image_path = self._local_media_path(image)
+        video_path = self._local_media_path(video)
+        if video_enabled and video_path.is_file():
+            preview = self.video_preview(video_path)
+            if preview is not None:
+                return {"url": preview.resolve().as_uri(), "kind": "video", "path": str(video_path)}
+        if image_path.is_file():
+            return {"url": image_path.resolve().as_uri(), "kind": "image", "path": str(image_path)}
+        if video_path.is_file():
+            preview = self.video_preview(video_path)
+            if preview is not None:
+                return {"url": preview.resolve().as_uri(), "kind": "video", "path": str(video_path)}
+        return {"url": "", "kind": "", "path": ""}
+
     def accent_engine(self):
         """Lädt das optionale Darkwater/Akzent-Engine-Modul, falls vorhanden."""
         if self._accent_engine_loaded:
@@ -642,6 +720,28 @@ class Backend(QObject):
     def _recent_video_path(values: dict) -> str:
         return str(values.get("VideoLineSource") or values.get("VideoLoop") or "")
 
+    @staticmethod
+    def _clean_recent_entries(entries, current: str) -> list:
+        if not isinstance(entries, list):
+            return []
+        clean = []
+        seen = set()
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            path = str(entry.get("path") or "")
+            if not path or path == current or path in seen:
+                continue
+            clean.append(entry)
+            seen.add(path)
+            if len(clean) >= 6:
+                break
+        return clean
+
+    def _normalize_recent(self, key: str, current: str) -> None:
+        entries = read_ui_config().get(key, [])
+        write_ui_config({key: self._clean_recent_entries(entries, current)})
+
     def _record_recent(self, key: str, path: str, snapshot: dict) -> None:
         if not path:
             return
@@ -651,17 +751,17 @@ class Backend(QObject):
         recents = [entry for entry in recents
                    if isinstance(entry, dict) and entry.get("path") != path]
         recents.insert(0, {"path": path, "settings": snapshot})
-        write_ui_config({key: recents[:6]})
+        write_ui_config({key: recents[:7]})
 
     @pyqtSlot(result="QVariantList")
     def recentImages(self) -> list:
         entries = read_ui_config().get("recentImages", [])
-        return entries if isinstance(entries, list) else []
+        return self._clean_recent_entries(entries, str(read_config().get("Image") or ""))
 
     @pyqtSlot(result="QVariantList")
     def recentVideos(self) -> list:
         entries = read_ui_config().get("recentVideos", [])
-        return entries if isinstance(entries, list) else []
+        return self._clean_recent_entries(entries, self._recent_video_path(read_config()))
 
     @pyqtSlot(str, result=bool)
     def save(self, text: str) -> bool:
@@ -678,6 +778,8 @@ class Backend(QObject):
             old_video = self._recent_video_path(old)
             if old_video and old_video != self._recent_video_path(values):
                 self._record_recent("recentVideos", old_video, snapshot)
+            self._normalize_recent("recentImages", str(values.get("Image") or ""))
+            self._normalize_recent("recentVideos", self._recent_video_path(values))
             if TEST_SAVE:
                 TEST_SAVE.write_text(json.dumps(values, sort_keys=True), encoding="utf-8")
             else:

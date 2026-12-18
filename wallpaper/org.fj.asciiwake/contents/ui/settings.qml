@@ -25,6 +25,10 @@ Item {
     property string accentMode: "off"
     property string accentColor: "#7a173a"
     property var accentPreview: ({hex: "#7a173a", source: "Sakura accent"})
+    property string previewUrl: ""
+    property string previewKind: ""
+    property string previewPath: ""
+    property string previewKey: ""
     property var recentImages: []
     property var recentVideos: []
     property bool deskAvailable: false
@@ -56,6 +60,7 @@ Item {
         // A shallow copy re-evaluates all settings.* bindings.
         settings = Object.assign({}, settings)
         markDirty()
+        previewTimer.restart()
     }
     function set(key, value) {
         settings[key] = value
@@ -90,6 +95,17 @@ Item {
     }
     function currentVideoPath() {
         return String(settings.VideoLineSource || settings.VideoLoop || "")
+    }
+    function refreshPreview() {
+        var video = root.currentVideoPath()
+        var key = String(settings.Image || "") + "|" + video + "|" + String(Boolean(settings.VideoEnabled))
+        if (key === root.previewKey)
+            return
+        root.previewKey = key
+        var result = backend.previewSource(String(settings.Image || ""), video, Boolean(settings.VideoEnabled))
+        root.previewUrl = String(result.url || "")
+        root.previewKind = String(result.kind || "")
+        root.previewPath = String(result.path || "")
     }
     function restoreRecent(entry, kind) {
         if (root.busy || !entry || !entry.path)
@@ -274,6 +290,7 @@ Item {
         root.accentColor = backend.accentColor()
         root.refreshAccentPreview()
         root.refreshRecents()
+        root.refreshPreview()
         root.refreshDeskClear()
         root.refreshOutline()
         if (backend.testTab === 1)
@@ -558,6 +575,55 @@ Item {
                 anchors.top: parent.top
                 height: 64
                 onPressed: backend.startMove()
+            }
+            Rectangle {
+                id: mediaPreview
+                anchors.right: closeButton.left
+                anchors.rightMargin: 10
+                anchors.top: parent.top
+                anchors.topMargin: 16
+                width: 210; height: 96
+                color: "#fff7f9"
+                border.color: "#d9b7c0"
+                radius: 2
+                clip: true
+                Image {
+                    id: previewImage
+                    anchors.fill: parent
+                    source: root.previewUrl
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                    visible: root.previewUrl.length > 0 && status !== Image.Error
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#fff7f9"
+                    visible: root.previewUrl.length === 0 || previewImage.status === Image.Error
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.previewUrl.length > 0 ? "Preview unavailable" : "No preview"
+                        color: "#80656e"; font.family: root.menuFont; font.pixelSize: 11
+                    }
+                }
+                Rectangle {
+                    anchors.left: parent.left; anchors.top: parent.top
+                    anchors.margins: 6
+                    width: previewKindText.implicitWidth + 12; height: 18
+                    visible: root.previewKind.length > 0
+                    color: "#7a173a"; opacity: 0.90; radius: 1
+                    Text {
+                        id: previewKindText
+                        anchors.centerIn: parent
+                        text: root.previewKind === "video" ? "VIDEO" : "IMAGE"
+                        color: "#fffafb"; font.family: root.menuFont; font.pixelSize: 9; font.letterSpacing: 1
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent; hoverEnabled: true
+                    ToolTip.visible: hover.containsMouse && root.previewPath.length > 0
+                    ToolTip.text: root.previewPath
+                }
             }
             Item {
                 id: closeButton
@@ -1030,6 +1096,12 @@ Item {
         MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 6; z: 20; onPressed: backend.startMove() }
         MouseArea { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 6; z: 20; onPressed: backend.startMove() }
+    }
+    Timer {
+        id: previewTimer
+        interval: 180
+        repeat: false
+        onTriggered: root.refreshPreview()
     }
     Timer {
         id: outlineToggleDelay
