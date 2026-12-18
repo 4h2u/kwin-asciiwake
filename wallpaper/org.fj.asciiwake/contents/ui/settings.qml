@@ -369,6 +369,7 @@ Item {
                 id: chipImage
                 anchors.fill: parent
                 source: recentChip.thumbSource
+                sourceSize: Qt.size(208, 116)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 cache: false

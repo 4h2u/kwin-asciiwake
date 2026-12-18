@@ -799,6 +799,8 @@ def main() -> int:
     os.environ["QT_QUICK_CONTROLS_BASIC_THEME"] = "Light"
     from PyQt6.QtQuickControls2 import QQuickStyle
     from PyQt6.QtGui import QColor, QPalette
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtNetwork import QLocalServer, QLocalSocket
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
     app.setApplicationName("ASCII Wake Settings")
@@ -814,6 +816,17 @@ def main() -> int:
     for role, color in roles.items():
         palette.setColor(role, QColor(color))
     app.setPalette(palette)
+    single_instance = not bool(os.environ.get("AW_TEST_CONFIG"))
+    server_name = f"asciiwake-settings-{os.getuid()}"
+    if single_instance:
+        probe = QLocalSocket()
+        probe.connectToServer(server_name)
+        if probe.waitForConnected(120):
+            probe.write(b"raise")
+            probe.flush()
+            probe.waitForBytesWritten(120)
+            probe.disconnectFromServer()
+            return 0
     backend = Backend()
     backend.test_shot = ""
     view = QQuickView()
@@ -844,8 +857,25 @@ def main() -> int:
     view.show()
     view.raise_()
     view.requestActivate()
-    from PyQt6.QtCore import QTimer
     QTimer.singleShot(50, view.requestActivate)
+    server = None
+    if single_instance:
+        server = QLocalServer()
+        if not server.listen(server_name):
+            QLocalServer.removeServer(server_name)
+            server.listen(server_name)
+        def raise_existing() -> None:
+            while server.hasPendingConnections():
+                connection = server.nextPendingConnection()
+                try:
+                    connection.readAll()
+                except Exception:
+                    pass
+                view.raise_()
+                view.requestActivate()
+                QTimer.singleShot(30, view.requestActivate)
+                connection.disconnectFromServer()
+        server.newConnection.connect(raise_existing)
     quit_ms = int(os.environ.get("AW_TEST_QUIT_MS", "0"))
     if quit_ms:
         QTimer.singleShot(quit_ms, app.quit)
