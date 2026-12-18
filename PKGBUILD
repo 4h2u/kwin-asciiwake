@@ -34,6 +34,7 @@ package() {
   cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_atlas.py" "$startdir/wallpaper/glyph_edges.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/glyph_sets.py" "$startdir/wallpaper/glyph_random.py" "$startdir/wallpaper/video_convert.py" "$startdir/wallpaper/asciiwake_settings.py" "$startdir/wallpaper/asciiwake-settings.desktop" "$startdir/wallpaper/grade.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$dest/wallpaper/"
   cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
   cp -a "$startdir/deskclear" "$dest/deskclear"
+  cp -a "$startdir/accent" "$dest/accent"
   rm -rf "$dest/effect/build"
 
   cat > "$pkgdir/usr/bin/kwin-asciiwake-install" <<'EOF'

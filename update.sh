@@ -139,7 +139,7 @@ for f in "${changed[@]}"; do
       ;;
     wallpaper/*)
       need_wall=1; need_bridge=1 ;;
-    deskclear/*)
+    deskclear/*|accent/*)
       need_wall=1 ;;
     update.sh|check-update.sh)
       install -Dm755 "$SOURCE/$f" "$SHARE/$f" ;;
@@ -177,6 +177,12 @@ install -Dm644 "$SOURCE/wallpaper/asciiwake-settings.desktop" "$HOME/.local/shar
 rm -f "$PREFIX/bin/deskclear"
 install -Dm755 "$SOURCE/deskclear/deskclear" "$PREFIX/bin/deskclear"
 install -Dm644 "$SOURCE/deskclear/deskclear.desktop" "$HOME/.local/share/applications/deskclear.desktop"
+rm -f "$PREFIX/bin/akzent" "$PREFIX/bin/darkwater"
+install -Dm755 "$SOURCE/accent/akzent" "$PREFIX/bin/akzent"
+install -Dm755 "$SOURCE/accent/darkwater" "$PREFIX/bin/darkwater"
+install -Dm644 "$SOURCE/accent/akzent.desktop" "$HOME/.local/share/applications/akzent.desktop"
+mkdir -p "$HOME/.local/share/akzent"
+cp -a "$SOURCE/accent/templates/." "$HOME/.local/share/akzent/"
 install -Dm755 "$SOURCE/wallpaper/grade.py" "$SHARE/bridge/grade.py"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$SOURCE/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"

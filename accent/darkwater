@@ -1,0 +1,1434 @@
+#!/usr/bin/env python3
+"""Recolor the Darkwater rice from one accent color.
+
+Touches the rice palette: Plasma scheme, Konsole, Kitty, starship, cava,
+fastfetch, the audio visualizer, Firefox tab edge, the mouse cursor,
+Aurorae button blues, Tela folder fills, panel and launcher bars, and the hexagon glow.
+Does not touch blur or wallpaper.
+"""
+
+import argparse
+import gzip
+import json
+import re
+import shutil
+import subprocess
+import os
+import signal
+import struct
+import sys
+from datetime import datetime
+from pathlib import Path
+
+SCHEME = "Darkwater"
+BOUNCE = "BreezeDark"
+
+KITTY_KEYS = (
+    "background",
+    "foreground",
+    "selection_background",
+    "selection_foreground",
+    "url_color",
+    "cursor",
+    "cursor_text_color",
+    "active_tab_background",
+    "active_tab_foreground",
+    "inactive_tab_background",
+    "inactive_tab_foreground",
+    "active_border_color",
+    "inactive_border_color",
+    "color0",
+    "color1",
+    "color2",
+    "color3",
+    "color4",
+    "color5",
+    "color6",
+    "color7",
+    "color8",
+    "color9",
+    "color10",
+    "color11",
+    "color12",
+    "color13",
+    "color14",
+    "color15",
+)
+
+
+def clamp(value, low, high):
+    return max(low, min(high, value))
+
+
+def parse_color(text):
+    raw = text.strip().lower()
+    if raw.startswith("#"):
+        raw = raw[1:]
+    if len(raw) == 3 and re.fullmatch(r"[0-9a-f]{3}", raw):
+        raw = "".join(ch * 2 for ch in raw)
+    if not re.fullmatch(r"[0-9a-f]{6}", raw):
+        raise SystemExit(f"Farbe nicht erkannt: {text!r}  (erwartet #38bab8 oder 38bab8)")
+    rgb = tuple(int(raw[i : i + 2], 16) for i in (0, 2, 4))
+    return rgb
+
+
+def hx(rgb):
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
+
+
+def csv(rgb):
+    return "{},{},{}".format(*rgb)
+
+
+def hsl(rgb):
+    r, g, b = (c / 255 for c in rgb)
+    hi, lo = max(r, g, b), min(r, g, b)
+    light = (hi + lo) / 2
+    if hi == lo:
+        return 0.0, 0.0, light
+    delta = hi - lo
+    sat = delta / (1 - abs(2 * light - 1))
+    if hi == r:
+        hue = ((g - b) / delta) % 6
+    elif hi == g:
+        hue = (b - r) / delta + 2
+    else:
+        hue = (r - g) / delta + 4
+    return hue * 60, sat, light
+
+
+def rgb_of(hue, sat, light):
+    hue = hue % 360
+    sat = clamp(sat, 0.0, 1.0)
+    light = clamp(light, 0.0, 1.0)
+    c = (1 - abs(2 * light - 1)) * sat
+    x = c * (1 - abs((hue / 60) % 2 - 1))
+    m = light - c / 2
+    if hue < 60:
+        r, g, b = c, x, 0
+    elif hue < 120:
+        r, g, b = x, c, 0
+    elif hue < 180:
+        r, g, b = 0, c, x
+    elif hue < 240:
+        r, g, b = 0, x, c
+    elif hue < 300:
+        r, g, b = x, 0, c
+    else:
+        r, g, b = c, 0, x
+    return tuple(int(round((v + m) * 255)) for v in (r, g, b))
+
+
+def palette(accent):
+    hue, sat, light = hsl(accent)
+    # A gray accent stays gray. A little saturation restores the designed tint.
+    tint = min(1.0, sat / 0.12)
+    light_theme = tint == 0.0 and light >= 0.62
+
+    def level(value):
+        return 1.0 - value if light_theme else value
+
+    def tone(shift, saturation, lvl):
+        return rgb_of(hue + shift, saturation * tint, level(lvl))
+
+    def semantic(base_hue, saturation, lvl):
+        distance = ((base_hue - hue + 180) % 360) - 180
+        if abs(distance) < 18:
+            base_hue = hue + (28 if distance >= 0 else -28)
+        return rgb_of(base_hue, saturation * tint, level(lvl))
+
+    hover = tone(0, min(0.72, sat + 0.06), min(0.70, light + 0.09))
+    if light_theme and light > 0.75:
+        pointer = rgb_of(hue, 0.0, 0.28)
+    elif not light_theme and light < 0.22:
+        pointer = rgb_of(hue, sat * tint, 0.72)
+    else:
+        pointer = accent
+    return {
+        "accent": accent,
+        "pointer": pointer,
+        "hover": hover,
+        "link": tone(2, 0.51, 0.62),
+        "fg": tone(8, 0.28, 0.87),
+        "fg_bright": tone(6, 0.22, 0.93),
+        "fg_inactive": tone(12, 0.14, 0.53),
+        "visited": tone(25, 0.28, 0.62),
+        "window": tone(22, 0.44, 0.05),
+        "window_alt": tone(22, 0.44, 0.07),
+        "view": tone(23, 0.50, 0.03),
+        "view_alt": tone(22, 0.45, 0.055),
+        "header": tone(25, 0.45, 0.04),
+        "header_dim": tone(25, 0.42, 0.035),
+        "button": tone(21, 0.43, 0.08),
+        "button_alt": tone(21, 0.43, 0.10),
+        "button_face": accent,
+        "button_face_alt": rgb_of(hue, sat * tint, max(0.0, light - 0.08)),
+        "button_fg": rgb_of(hue, min(0.25, sat * tint), 0.12 if light >= 0.55 else 0.92),
+        "selection": tone(13, 0.65, 0.18),
+        "selection_alt": tone(13, 0.60, 0.14),
+        "tooltip": tone(20, 0.40, 0.06),
+        "negative": semantic(352, 0.44, 0.59),
+        "neutral": semantic(44, 0.44, 0.59),
+        "positive": semantic(150, 0.39, 0.55),
+        "accent_light": tone(-2, min(0.65, sat + 0.07), min(0.72, light + 0.22)),
+        "accent_deep": tone(0, 0.62, 0.26),
+        "accent_mid": tone(0, max(0.35, sat - 0.04), min(0.62, light + 0.08)),
+        "kitty_bg": tone(23, 0.57, 0.055),
+        "sel_bg": tone(13, 0.65, 0.16),
+        "ansi4": tone(-40, 0.45, 0.62),
+        "ansi5": tone(40, 0.32, 0.68),
+    }
+
+
+def lighten(rgb, amount):
+    hue, sat, light = hsl(rgb)
+    return rgb_of(hue, sat, light + amount)
+
+
+def darken(rgb, amount, floor=0.0):
+    hue, sat, light = hsl(rgb)
+    return rgb_of(hue, sat, max(floor, light - amount))
+
+
+def scheme_text(pal):
+    fg_keys = {
+        "ForegroundActive": "hover",
+        "ForegroundInactive": "fg_inactive",
+        "ForegroundLink": "link",
+        "ForegroundNegative": "negative",
+        "ForegroundNeutral": "neutral",
+        "ForegroundNormal": "fg",
+        "ForegroundPositive": "positive",
+        "ForegroundVisited": "visited",
+    }
+    sets = {
+        "Button": ("button_alt", "button"),
+        "Complementary": ("header", "window"),
+        "Header": ("header", "header"),
+        "Tooltip": ("window_alt", "tooltip"),
+        "View": ("view_alt", "view"),
+        "Window": ("window_alt", "window"),
+    }
+
+    def block(title, alternate, normal, foreground="fg"):
+        lines = [f"[{title}]", f"BackgroundAlternate={csv(pal[alternate])}", f"BackgroundNormal={csv(pal[normal])}"]
+        lines.append(f"DecorationFocus={csv(pal['accent'])}")
+        lines.append(f"DecorationHover={csv(pal['hover'])}")
+        for key, role in fg_keys.items():
+            use = foreground if key in ("ForegroundActive", "ForegroundNormal") and foreground != "fg" else role
+            lines.append(f"{key}={csv(pal[use])}")
+        return "\n".join(lines)
+
+    parts = [
+        "[ColorEffects:Disabled]",
+        f"Color={csv(pal['window'])}",
+        "ColorAmount=0",
+        "ColorEffect=0",
+        "ContrastAmount=0",
+        "ContrastEffect=0",
+        "IntensityAmount=0",
+        "IntensityEffect=0",
+        "",
+        "[ColorEffects:Inactive]",
+        "ChangeSelectionColor=true",
+        f"Color={csv(pal['header'])}",
+        "ColorAmount=0.025",
+        "ColorEffect=2",
+        "ContrastAmount=0.1",
+        "ContrastEffect=2",
+        "Enable=false",
+        "IntensityAmount=0",
+        "IntensityEffect=0",
+        "",
+    ]
+    for name, (alternate, normal) in sets.items():
+        if name == "Button":
+            parts.append(block("Colors:Button", "button_face_alt", "button_face", "button_fg"))
+        else:
+            parts.append(block(f"Colors:{name}", alternate, normal))
+        parts.append("")
+    parts.append(
+        "\n".join(
+            [
+                "[Colors:Header][Inactive]",
+                f"BackgroundAlternate={csv(pal['header_dim'])}",
+                f"BackgroundNormal={csv(pal['header_dim'])}",
+                f"DecorationFocus={csv(pal['accent'])}",
+                f"DecorationHover={csv(pal['hover'])}",
+                f"ForegroundActive={csv(pal['hover'])}",
+                f"ForegroundInactive={csv(pal['fg_inactive'])}",
+                f"ForegroundLink={csv(darken(pal['link'], 0.08))}",
+                f"ForegroundNegative={csv(pal['negative'])}",
+                f"ForegroundNeutral={csv(pal['neutral'])}",
+                f"ForegroundNormal={csv(pal['fg'])}",
+                f"ForegroundPositive={csv(pal['positive'])}",
+                f"ForegroundVisited={csv(pal['visited'])}",
+            ]
+        )
+    )
+    parts.append("")
+    sel_fg = {
+        "ForegroundActive": "fg_bright",
+        "ForegroundInactive": "fg_inactive",
+        "ForegroundLink": "link",
+        "ForegroundNegative": "negative",
+        "ForegroundNeutral": "neutral",
+        "ForegroundNormal": "fg_bright",
+        "ForegroundPositive": "positive",
+        "ForegroundVisited": "visited",
+    }
+    sel = [
+        "[Colors:Selection]",
+        f"BackgroundAlternate={csv(pal['selection_alt'])}",
+        f"BackgroundNormal={csv(pal['selection'])}",
+        f"DecorationFocus={csv(pal['accent'])}",
+        f"DecorationHover={csv(pal['hover'])}",
+    ]
+    sel.extend(f"{key}={csv(pal[role])}" for key, role in sel_fg.items())
+    parts.append("\n".join(sel))
+    parts.append("")
+    parts.append(
+        "\n".join(
+            [
+                "[General]",
+                "ColorScheme=Darkwater",
+                "Name=Darkwater",
+                "Name[de]=Darkwater",
+                "shadeSortColumn=true",
+                "",
+                "[KDE]",
+                "contrast=7",
+                "",
+                "[WM]",
+                f"activeBackground={csv(pal['window'])}",
+                f"activeBlend={csv(pal['fg'])}",
+                f"activeForeground={csv(pal['fg'])}",
+                f"inactiveBackground={csv(pal['view'])}",
+                f"inactiveBlend={csv(pal['fg_inactive'])}",
+                f"inactiveForeground={csv(pal['fg_inactive'])}",
+                "",
+            ]
+        )
+    )
+    return "\n".join(parts)
+
+
+def kitty_values(pal):
+    return {
+        "background": "#000000",
+        "foreground": hx(pal["fg"]),
+        "selection_background": hx(pal["sel_bg"]),
+        "selection_foreground": hx(pal["fg_bright"]),
+        "url_color": hx(pal["link"]),
+        "cursor": hx(pal["accent_light"]),
+        "cursor_text_color": "#000000",
+        "active_tab_background": hx(pal["accent_deep"]),
+        "active_tab_foreground": hx(pal["fg_bright"]),
+        "inactive_tab_background": hx(pal["view"]),
+        "inactive_tab_foreground": hx(pal["fg_inactive"]),
+        "active_border_color": hx(pal["accent"]),
+        "inactive_border_color": hx(pal["button"]),
+        "color0": hx(pal["view"]),
+        "color1": hx(pal["negative"]),
+        "color2": hx(pal["positive"]),
+        "color3": hx(pal["neutral"]),
+        "color4": hx(pal["ansi4"]),
+        "color5": hx(pal["ansi5"]),
+        "color6": hx(pal["accent_mid"]),
+        "color7": hx(pal["fg"]),
+        "color8": hx(lighten(pal["button"], 0.12)),
+        "color9": hx(lighten(pal["negative"], 0.10)),
+        "color10": hx(lighten(pal["positive"], 0.10)),
+        "color11": hx(lighten(pal["neutral"], 0.10)),
+        "color12": hx(lighten(pal["ansi4"], 0.10)),
+        "color13": hx(lighten(pal["ansi5"], 0.08)),
+        "color14": hx(pal["accent_light"]),
+        "color15": hx(pal["fg_bright"]),
+    }
+
+
+def kitty_theme(pal):
+    values = kitty_values(pal)
+    lines = ["# Darkwater — generated by darkwater", ""]
+    lines.extend(f"{key} {values[key]}" for key in KITTY_KEYS)
+    lines.append("")
+    return "\n".join(lines)
+
+
+def konsole_text(pal):
+    values = kitty_values(pal)
+    slots = {
+        "Background": hx(pal["kitty_bg"]),
+        "BackgroundFaint": hx(pal["view"]),
+        "BackgroundIntense": hx(pal["button"]),
+        "Foreground": values["foreground"],
+        "ForegroundFaint": hx(pal["fg_inactive"]),
+        "ForegroundIntense": "ffffff",
+    }
+    for index in range(8):
+        slots[f"Color{index}"] = values[f"color{index}"].lstrip("#")
+        slots[f"Color{index}Faint"] = hx(darken(tuple(int(values[f"color{index}"][i : i + 2], 16) for i in (1, 3, 5)), 0.08, 0.08)).lstrip("#")
+        slots[f"Color{index}Intense"] = values[f"color{index + 8}"].lstrip("#")
+    order = ["Background", "BackgroundFaint", "BackgroundIntense"]
+    for index in range(8):
+        order.extend([f"Color{index}", f"Color{index}Faint", f"Color{index}Intense"])
+    order.extend(["Foreground", "ForegroundFaint", "ForegroundIntense"])
+    parts = []
+    for name in order:
+        raw = slots[name]
+        if raw.startswith("#"):
+            raw = raw[1:]
+        rgb = tuple(int(raw[i : i + 2], 16) for i in (0, 2, 4))
+        parts.append(f"[{name}]\nColor={csv(rgb)}\n")
+    parts.append("[General]\nBlur=true\nColorRandomization=false\nDescription=Darkwater\nOpacity=0.80\nWallpaperOpacity=1\n")
+    return "\n".join(parts)
+
+
+def write_text(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def patch_regex(path, pattern, repl, label):
+    if not path.exists():
+        print(f"übersprungen, fehlt: {path}")
+        return False
+    text = path.read_text()
+    new, count = re.subn(pattern, repl, text, count=1)
+    if count != 1:
+        print(f"übersprungen, Muster fehlt ({label}): {path}")
+        return False
+    write_text(path, new)
+    return True
+
+
+def patch_kitty_override(path, pal):
+    if not path.exists():
+        print(f"übersprungen, fehlt: {path}")
+        return
+    values = kitty_values(pal)
+    lines = []
+    seen = set()
+    for line in path.read_text().splitlines():
+        key = line.split(" ", 1)[0]
+        if key in values:
+            lines.append(f"{key} {values[key]}")
+            seen.add(key)
+        else:
+            lines.append(line)
+    missing = [key for key in KITTY_KEYS if key not in seen]
+    if missing:
+        lines.extend(f"{key} {values[key]}" for key in missing)
+    write_text(path, "\n".join(lines) + "\n")
+
+
+def visualizer_lists(pal):
+    stops = [
+        pal["window"],
+        pal["accent_deep"],
+        darken(pal["accent"], 0.12),
+        pal["accent"],
+        pal["accent_light"],
+        pal["fg"],
+        pal["ansi4"],
+    ]
+    wave = [pal["window"], pal["accent_deep"], pal["accent"], pal["accent_light"], pal["fg"]]
+    inactive = [pal["window"], pal["header"], pal["button"]]
+    return [hx(c) for c in stops], [hx(c) for c in wave], [hx(c) for c in inactive]
+
+
+def patch_visualizer_file(path, pal):
+    if not path.exists():
+        print(f"übersprungen, fehlt: {path}")
+        return
+    bars, wave, inactive = visualizer_lists(pal)
+    text = path.read_text()
+
+    def replace(key, colors):
+        nonlocal text
+        match = re.search(rf"^{key}=(.*)$", text, re.M)
+        if not match:
+            print(f"übersprungen, {key} fehlt: {path}")
+            return
+        data = json.loads(match.group(1))
+        data["custom"] = hx(pal["accent"])
+        data["list"] = colors
+        data["sourceType"] = 0
+        data["lightnessEnabled"] = False
+        data["saturationEnabled"] = False
+        text = text[: match.start(1)] + json.dumps(data, separators=(",", ":")) + text[match.end(1) :]
+
+    replace("barColors", bars)
+    replace("waveFillColors", wave)
+    replace("inactiveBlockColors", inactive)
+    write_text(path.parents[1] / ".local/share/plasma/plasmoids/luisbocanegra.audio.visualizer/contents/accent.color", hx(pal["accent"]) + "\n")
+    write_text(path, text)
+
+
+ACCENT_IMPORT = '@import url("modules/accent.css");'
+
+
+def firefox_profiles(root):
+    base = root / ".config/mozilla/firefox"
+    if not base.is_dir():
+        return []
+    return [path for path in base.iterdir() if (path / "chrome" / "userChrome.css").is_file()]
+
+
+def firefox_accent_css(color):
+    return (
+        "/* Geschrieben von darkwater. Tab-Kante folgt der Akzentfarbe. */\n"
+        "#main-window {\n"
+        f"  --fj-tab-edge: {color};\n"
+        "}\n"
+    )
+
+
+def ensure_accent_import(text):
+    if ACCENT_IMPORT in text:
+        return text
+    needle = '@import url("modules/layout.css");'
+    if needle in text:
+        return text.replace(needle, needle + "\n" + ACCENT_IMPORT, 1)
+    return ACCENT_IMPORT + "\n" + text
+
+
+def write_firefox(root, pal):
+    color = hx(pal["accent"])
+    written = 0
+    for profile in firefox_profiles(root):
+        chrome = profile / "chrome"
+        write_text(chrome / "modules" / "accent.css", firefox_accent_css(color))
+        user = chrome / "userChrome.css"
+        updated = ensure_accent_import(user.read_text())
+        if updated != user.read_text():
+            write_text(user, updated)
+        written += 1
+    return written
+
+
+def write_files(root, pal):
+    write_text(root / ".local/share/color-schemes/Darkwater.colors", scheme_text(pal))
+    write_text(root / ".local/share/konsole/Darkwater.colorscheme", konsole_text(pal))
+    write_text(root / ".config/kitty/current-theme.conf", kitty_theme(pal))
+    patch_kitty_override(root / ".config/kitty/alles.conf", pal)
+    accent = hx(pal["accent"])
+    light = hx(pal["accent_light"])
+    patch_regex(
+        root / ".config/starship.toml",
+        r'(success_symbol = "\[>\]\(bold )#[0-9a-fA-F]{6}(\)")',
+        rf"\g<1>{accent}\g<2>",
+        "success_symbol",
+    )
+    patch_regex(
+        root / ".config/starship.toml",
+        r'(error_symbol = "\[x\]\(bold )#[0-9a-fA-F]{6}(\)")',
+        rf"\g<1>{hx(pal['negative'])}\g<2>",
+        "error_symbol",
+    )
+    cava = root / ".config/cava/config"
+    gradient = [pal["window"], pal["accent_deep"], pal["accent"], pal["fg"]]
+    if cava.exists():
+        text = cava.read_text()
+        for index, color in enumerate(gradient, start=1):
+            text, count = re.subn(
+                rf"(gradient_color_{index} = ')#[0-9a-fA-F]{{6}}(')",
+                rf"\g<1>{hx(color)}\g<2>",
+                text,
+                count=1,
+            )
+            if count != 1:
+                print(f"übersprungen, gradient_color_{index} fehlt: {cava}")
+        write_text(cava, text)
+    fetch = root / ".config/fastfetch/config.jsonc"
+    if fetch.exists():
+        text = fetch.read_text()
+        text, n1 = re.subn(r'("keys": ")[0-9;]+(")', rf"\g<1>{';'.join(map(str, pal['accent']))}\g<2>", text, count=1)
+        text, n2 = re.subn(r'("title": ")[0-9;]+(")', rf"\g<1>{';'.join(map(str, pal['accent_light']))}\g<2>", text, count=1)
+        if n1 != 1 or n2 != 1:
+            print(f"übersprungen, Farbfelder fehlen: {fetch}")
+        else:
+            write_text(fetch, text)
+    patch_visualizer_file(root / ".config/plasma-org.kde.plasma.desktop-appletsrc", pal)
+    write_firefox(root, pal)
+    write_cursors(root, pal)
+    write_aurorae(root, pal)
+    write_folder_icons(root, pal)
+    write_panel_bars(root, pal)
+    write_hexagon(root, pal)
+    return accent, light
+
+
+XCURSOR_IMAGE = 0xFFFD0002
+CURSOR_THEME = "Akzent-cursors"
+
+
+def recolor_xcursor(data, source, accent):
+    if len(data) < 16 or data[:4] != b"Xcur":
+        return data
+    buf = bytearray(data)
+    header = struct.unpack_from("<I", buf, 4)[0]
+    ntoc = struct.unpack_from("<I", buf, 12)[0]
+    sr, sg, sb = source
+    ar, ag, ab = accent
+    for index in range(ntoc):
+        typ, _subtype, pos = struct.unpack_from("<III", buf, header + index * 12)
+        if typ != XCURSOR_IMAGE:
+            continue
+        hdr, _typ, _sub, _ver, width, height, _xhot, _yhot, _delay = struct.unpack_from("<IIIIIIIII", buf, pos)
+        start = pos + hdr
+        end = start + width * height * 4
+        if end > len(buf):
+            continue
+        for pixel in range(start, end, 4):
+            if buf[pixel] == sb and buf[pixel + 1] == sg and buf[pixel + 2] == sr:
+                buf[pixel] = ab
+                buf[pixel + 1] = ag
+                buf[pixel + 2] = ar
+    return bytes(buf)
+
+
+def dominant_cursor_accent(path):
+    data = path.read_bytes()
+    if data[:4] != b"Xcur":
+        return None
+    header, _version, ntoc = struct.unpack_from("<III", data, 4)
+    counts = {}
+    for index in range(ntoc):
+        typ, _subtype, pos = struct.unpack_from("<III", data, header + index * 12)
+        if typ != XCURSOR_IMAGE:
+            continue
+        hdr, _typ, _sub, _ver, width, height, _xhot, _yhot, _delay = struct.unpack_from("<IIIIIIIII", data, pos)
+        raw = data[pos + hdr : pos + hdr + width * height * 4]
+        for pixel in range(0, len(raw), 4):
+            blue, green, red, alpha = raw[pixel : pixel + 4]
+            if alpha < 80 or max(red, green, blue) - min(red, green, blue) < 20:
+                continue
+            key = (red, green, blue)
+            counts[key] = counts.get(key, 0) + 1
+    if not counts:
+        return None
+    return max(counts, key=counts.get)
+
+
+def cursor_template(root):
+    dest = root / ".local/share/akzent/cursor-template"
+    marker = dest / "source-accent"
+    if marker.is_file() and (dest / "cursors" / "default").is_file():
+        return dest, tuple(int(part) for part in marker.read_text().strip().split(","))
+    src = root / ".icons/Nordic-cursors"
+    if not (src / "cursors" / "default").is_file():
+        print(f"übersprungen, Cursor-Vorlage fehlt: {src}")
+        return None, None
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(src, dest, symlinks=True, ignore=shutil.ignore_patterns("cursors.bak"))
+    accent = dominant_cursor_accent(dest / "cursors" / "default")
+    if accent is None:
+        print("übersprungen, keine Akzentpixel im Zeiger")
+        return None, None
+    marker.write_text(",".join(map(str, accent)) + "\n")
+    return dest, accent
+
+
+def set_cursor_theme_name(root, name):
+    kcmi = root / ".config/kcminputrc"
+    if kcmi.exists():
+        text = kcmi.read_text()
+        updated, count = re.subn(r"^cursorTheme=.*$", f"cursorTheme={name}", text, count=1, flags=re.M)
+        if count == 0 and "[Mouse]" in text:
+            updated = text.replace("[Mouse]\n", f"[Mouse]\ncursorTheme={name}\n", 1)
+        if updated != text:
+            write_text(kcmi, updated)
+    defaults = root / ".config/kdedefaults/kcminputrc"
+    if defaults.exists():
+        text = defaults.read_text()
+        updated, count = re.subn(r"^cursorTheme=.*$", f"cursorTheme={name}", text, count=1, flags=re.M)
+        if count == 1 and updated != text:
+            write_text(defaults, updated)
+    for rel in (".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"):
+        path = root / rel
+        if not path.exists():
+            continue
+        text = path.read_text()
+        updated, count = re.subn(
+            r"^gtk-cursor-theme-name=.*$",
+            f"gtk-cursor-theme-name={name}",
+            text,
+            count=1,
+            flags=re.M,
+        )
+        if count == 1 and updated != text:
+            write_text(path, updated)
+    gtkrc = root / ".gtkrc-2.0"
+    if gtkrc.exists():
+        text = gtkrc.read_text()
+        updated, count = re.subn(
+            r'^gtk-cursor-theme-name=.*$',
+            f'gtk-cursor-theme-name="{name}"',
+            text,
+            count=1,
+            flags=re.M,
+        )
+        if count == 1 and updated != text:
+            write_text(gtkrc, updated)
+    xsettings = root / ".config/xsettingsd/xsettingsd.conf"
+    if xsettings.exists():
+        text = xsettings.read_text()
+        updated, count = re.subn(
+            r'^Gtk/CursorThemeName .*$',
+            f'Gtk/CursorThemeName "{name}"',
+            text,
+            count=1,
+            flags=re.M,
+        )
+        if count == 1 and updated != text:
+            write_text(xsettings, updated)
+
+
+
+def write_cursors(root, pal):
+    template, source = cursor_template(root)
+    if template is None:
+        return 0
+    theme = root / ".icons" / CURSOR_THEME
+    if theme.exists():
+        shutil.rmtree(theme)
+    shutil.copytree(template, theme, symlinks=True)
+    accent = pal["pointer"]
+    rewritten = 0
+    for path in (theme / "cursors").iterdir():
+        if path.is_symlink() or not path.is_file():
+            continue
+        path.write_bytes(recolor_xcursor(path.read_bytes(), source, accent))
+        rewritten += 1
+    write_text(
+        theme / "index.theme",
+        "[Icon Theme]\nName=Akzent-cursors\nComment=Darkwater accent cursor\n",
+    )
+    marker = theme / "source-accent"
+    if marker.exists():
+        marker.unlink()
+    set_cursor_theme_name(root, CURSOR_THEME)
+    return rewritten
+
+
+def cursor_size(root):
+    path = root / ".config/gtk-3.0/settings.ini"
+    if path.exists():
+        match = re.search(r"^gtk-cursor-theme-size=(\d+)\s*$", path.read_text(), re.M)
+        if match:
+            return match.group(1)
+    return "24"
+
+
+def apply_cursor_theme(root):
+    theme = root / ".icons" / CURSOR_THEME / "cursors"
+    if not theme.is_dir():
+        return
+    size = cursor_size(root)
+    set_cursor_theme_name(root, CURSOR_THEME)
+    subprocess.run(
+        ["xrdb", "-merge"],
+        input=f"Xcursor.theme:\t{CURSOR_THEME}\nXcursor.size:\t{size}\n",
+        text=True,
+        capture_output=True,
+    )
+    dconf = run(["dconf", "write", "/org/gnome/desktop/interface/cursor-theme", f"'{CURSOR_THEME}'"])
+    if dconf.returncode != 0 and (dconf.stderr or dconf.stdout).strip():
+        print((dconf.stderr or dconf.stdout).strip())
+    # plasma-apply skips the X cursor when the name is already set, so the pixels never load.
+    run(["plasma-apply-cursortheme", "--size", size, "breeze_cursors"])
+    applied = run(["plasma-apply-cursortheme", "--size", size, CURSOR_THEME])
+    message = (applied.stdout or applied.stderr).strip()
+    if message and "already set" not in message:
+        print(message)
+    if applied.returncode != 0:
+        print("Zeiger bleibt der alte, bis das Thema gesetzt werden kann.")
+    listed = run(["pgrep", "-x", "xsettingsd"])
+    if listed.returncode == 0:
+        for pid in listed.stdout.split():
+            try:
+                os.kill(int(pid), signal.SIGHUP)
+            except (OSError, ValueError):
+                continue
+
+
+AURORAE_SOURCE = "Utterly-Round-Dark"
+AURORAE_THEME = "Akzent-Round-Dark"
+AURORAE_BLUES = {
+    "#3daee9": "accent",
+    "#93cee9": "hover",
+    "#5e81ac": "accent",
+}
+ICON_SOURCE = "Tela-circle-dark"
+ICON_THEME = "Akzent-icons"
+ICON_BLUE = "#5294e2"
+
+
+def recolor_marked_hex(text, mapping):
+    def sub(match):
+        return mapping.get(match.group(0).lower(), match.group(0))
+
+    return re.sub(r"#[0-9A-Fa-f]{6}", sub, text)
+
+def clear_titlebar_tint(text):
+    """The frame follows ColorScheme-Background, so the scheme hue paints the glass."""
+
+    def neutralize(match):
+        tag = match.group(0)
+        tag = tag.replace('class="ColorScheme-Background"', 'class="Akzent-Titlebar"')
+        tag = re.sub(r"opacity:\s*[\d.]+", "opacity:0", tag, count=1)
+        return tag.replace("fill:currentColor", "fill:#000000")
+
+    return re.sub(r"<[^>]*class=\"ColorScheme-Background\"[^>]*>", neutralize, text)
+
+
+
+def replace_ini_value(text, key, value):
+    pattern = rf'^({re.escape(key)}=)"?[^"\n]*"?[ \t]*$'
+    return re.subn(pattern, rf"\g<1>{value}", text, count=1, flags=re.M)
+
+
+def write_aurorae(root, pal):
+    template = root / ".local/share/akzent/aurorae-template"
+    if not (template / "close.svg").is_file():
+        src = root / ".local/share/aurorae/themes" / AURORAE_SOURCE
+        if not (src / "close.svg").is_file():
+            print(f"übersprungen, Aurorae-Vorlage fehlt: {src}")
+            return 0
+        if template.exists():
+            shutil.rmtree(template)
+        shutil.copytree(src, template)
+    theme = root / ".local/share/aurorae/themes" / AURORAE_THEME
+    if theme.exists():
+        shutil.rmtree(theme)
+    shutil.copytree(template, theme)
+    mapping = {source: hx(pal[role]) for source, role in AURORAE_BLUES.items()}
+    rewritten = 0
+    for path in theme.rglob("*"):
+        if path.suffix.lower() not in {".svg", ".svgz"} or not path.is_file():
+            continue
+        original = path.read_text(errors="replace")
+        text = clear_titlebar_tint(original) if path.name.startswith("decoration.") else original
+        new = recolor_marked_hex(text, mapping)
+        if new != original:
+            path.write_text(new)
+            rewritten += 1
+    for name in ("metadata.desktop", "metadata.json"):
+        path = theme / name
+        if path.is_file():
+            path.write_text(path.read_text().replace(AURORAE_SOURCE, AURORAE_THEME))
+    old_rc = theme / f"{AURORAE_SOURCE}rc"
+    new_rc = theme / f"{AURORAE_THEME}rc"
+    if old_rc.is_file():
+        old_rc.replace(new_rc)
+    kwin = root / ".config/kwinrc"
+    if kwin.is_file():
+        text = kwin.read_text()
+        updated, count = re.subn(
+            r"^theme=__aurorae__svg__.*$",
+            f"theme=__aurorae__svg__{AURORAE_THEME}",
+            text,
+            count=1,
+            flags=re.M,
+        )
+        if count == 1 and updated != text:
+            write_text(kwin, updated)
+    return rewritten
+
+
+def write_hexagon(root, pal):
+    path = root / ".config/kwinrc"
+    if not path.is_file():
+        return False
+    text = path.read_text()
+    rgb = ",".join(map(str, pal["accent"]))
+    updated, count = re.subn(
+        r"^(GlowColor=)\d+,\d+,\d+(,\d+)[ \t]*$",
+        rf"\g<1>{rgb}\g<2>",
+        text,
+        count=1,
+        flags=re.M,
+    )
+    if count != 1:
+        print(f"übersprungen, GlowColor fehlt: {path}")
+        return False
+    if updated != text:
+        write_text(path, updated)
+    return True
+
+
+def icon_dir_blocks(parent_text, directories):
+    blocks = {}
+    current = None
+    buf = []
+    for line in parent_text.splitlines():
+        if line.startswith("[") and line.endswith("]") and line != "[Icon Theme]":
+            if current:
+                blocks[current] = "\n".join(buf).rstrip() + "\n"
+            current = line[1:-1]
+            buf = [line]
+        elif current:
+            buf.append(line)
+    if current:
+        blocks[current] = "\n".join(buf).rstrip() + "\n"
+    parts = []
+    for directory in sorted(directories):
+        if directory in blocks:
+            parts.append(blocks[directory])
+            continue
+        head = directory.split("/")[0]
+        size = head if head.isdigit() else "16"
+        kind = "Fixed" if head.isdigit() else "Scalable"
+        parts.append(f"[{directory}]\nSize={size}\nContext=Places\nType={kind}\n")
+    return "".join(parts)
+
+
+def set_icon_theme_name(root, name):
+    kde = root / ".config/kdeglobals"
+    if kde.is_file():
+        text = kde.read_text()
+        chunks = re.split(r"(?=^\[)", text, flags=re.M)
+        updated_chunks = []
+        found = False
+        for chunk in chunks:
+            if not found and chunk.startswith("[Icons]"):
+                chunk, count = replace_ini_value(chunk, "Theme", name)
+                found = count == 1
+            updated_chunks.append(chunk)
+        updated = "".join(updated_chunks)
+        if found and updated != text:
+            write_text(kde, updated)
+    for rel in (".config/gtk-3.0/settings.ini", ".config/gtk-4.0/settings.ini"):
+        path = root / rel
+        if not path.is_file():
+            continue
+        text = path.read_text()
+        updated, count = replace_ini_value(text, "gtk-icon-theme-name", name)
+        if count == 1 and updated != text:
+            write_text(path, updated)
+    gtkrc = root / ".gtkrc-2.0"
+    if gtkrc.is_file():
+        text = gtkrc.read_text()
+        updated, count = re.subn(
+            r'^gtk-icon-theme-name="[^"]*"',
+            f'gtk-icon-theme-name="{name}"',
+            text,
+            count=1,
+            flags=re.M,
+        )
+        if count == 1 and updated != text:
+            write_text(gtkrc, updated)
+    xset = root / ".config/xsettingsd/xsettingsd.conf"
+    if xset.is_file():
+        text = xset.read_text()
+        updated, count = re.subn(
+            r'^Net/IconThemeName "[^"]*"',
+            f'Net/IconThemeName "{name}"',
+            text,
+            count=1,
+            flags=re.M,
+        )
+        if count == 1 and updated != text:
+            write_text(xset, updated)
+
+
+def load_svgz(path):
+    raw = path.read_bytes()
+    gzipped = raw[:2] == bytes((31, 139))
+    if gzipped:
+        return gzip.decompress(raw).decode("utf-8"), True
+    return raw.decode("utf-8"), False
+
+
+def save_svgz(path, text, gzipped):
+    data = text.encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(data) if gzipped else data)
+
+
+def paint_literal(text, old_class, new_class, accent):
+    text = text.replace(old_class, new_class)
+    rule = re.escape(f".{new_class}") + r"\s*\{[^}]*"
+
+    def recolor_rule(match):
+        return re.sub(r"(color:|stop-color:)\s*#[0-9A-Fa-f]{3,8}", rf"\g<1>{accent}", match.group(0))
+
+    text = re.sub(rule, recolor_rule, text, count=1)
+
+    def fix(match):
+        tag = match.group(0)
+        if new_class not in tag:
+            return tag
+        tag = re.sub(r"fill\s*:\s*currentColor", f"fill:{accent}", tag)
+        tag = tag.replace('fill="currentColor"', f'fill="{accent}"')
+        tag = re.sub(r"(color:|stop-color:)#[0-9A-Fa-f]{3,8}", rf"\g<1>{accent}", tag)
+        return tag
+
+    return re.sub(r"<[^>]+>", fix, text)
+
+
+def iter_place_svgs(src):
+    # rglob skips symlink directories. Tela-circle-dark/scalable is one.
+    stack = [src]
+    seen = set()
+    while stack:
+        current = stack.pop()
+        resolved = current.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        try:
+            children = list(current.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if child.is_dir():
+                stack.append(child)
+                continue
+            if child.suffix != ".svg" or "places" not in child.parts:
+                continue
+            yield child
+
+
+
+def write_folder_icons(root, pal):
+    template = root / ".local/share/akzent/icon-template"
+    stale = (template / "source-color").is_file() and not (template / "scalable/places/folder.svg").is_file()
+    if stale and template.exists():
+        shutil.rmtree(template)
+    if not (template / "source-color").is_file():
+        src = root / ".local/share/icons" / ICON_SOURCE
+        if not src.is_dir():
+            print(f"übersprungen, Icon-Vorlage fehlt: {src}")
+            return 0
+        if template.exists():
+            shutil.rmtree(template)
+        copied = 0
+        for path in iter_place_svgs(src):
+            if "places" not in path.parts:
+                continue
+            file = path.resolve() if path.is_symlink() else path
+            if not file.is_file():
+                continue
+            raw = file.read_bytes()
+            if ICON_BLUE.encode() not in raw.lower():
+                continue
+            target = template / path.relative_to(src)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(raw)
+            copied += 1
+        if copied == 0:
+            print(f"übersprungen, kein {ICON_BLUE} in {src}")
+            return 0
+        (template / "source-color").write_text(ICON_BLUE + "\n")
+    source = (template / "source-color").read_text().strip().lower()
+    theme = root / ".local/share/icons" / ICON_THEME
+    if theme.exists():
+        shutil.rmtree(theme)
+    accent = hx(pal["accent"])
+    directories = set()
+    rewritten = 0
+    for path in template.rglob("*.svg"):
+        rel = path.relative_to(template)
+        target = theme / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = recolor_marked_hex(path.read_text(errors="replace"), {source: accent})
+        text = paint_literal(text, "ColorScheme-Highlight", "Akzent-Highlight", accent)
+        target.write_text(text)
+        directories.add(str(rel.parent))
+        rewritten += 1
+    parent_index = root / ".local/share/icons" / ICON_SOURCE / "index.theme"
+    parent_text = parent_index.read_text() if parent_index.is_file() else ""
+    listed = ",".join(sorted(directories))
+    write_text(
+        theme / "index.theme",
+        "[Icon Theme]\n"
+        f"Name={ICON_THEME}\n"
+        "Comment=Tela places recolored from the Darkwater accent\n"
+        f"Inherits={ICON_SOURCE}\n"
+        "Example=folder\n"
+        "FollowsColorScheme=false\n"
+        f"Directories={listed}\n\n"
+        + icon_dir_blocks(parent_text, directories),
+    )
+    set_icon_theme_name(root, ICON_THEME)
+    return rewritten
+PANEL_FILES = (
+    "widgets/panel-background.svgz",
+    "translucent/widgets/panel-background.svgz",
+    "dialogs/background.svgz",
+    "translucent/dialogs/background.svgz",
+)
+
+
+def write_panel_bars(root, pal):
+    live = root / ".local/share/plasma/desktoptheme/default"
+    template = root / ".local/share/akzent/panel-template"
+    if not (template / PANEL_FILES[0]).is_file():
+        if not (live / PANEL_FILES[0]).is_file():
+            print(f"übersprungen, Panel-Vorlage fehlt: {live}")
+            return 0
+        for rel in PANEL_FILES:
+            src = live / rel
+            if not src.is_file():
+                continue
+            dest = template / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+    accent = hx(pal["accent"])
+    written = 0
+    for rel in PANEL_FILES:
+        src = template / rel
+        if not src.is_file():
+            continue
+        text, gzipped = load_svgz(src)
+        if "ColorScheme-Background" not in text and "Akzent-Panel" not in text:
+            print(f"übersprungen, keine Leistenfläche: {rel}")
+            continue
+        save_svgz(live / rel, paint_literal(text, "ColorScheme-Background", "Akzent-Panel", accent), gzipped)
+        written += 1
+    return written
+
+
+
+def apply_extra_themes(root):
+    if (root / ".local/share/icons" / ICON_THEME).is_dir():
+        cache = run(["kbuildsycoca6", "--noincremental"])
+        if cache.returncode != 0:
+            print((cache.stdout or cache.stderr).strip() or "Icon-Cache blieb alt.")
+    effect = run([
+        "qdbus6", "org.kde.KWin", "/Effects",
+        "org.kde.kwin.Effects.reconfigureEffect", "kwin6_effect_hexagon",
+    ])
+    if effect.returncode != 0:
+        print("Hexagon-Glow gilt nach dem nächsten Login.")
+
+
+def reload_desktop_theme():
+    away = run(["plasma-apply-desktoptheme", "breeze-dark"])
+    back = run(["plasma-apply-desktoptheme", "default"])
+    if away.returncode != 0 or back.returncode != 0:
+        print((away.stdout or away.stderr or back.stdout or back.stderr).strip() or "Leisten gelten nach dem nächsten Login.")
+        return False
+    return True
+
+
+def reload_kitty():
+    listed = run(["pgrep", "-x", "kitty"])
+    if listed.returncode != 0 or not listed.stdout.strip():
+        return 0
+    reloaded = 0
+    for pid in listed.stdout.split():
+        try:
+            os.kill(int(pid), signal.SIGUSR1)
+        except (OSError, ValueError):
+            continue
+        reloaded += 1
+    if reloaded:
+        print(f"Kitty hat die Farbe neu geladen ({reloaded}).")
+    return reloaded
+
+
+def reload_konsole(root):
+    listed = run(["qdbus6"])
+    services = [line.strip() for line in listed.stdout.splitlines() if line.strip().startswith("org.kde.konsole")]
+    if not services:
+        return 0
+    profile = "Profil 1"
+    path = root / ".config/konsolerc"
+    if path.is_file():
+        match = re.search(r"^DefaultProfile=(.+)$", path.read_text(), re.M)
+        if match:
+            profile = match.group(1).strip().removesuffix(".profile")
+    reloaded = 0
+    for service in services:
+        objects = run(["qdbus6", service])
+        for object_path in objects.stdout.splitlines():
+            object_path = object_path.strip()
+            if not object_path.startswith("/Sessions/"):
+                continue
+            result = run(["qdbus6", service, object_path, "org.kde.konsole.Session.setProfile", profile])
+            if result.returncode == 0:
+                reloaded += 1
+    if reloaded:
+        print(f"Konsole hat das Profil neu geladen ({reloaded}).")
+    else:
+        print("Konsole ist offen, das Profil ließ sich nicht neu laden.")
+    return reloaded
+
+
+
+
+
+
+def backup(root):
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    dest = root / ".config/rice-backups" / f"darkwater-recolor-{stamp}"
+    rels = [
+        ".local/share/color-schemes/Darkwater.colors",
+        ".local/share/konsole/Darkwater.colorscheme",
+        ".config/kitty/current-theme.conf",
+        ".config/kitty/alles.conf",
+        ".config/starship.toml",
+        ".config/cava/config",
+        ".config/fastfetch/config.jsonc",
+        ".config/kdeglobals",
+        ".config/plasma-org.kde.plasma.desktop-appletsrc",
+        ".config/gtk-3.0/colors.css",
+        ".config/gtk-4.0/colors.css",
+        ".config/kcminputrc",
+        ".config/gtk-3.0/settings.ini",
+        ".config/gtk-4.0/settings.ini",
+        ".config/kwinrc",
+        ".config/xsettingsd/xsettingsd.conf",
+        ".gtkrc-2.0",
+        ".local/share/plasma/desktoptheme/default/widgets/panel-background.svgz",
+        ".local/share/plasma/desktoptheme/default/translucent/widgets/panel-background.svgz",
+        ".local/share/plasma/desktoptheme/default/dialogs/background.svgz",
+        ".local/share/plasma/desktoptheme/default/translucent/dialogs/background.svgz",
+    ]
+    copied = 0
+    for rel in rels:
+        src = root / rel
+        if src.exists():
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, target)
+            copied += 1
+    for profile in firefox_profiles(root):
+        for name in ("userChrome.css", "modules/accent.css", "modules/layout.css"):
+            src = profile / "chrome" / name
+            if not src.exists():
+                continue
+            target = dest / src.relative_to(root)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, target)
+            copied += 1
+    return dest, copied
+
+
+def run(cmd):
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def current_scheme(root):
+    path = root / ".config/kdeglobals"
+    if not path.exists():
+        return ""
+    match = re.search(r"^ColorScheme=(.*)$", path.read_text(), re.M)
+    return match.group(1).strip() if match else ""
+
+
+def current_accent(root):
+    path = root / ".config/kdeglobals"
+    if not path.exists():
+        return None
+    match = re.search(r"^AccentColor=(\d+),(\d+),(\d+)\s*$", path.read_text(), re.M)
+    if not match:
+        return None
+    return tuple(int(match.group(i)) for i in (1, 2, 3))
+
+def pin_accent(root, accent):
+    path = root / ".config/kdeglobals"
+    text = path.read_text() if path.exists() else "[General]\n"
+    red, green, blue = (int(accent[i:i + 2], 16) for i in (1, 3, 5))
+    line = f"AccentColor={red},{green},{blue}"
+    if re.search(r"^AccentColor=.*$", text, re.M):
+        text = re.sub(r"^AccentColor=.*$", line, text, count=1, flags=re.M)
+    elif "[General]" in text:
+        text = text.replace("[General]\n", "[General]\n" + line + "\n", 1)
+    else:
+        text = "[General]\n" + line + "\n" + text
+    path.write_text(text)
+
+
+
+def live_reload(root, accent):
+    print("Plasma lädt die Farben neu. Der Desktop blinkt einmal.")
+    if current_scheme(root) == SCHEME:
+        bounced = run(["plasma-apply-colorscheme", BOUNCE])
+        if bounced.returncode != 0:
+            print(bounced.stdout.strip() or bounced.stderr.strip())
+            raise SystemExit("Zwischenschema BreezeDark ließ sich nicht setzen. Dateien sind schon geschrieben.")
+    switched = run(["plasma-apply-colorscheme", SCHEME])
+    if switched.returncode != 0:
+        print((switched.stdout or switched.stderr).strip())
+        raise SystemExit("Farbschema ließ sich nicht anwenden. Dateien sind schon geschrieben.")
+    applied = run(["plasma-apply-colorscheme", "-a", accent, SCHEME])
+    print((applied.stdout or applied.stderr).strip())
+    if applied.returncode != 0:
+        raise SystemExit("Akzent ließ sich nicht setzen. Dateien sind schon geschrieben.")
+    pin_accent(root, accent)
+    if current_scheme(root) != SCHEME:
+        print(f"Schema blieb {current_scheme(root) or 'leer'}, nicht {SCHEME}.")
+    run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])
+    push_visualizer(root)
+    apply_cursor_theme(root)
+    apply_extra_themes(root)
+    reload_desktop_theme()
+    reload_kitty()
+    reload_konsole(root)
+
+
+def push_visualizer(root):
+    path = root / ".config/plasma-org.kde.plasma.desktop-appletsrc"
+    if not path.exists():
+        return
+    text = path.read_text()
+    values = {}
+    for key in ("barColors", "waveFillColors", "inactiveBlockColors"):
+        match = re.search(rf"^{key}=(.*)$", text, re.M)
+        if match:
+            values[key] = match.group(1)
+    if len(values) != 3:
+        return
+    script = """
+var values = __VALUES__;
+var groups = desktops().concat(panels());
+var n = 0;
+for (var i = 0; i < groups.length; i++) {
+  var ids = groups[i].widgetIds;
+  for (var j = 0; j < ids.length; j++) {
+    var w = groups[i].widgetById(ids[j]);
+    if (w && w.type == "luisbocanegra.audio.visualizer") {
+      w.currentConfigGroup = ["General"];
+      w.writeConfig("barColors", values.barColors);
+      w.writeConfig("waveFillColors", values.waveFillColors);
+      w.writeConfig("inactiveBlockColors", values.inactiveBlockColors);
+      var rgb = parseInt(JSON.parse(values.barColors).custom.slice(1), 16);
+      var prev = parseInt(w.readConfig("accentTick") || "0", 10);
+      if (isNaN(prev)) prev = 0;
+      var phase = (prev & 0x1000000) ? 0 : 0x1000000;
+      w.writeConfig("accentTick", String((rgb & 0xffffff) | phase));
+      print("tick " + w.readConfig("accentTick"));
+      n++;
+    }
+  }
+}
+print("visualizer " + n);
+""".replace("__VALUES__", json.dumps(values))
+    result = run([
+        "qdbus6", "org.kde.plasmashell", "/PlasmaShell",
+        "org.kde.PlasmaShell.evaluateScript", script,
+    ])
+    message = (result.stdout or result.stderr).strip()
+    if result.returncode != 0 or "visualizer 0" in message or "visualizer" not in message:
+        print(message or "Visualizer bleibt bis zum nächsten Login. DBus hat abgelehnt.")
+    else:
+        print(message)
+
+
+def show(pal):
+    rows = (
+        ("Akzent", "accent"),
+        ("Hover", "hover"),
+        ("Fenster", "window"),
+        ("Text", "fg"),
+        ("Auswahl", "selection"),
+        ("Fehler", "negative"),
+        ("Ok", "positive"),
+    )
+    for label, role in rows:
+        print(f"{label:8} {hx(pal[role])}  {csv(pal[role])}")
+
+
+def self_test():
+    assert parse_color("#38bab8") == (56, 186, 184)
+    assert parse_color("38bab8") == (56, 186, 184)
+    assert parse_color("#abc") == (170, 187, 204)
+    pal = palette(parse_color("#c45c26"))
+    assert pal["accent"] == (196, 92, 38), pal["accent"]
+    text = scheme_text(pal)
+    assert "DecorationFocus=196,92,38" in text
+    scheme = konsole_text(pal)
+    assert "Opacity=0.80" in scheme
+    assert "Color=0,0,0" not in scheme
+    assert "background_opacity" not in kitty_theme(pal)
+    assert "background #000000" in kitty_theme(pal)
+    assert parse_color("#000000") == (0, 0, 0)
+    assert parse_color("#ffffff") == (255, 255, 255)
+    for name in ("#000000", "#808080", "#ffffff"):
+        neutral = palette(parse_color(name))
+        for key in ("window", "fg", "accent_mid", "negative", "selection"):
+            channels = neutral[key]
+            assert channels[0] == channels[1] == channels[2], (name, key, channels)
+    assert palette(parse_color("#ffffff"))["window"][0] > 200
+    assert palette(parse_color("#000000"))["window"][0] < 40
+    assert pal["window"][0] != pal["window"][2]
+    assert "--fj-tab-edge: #c45c26;" in firefox_accent_css("#c45c26")
+    sample = '@import url("modules/layout.css");\n'
+    once = ensure_accent_import(sample)
+    assert once.count(ACCENT_IMPORT) == 1
+    assert ensure_accent_import(once).count(ACCENT_IMPORT) == 1
+    blob = struct.pack("<4sIII", b"Xcur", 16, 0x10000, 1)
+    blob += struct.pack("<III", XCURSOR_IMAGE, 1, 28)
+    blob += struct.pack("<IIIIIIIII", 36, XCURSOR_IMAGE, 1, 1, 1, 1, 0, 0, 0)
+    blob += bytes((184, 186, 56, 200))
+    shifted = recolor_xcursor(blob, (56, 186, 184), (196, 92, 38))
+    assert shifted[-4:] == bytes((38, 92, 196, 200))
+    assert recolor_xcursor(blob[:-4] + bytes((0, 0, 0, 255)), (56, 186, 184), (196, 92, 38))[-4:] == bytes((0, 0, 0, 255))
+    painted = recolor_marked_hex("#3daee9 #93CEE9 #27ae60", {"#3daee9": "#c45c26", "#93cee9": "#e08a3c"})
+    assert painted == "#c45c26 #e08a3c #27ae60", painted
+    sample = "GlowColor=169,254,255,128\nhexagonEnabled=true\n"
+    glow, glow_count = re.subn(
+        r"^(GlowColor=)\d+,\d+,\d+(,\d+)[ \t]*$",
+        r"\g<1>196,92,38\g<2>",
+        sample,
+        count=1,
+        flags=re.M,
+    )
+    assert glow_count == 1 and glow == "GlowColor=196,92,38,128\nhexagonEnabled=true\n"
+    painted = paint_literal(
+        '<style>.ColorScheme-Highlight { color:#5294e2; }</style><path class="ColorScheme-Highlight" fill="currentColor"/>',
+        "ColorScheme-Highlight",
+        "Akzent-Highlight",
+        "#c45c26",
+    )
+    assert 'class="Akzent-Highlight"' in painted and 'fill="#c45c26"' in painted, painted
+    assert "ColorScheme-Highlight" not in painted
+    print("self-test ok")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Darkwater-Rice aus einer Akzentfarbe neu färben.")
+    parser.add_argument("color", nargs="?", help="#rrggbb oder rrggbb")
+    parser.add_argument("--dry-run", action="store_true", help="nur die abgeleitete Palette zeigen")
+    parser.add_argument("--gui", action="store_true", help="Farbe im Fenster wählen und systemweit setzen")
+    parser.add_argument("--prefix", help=argparse.SUPPRESS)
+    parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.gui:
+        gui = Path.home() / ".local/bin/akzent"
+        if not gui.is_file():
+            raise SystemExit(f"GUI fehlt: {gui}")
+        cmd = [sys.executable, str(gui)]
+        if args.color:
+            cmd.append(args.color)
+        raise SystemExit(subprocess.call(cmd))
+    if args.self_test:
+        self_test()
+        return
+    if not args.color:
+        parser.print_help()
+        raise SystemExit(2)
+    pal = palette(parse_color(args.color))
+    if args.dry_run:
+        show(pal)
+        return
+    root = Path(args.prefix) if args.prefix else Path.home()
+    if args.prefix is None:
+        dest, copied = backup(root)
+        print(f"Backup  {dest}  ({copied} Dateien)")
+    accent, _light = write_files(root, pal)
+    show(pal)
+    if args.prefix is None:
+        live_reload(root, accent)
+        print("Starship gilt beim nächsten Prompt. fastfetch erst in einer neuen Shell.")
+
+
+if __name__ == "__main__":
+    main()

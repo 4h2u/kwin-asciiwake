@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""Eine Akzentfarbe für die Darkwater-Rice. Vorschau sofort, System beim Loslassen."""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+from importlib.machinery import SourceFileLoader
+from PyQt6.QtCore import Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QFont
+from PyQt6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QColorDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+ROOT = Path.home()
+ENGINE = ROOT / ".local/bin/darkwater"
+
+PRESETS = (
+    ("Cyan", "#38bab8"),
+    ("Türkis", "#2ec4b6"),
+    ("Blau", "#3d7eff"),
+    ("Violett", "#8b7cff"),
+    ("Magenta", "#d46ad4"),
+    ("Rot", "#e06a7a"),
+    ("Orange", "#e08a3c"),
+    ("Gold", "#d4c07a"),
+    ("Grün", "#60ba9e"),
+    ("Weiß", "#ffffff"),
+    ("Grau", "#8a8a8a"),
+    ("Schwarz", "#000000"),
+)
+
+SURFACES = (
+    ("Plasma, GTK, Fensterfokus", "kdeglobals + Darkwater.colors", "sofort, Desktop blinkt"),
+    ("Kitty", "current-theme.conf, alles.conf", "sofort"),
+    ("Konsole", "Darkwater.colorscheme", "sofort, falls ein Fenster offen ist"),
+    ("Starship, fastfetch", "starship.toml, config.jsonc", "Starship beim nächsten Prompt, fastfetch in der nächsten Shell"),
+    ("cava", "Visualizer-Farbe, nicht die Systemfarbe", "sofort, sonst nächster Login"),
+    ("Audio-Visualizer", "plasma appletsrc, Quelle Custom", "sofort, sonst nächster Login"),
+    ("Firefox Tab-Kante", "chrome/modules/accent.css", "Firefox neu starten"),
+    ("Mauszeiger", "Akzent-cursors aus Nordic", "sofort, GTK-Apps beim nächsten Start"),
+    ("Fensterknöpfe", "Akzent-Round-Dark aus Utterly", "sofort"),
+    ("Ordner-Icons", "Füllung in Akzent-icons aus Tela", "neue Fenster"),
+    ("Leisten, Hotbar", "panel-background und dialogs/background", "sofort, Desktop blinkt"),
+    ("Hexagon-Glow", "kwinrc GlowColor", "sofort, sonst nächster Login"),
+)
+
+LEFT_ALONE = (
+    "Wallpaper abyss (jpg/mp4)",
+    "Firefox Glas (#101014, Einstellungen → Glas)",
+    "Firefox Theme-Blau in config.css (#3d7eff)",
+    "Vesktop, btop blackwhite, omp dark-github",
+)
+
+
+def load_engine():
+    loader = SourceFileLoader("darkwater", str(ENGINE))
+    spec = importlib.util.spec_from_loader("darkwater", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+class ApplyThread(QThread):
+    finished_ok = pyqtSignal(str)
+
+    def __init__(self, engine, rgb, backup):
+        super().__init__()
+        self.engine = engine
+        self.rgb = rgb
+        self.backup = backup
+
+    def run(self):
+        try:
+            pal = self.engine.palette(self.rgb)
+            note = ""
+            if self.backup:
+                dest, copied = self.engine.backup(ROOT)
+                note = f"Backup {dest.name} ({copied}). "
+            accent, _light = self.engine.write_files(ROOT, pal)
+            self.engine.live_reload(ROOT, accent)
+            self.finished_ok.emit(note + f"{accent} gesetzt")
+        except SystemExit as exc:
+            self.finished_ok.emit(str(exc) or "Plasma hat abgelehnt")
+        except Exception as exc:
+            self.finished_ok.emit(str(exc))
+
+
+class Window(QMainWindow):
+    def __init__(self, engine, start):
+        super().__init__()
+        self.engine = engine
+        self.setWindowTitle("Akzent")
+        self.resize(920, 640)
+        self._lock = False
+        self._last = start
+        self._ready = False
+        self._backed = False
+        self._thread = None
+        self._pending = None
+        self.rgb = start
+
+        root = QWidget()
+        self.setCentralWidget(root)
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(16)
+
+        self.picker = QColorDialog(QColor(*start))
+        self.picker.setOptions(
+            QColorDialog.ColorDialogOption.DontUseNativeDialog | QColorDialog.ColorDialogOption.NoButtons
+        )
+        self.picker.setWindowFlags(Qt.WindowType.Widget)
+        self.picker.currentColorChanged.connect(self.on_pick)
+        layout.addWidget(self.picker, 1)
+
+        side = QVBoxLayout()
+        side.setSpacing(10)
+        layout.addLayout(side, 1)
+
+        self.hex_box = QLineEdit(engine.hx(start))
+        self.hex_box.setFont(QFont("monospace", 14))
+        self.hex_box.editingFinished.connect(self.on_hex)
+        side.addWidget(self.hex_box)
+
+        presets = QHBoxLayout()
+        presets.setSpacing(6)
+        for name, color in PRESETS:
+            button = QPushButton(name)
+            button.setToolTip(color)
+            button.clicked.connect(lambda _checked=False, value=color: self.set_hex(value, apply=True))
+            presets.addWidget(button)
+        side.addLayout(presets)
+
+        self.swatches = QVBoxLayout()
+        self.swatches.setSpacing(4)
+        side.addLayout(self.swatches)
+        self.chips = {}
+        for label, role in (
+            ("Akzent", "accent"),
+            ("Hover", "hover"),
+            ("Fenster", "window"),
+            ("Text", "fg"),
+            ("Auswahl", "selection"),
+            ("Fehler", "negative"),
+            ("Ok", "positive"),
+        ):
+            row = QHBoxLayout()
+            chip = QLabel(label)
+            chip.setFixedHeight(28)
+            chip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.chips[role] = chip
+            row.addWidget(chip)
+            self.swatches.addLayout(row)
+
+        surfaces = QLabel(self.surface_text())
+        surfaces.setWordWrap(True)
+        surfaces.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        side.addWidget(surfaces)
+        side.addStretch(1)
+
+        self.live = QCheckBox("Beim Loslassen übernehmen")
+        self.live.setChecked(True)
+        side.addWidget(self.live)
+
+        apply = QPushButton("Jetzt übernehmen")
+        apply.clicked.connect(lambda: self.request(self.rgb, force=True))
+        side.addWidget(apply)
+
+        self.status = QLabel("Vorschau. Noch nichts geschrieben.")
+        self.status.setWordWrap(True)
+        side.addWidget(self.status)
+
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(450)
+        self.timer.timeout.connect(lambda: self.request(self.rgb, force=False))
+
+        self.paint(start)
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._ready = True
+
+    def surface_text(self):
+        lines = ["Wird umgefärbt:"]
+        for name, where, when in SURFACES:
+            lines.append(f"· {name} — {where} — {when}")
+        lines.append("")
+        lines.append("Nicht angefasst:")
+        lines.extend(f"· {item}" for item in LEFT_ALONE)
+        return "\n".join(lines)
+
+    def paint(self, rgb):
+        pal = self.engine.palette(rgb)
+        accent = self.engine.hx(rgb)
+        for role, chip in self.chips.items():
+            color = pal[role]
+            hex_color = self.engine.hx(color)
+            _hue, _sat, light = self.engine.hsl(color)
+            ink = "#111" if light > 0.62 else "#f4f4f4"
+            chip.setText(f"{chip.text().split('  ')[0]}  {hex_color}")
+            chip.setStyleSheet(
+                f"background: {hex_color}; color: {ink}; border-radius: 6px; font-weight: 600;"
+            )
+        self.setStyleSheet(
+            "QMainWindow, QWidget { background: #101418; color: #e8eef0; }"
+            "QLineEdit { background: #1a2226; color: #e8eef0; border: 1px solid #2c3a40;"
+            " border-radius: 6px; padding: 6px; }"
+            "QPushButton { background: #1a2226; color: #e8eef0; border: 1px solid #2c3a40;"
+            " border-radius: 6px; padding: 6px 8px; }"
+            f"QPushButton:hover {{ border-color: {accent}; }}"
+            "QCheckBox { spacing: 8px; }"
+            "QLabel { color: #e8eef0; }"
+        )
+
+    def set_hex(self, text, apply):
+        try:
+            rgb = self.engine.parse_color(text)
+        except SystemExit as exc:
+            self.status.setText(str(exc))
+            return
+        self._lock = True
+        self.picker.setCurrentColor(QColor(*rgb))
+        self.hex_box.setText(self.engine.hx(rgb))
+        self._lock = False
+        self.rgb = rgb
+        self.paint(rgb)
+        if apply and self.live.isChecked():
+            self.timer.start()
+
+    def on_pick(self, color):
+        if not self._ready or self._lock or not color.isValid():
+            return
+        rgb = (color.red(), color.green(), color.blue())
+        self.rgb = rgb
+        self.hex_box.setText(self.engine.hx(rgb))
+        self.paint(rgb)
+        if self.live.isChecked():
+            self.timer.start()
+
+    def on_hex(self):
+        self.set_hex(self.hex_box.text(), apply=True)
+
+    def request(self, rgb, force):
+        if self._thread is not None and self._thread.isRunning():
+            self._pending = rgb
+            return
+        if not force and rgb == self._last:
+            return
+        self._last = rgb
+        self.status.setText("schreibe…")
+        self._thread = ApplyThread(self.engine, rgb, backup=not self._backed)
+        self._thread.finished_ok.connect(self.on_applied)
+        self._thread.start()
+
+    def on_applied(self, message):
+        self._backed = True
+        self.status.setText(message + "  Kitty: Strg+Umschalt+F5. Firefox neu starten.")
+        pending = self._pending
+        self._pending = None
+        if pending is not None and pending != self._last:
+            self.request(pending, force=False)
+
+
+def start_color(engine, argv):
+    if len(argv) > 1:
+        return engine.parse_color(argv[1])
+    found = engine.current_accent(ROOT)
+    return found or engine.parse_color("#38bab8")
+
+
+def main():
+    engine = load_engine()
+    app = QApplication(sys.argv)
+    window = Window(engine, start_color(engine, sys.argv))
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

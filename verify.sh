@@ -82,6 +82,11 @@ if [[ -x "$PREFIX/bin/deskclear" && -f "$HOME/.local/share/applications/deskclea
 else
   bad "Desk Clear tool missing"
 fi
+if [[ -x "$PREFIX/bin/akzent" && -x "$PREFIX/bin/darkwater" && -f "$HOME/.local/share/applications/akzent.desktop" ]]; then
+  ok "Akzent accent tool + Darkwater engine"
+else
+  bad "Akzent accent tool missing"
+fi
 if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]]; then
   ok "Bridge"
 else

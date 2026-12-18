@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Akzent
+Comment=Darkwater-Akzentfarbe systemweit setzen
+Exec=akzent
+Icon=color-picker
+Terminal=false
+Type=Application
+Categories=Settings;Qt;
+StartupNotify=true

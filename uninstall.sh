@@ -62,6 +62,10 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
     "$HOME/.local/share/applications/asciiwake-settings.desktop"
     "$PREFIX/bin/deskclear"
     "$HOME/.local/share/applications/deskclear.desktop"
+    "$PREFIX/bin/akzent"
+    "$PREFIX/bin/darkwater"
+    "$HOME/.local/share/applications/akzent.desktop"
+    "$HOME/.local/share/akzent"
   )
 fi
 
