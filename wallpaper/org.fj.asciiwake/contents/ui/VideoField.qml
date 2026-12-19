@@ -50,6 +50,10 @@ Item {
     property real musicColorMode: 0
     property real musicGradient: 1.0
     property real musicPower: 1.0
+    property color musicColor1: "#00b394"
+    property color musicColor2: "#33ff59"
+    property color musicColor3: "#4059ff"
+    property color musicColor4: "#ff337a"
     property url glyphIndexSource: ""
     // Static glyph-index PNGs load through Image; video line art uses an
     // animated WebP index and therefore needs AnimatedImage.
@@ -282,6 +286,10 @@ Item {
         property real musicColorMode: root.musicColorMode
         property real musicGradient: root.musicGradient
         property real musicPower: root.musicPower
+        property vector4d musicColor1: Qt.vector4d(root.musicColor1.r, root.musicColor1.g, root.musicColor1.b, 1)
+        property vector4d musicColor2: Qt.vector4d(root.musicColor2.r, root.musicColor2.g, root.musicColor2.b, 1)
+        property vector4d musicColor3: Qt.vector4d(root.musicColor3.r, root.musicColor3.g, root.musicColor3.b, 1)
+        property vector4d musicColor4: Qt.vector4d(root.musicColor4.r, root.musicColor4.g, root.musicColor4.b, 1)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }

@@ -34,6 +34,10 @@ layout(std140, binding = 0) uniform buf {
     float musicColorMode;
     float musicGradient;
     float musicPower;
+    vec4 musicColor1;
+    vec4 musicColor2;
+    vec4 musicColor3;
+    vec4 musicColor4;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -58,10 +62,10 @@ vec3 cavaGradient(float t) {
     // Deliberately separated teal/green/blue/pink stops. The old cyan-heavy
     // middle made additive ink collapse into one apparent tint over cyan or
     // other already-bright source colours.
-    vec3 c0 = vec3(0.00, 0.70, 0.58);
-    vec3 c1 = vec3(0.20, 1.00, 0.35);
-    vec3 c2 = vec3(0.25, 0.35, 1.00);
-    vec3 c3 = vec3(1.00, 0.20, 0.48);
+    vec3 c0 = musicColor1.rgb;
+    vec3 c1 = musicColor2.rgb;
+    vec3 c2 = musicColor3.rgb;
+    vec3 c3 = musicColor4.rgb;
     if (t < 0.333) return mix(c0, c1, t / 0.333);
     if (t < 0.666) return mix(c1, c2, (t - 0.333) / 0.333);
     return mix(c2, c3, (t - 0.666) / 0.334);

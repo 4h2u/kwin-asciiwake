@@ -225,6 +225,11 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.2, Math.min(2.5, n)) : 1.0
     }
 
+    function clampHexColor(v, fallback) {
+        var s = String(v || "").toLowerCase()
+        return /^#[0-9a-f]{6}$/.test(s) ? s : fallback
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -520,6 +525,22 @@ WallpaperItem {
         musicStrength: {
             root.configEpoch
             return root.clampMusicStrength(root.configuration.MusicStrength)
+        }
+        musicColor1: {
+            root.configEpoch
+            return root.clampHexColor(root.configuration.MusicColor1, "#00b394")
+        }
+        musicColor2: {
+            root.configEpoch
+            return root.clampHexColor(root.configuration.MusicColor2, "#33ff59")
+        }
+        musicColor3: {
+            root.configEpoch
+            return root.clampHexColor(root.configuration.MusicColor3, "#4059ff")
+        }
+        musicColor4: {
+            root.configEpoch
+            return root.clampHexColor(root.configuration.MusicColor4, "#ff337a")
         }
         clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1

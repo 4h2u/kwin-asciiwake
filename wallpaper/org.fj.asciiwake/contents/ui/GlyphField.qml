@@ -581,6 +581,10 @@ Item {
     property real musicGradient: 1.0
     property real musicSensitivity: 1.0
     property real musicStrength: 1.0
+    property color musicColor1: "#00b394"
+    property color musicColor2: "#33ff59"
+    property color musicColor3: "#4059ff"
+    property color musicColor4: "#ff337a"
     property real musicLevel: 0
     property real musicLow: 0
     property real musicMid: 0
@@ -1216,6 +1220,10 @@ Item {
         musicColorMode: root.musicReactive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicPower: root.musicStrength
+        musicColor1: root.musicColor1
+        musicColor2: root.musicColor2
+        musicColor3: root.musicColor3
+        musicColor4: root.musicColor4
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
@@ -1267,6 +1275,10 @@ Item {
         musicColorMode: root.musicReactive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicPower: root.musicStrength
+        musicColor1: root.musicColor1
+        musicColor2: root.musicColor2
+        musicColor3: root.musicColor3
+        musicColor4: root.musicColor4
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation

@@ -37,6 +37,8 @@ DEFAULTS = {
     'FluidStrength': 1.8, 'WaveStrength': 1.0, 'ScrambleSpeed': 1.85, 'GlitchStrength': 2.0,
     'MusicReactive': False, 'MusicOrigin': 0, 'MusicColor': 1,
     'MusicGradient': 1.0, 'MusicSensitivity': 1.0, 'MusicStrength': 1.0,
+    'MusicColor1': '#00b394', 'MusicColor2': '#33ff59',
+    'MusicColor3': '#4059ff', 'MusicColor4': '#ff337a',
 }
 
 

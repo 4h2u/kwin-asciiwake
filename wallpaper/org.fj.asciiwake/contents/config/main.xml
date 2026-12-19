@@ -158,6 +158,10 @@
       <label>Music color and vibration strength</label>
       <default>1.0</default>
     </entry>
+    <entry name="MusicColor1" type="String"><default>#00b394</default></entry>
+    <entry name="MusicColor2" type="String"><default>#33ff59</default></entry>
+    <entry name="MusicColor3" type="String"><default>#4059ff</default></entry>
+    <entry name="MusicColor4" type="String"><default>#ff337a</default></entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
       <default>true</default>
