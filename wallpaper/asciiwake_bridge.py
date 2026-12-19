@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import ast
+from collections import deque
 import re
 import signal as pysignal
 import asyncio
@@ -299,7 +300,9 @@ class AudioAnalyzer:
         self.sample_rate = sample_rate
         self.window = np.hanning(512)
         self.previous_low = 0.0
-        self.history = []
+        # Bounded ring-like storage avoids shifting 48 floats on every Cava
+        # update. NumPy median accepts the deque without a list copy.
+        self.history = deque(maxlen=48)
         self.last_beat = 0.0
 
     def process(self, raw: bytes, now: float | None = None) -> dict:
@@ -330,8 +333,6 @@ class AudioAnalyzer:
             self.last_beat = now
         self.previous_low = low
         self.history.append(low)
-        if len(self.history) > 48:
-            self.history.pop(0)
         return {
             "level": min(1.0, level * 3.0), "low": min(1.0, low),
             "mid": min(1.0, band(220, 2000)),
@@ -367,8 +368,6 @@ class AudioAnalyzer:
             self.last_beat = now
         self.previous_low = low
         self.history.append(low)
-        if len(self.history) > 48:
-            self.history.pop(0)
         return {
             "level": min(1.0, rms(bars) * 2.0), "low": low,
             "mid": mid, "high": high, "beat": beat,

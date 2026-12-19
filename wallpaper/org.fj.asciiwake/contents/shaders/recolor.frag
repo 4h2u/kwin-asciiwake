@@ -85,6 +85,10 @@ float fastSin(float x) {
 float fastCos(float x) {
     return fastSin(x + 1.5707963267948966);
 }
+float fastExpNeg(float x) {
+    // exp(-x) == exp2(-x * log2(e)); exp2 is the native GPU primitive.
+    return exp2(-x * 1.4426950408889634);
+}
 vec3 cavaGradient(float t) {
     t = fract(t);
     // Deliberately separated teal/green/blue/pink stops. The old cyan-heavy
@@ -137,11 +141,11 @@ float musicDistance(vec2 cell) {
 }
 float musicAttenuation(vec2 cell) {
     float falloff = max(8.0, max(grid.x, grid.y) * 0.28);
-    return exp(-musicDistance(cell) / falloff);
+    return fastExpNeg(musicDistance(cell) / falloff);
 }
 float musicStrength(vec2 cell) {
     float falloff = max(7.0, max(grid.x, grid.y) * 0.22);
-    float atten = exp(-musicDistance(cell) / falloff);
+    float atten = fastExpNeg(musicDistance(cell) / falloff);
     // x^1.25 = x * fourth-root(x), using the GPU's native sqrt path.
     atten = atten * sqrt(sqrt(atten));
     float drive = clamp(0.045 + 0.50 * audioLevel + 0.38 * audioLow
@@ -238,7 +242,7 @@ vec2 musicOffset(vec2 cell) {
     if (intensity < 0.012)
         return vec2(0.0);
     float falloff = max(8.0, max(grid.x, grid.y) * (repel ? 0.24 : 0.28));
-    float attenuation = exp(-musicDistance(cell) / falloff);
+    float attenuation = fastExpNeg(musicDistance(cell) / falloff);
     if (attenuation < 0.015)
         return vec2(0.0);
     float h = mod(cell.x * 37.0 + cell.y * 91.0 + 17.0, 1000.0) / 1000.0;

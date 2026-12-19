@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import asyncio
+from collections import deque
 import sys
 import types
 from unittest.mock import patch
@@ -179,6 +180,10 @@ def main() -> int:
     test_domain_broadcasts_do_not_wake_settings()
     test_set_covered_does_not_refresh_audio()
     analyzer = AudioAnalyzer()
+    assert isinstance(analyzer.history, deque)
+    for i in range(60):
+        analyzer.process_bars([0] * 32, now=2.0 + i * 0.033)
+    assert len(analyzer.history) == 48
     silent = analyzer.process(bytes(512 * 2), now=0.0)
     assert silent["level"] == 0.0 and silent["beat"] is False
     assert analyzer.process(b"short")["level"] == 0.0
