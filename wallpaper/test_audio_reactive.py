@@ -80,7 +80,16 @@ def main() -> int:
     bands = AudioAnalyzer().process(tone(4000, 0.8), now=2.0)
     assert bands["high"] > bands["low"]
     assert 0.0 <= bands["level"] <= 1.0
-    print("audio PCM levels, frequency bands, onset beats and refractory period OK")
+
+    bars = AudioAnalyzer()
+    quiet = bars.process_bars([0] * 32, now=0.0)
+    assert quiet["level"] == 0.0 and quiet["beat"] is False
+    for i in range(12):
+        bars.process_bars([1] * 32, now=0.05 + i * 0.03)
+    beat = bars.process_bars([8] * 8 + [1] * 24, now=0.5)
+    assert beat["beat"] and beat["low"] > 0.05
+    assert bars.process_bars([8] * 8 + [1] * 24, now=0.54)["beat"] is False
+    print("audio PCM/Cava levels, bands, onset beats and refractory period OK")
     return 0
 
 

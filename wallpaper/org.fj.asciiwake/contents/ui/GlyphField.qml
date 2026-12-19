@@ -71,9 +71,8 @@ Item {
         waveLive = 0
         burstLeft = 0
         clearFluid()
-        resetMusic()
     }
-    onVideoPausedChanged: if (videoPaused) suspendMotion()
+    onVideoPausedChanged: if (videoPaused) { suspendMotion(); resetMusic() }
     // The pointer is over a window, not the desktop. Stop reacting there.
     onCoveredChanged: if (covered) suspendMotion()
     property real gradeContrast: 0
@@ -1036,7 +1035,7 @@ Item {
 
     FrameAnimation {
         id: musicTicker
-        running: root.musicReactive && root.musicAge < 1.2 && !root.videoPaused && !root.covered
+        running: root.musicReactive && root.musicAge < 1.2 && !root.videoPaused
                  && (!root.battery || root.batteryRate > 0)
         onTriggered: {
             if (root.battery) {
@@ -1053,7 +1052,7 @@ Item {
             if (root.musicLastFrame > 0)
                 root.musicAge += Math.max(0.008, Math.min(0.05, (now - root.musicLastFrame) / 1000))
             root.musicLastFrame = now
-            root.videoDisplace.requestPaint()
+            videoDisplace.requestPaint()
             if (root.musicAge >= 1.2)
                 root.resetMusic()
         }

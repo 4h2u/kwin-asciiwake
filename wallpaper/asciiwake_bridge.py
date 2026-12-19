@@ -17,7 +17,9 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import subprocess
+import tempfile
 import sys
 import time
 from pathlib import Path
@@ -289,6 +291,42 @@ class AudioAnalyzer:
             "high": min(1.0, band(2000, 7000)), "beat": beat,
         }
 
+    def process_bars(self, values, now: float | None = None) -> dict:
+        """Analyze Cava's raw ASCII bars (32 bars, 0..96)."""
+        np = self.np
+        try:
+            bars = np.asarray([float(v) for v in values], dtype=np.float32) / 96.0
+        except (TypeError, ValueError):
+            bars = np.zeros(32, dtype=np.float32)
+        if bars.size < 8 or not np.isfinite(bars).all():
+            return {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0, "beat": False}
+        bars = np.clip(bars, 0.0, 1.0)
+        n = max(8, min(32, bars.size))
+        bars = bars[:n]
+        low_end = max(1, n // 4)
+        mid_end = max(low_end + 1, (n * 5) // 8)
+        def rms(a):
+            return float(np.sqrt(np.mean(a * a))) if a.size else 0.0
+        low = rms(bars[:low_end])
+        mid = rms(bars[low_end:mid_end])
+        high = rms(bars[mid_end:])
+        now = time.monotonic() if now is None else float(now)
+        baseline = float(np.median(self.history)) if self.history else 0.0
+        onset = low - self.previous_low
+        beat = (now - self.last_beat >= 0.24 and low >= 0.012
+                and low >= max(0.012, baseline * 1.35)
+                and onset >= max(0.004, baseline * 0.25))
+        if beat:
+            self.last_beat = now
+        self.previous_low = low
+        self.history.append(low)
+        if len(self.history) > 48:
+            self.history.pop(0)
+        return {
+            "level": min(1.0, rms(bars) * 2.0), "low": low,
+            "mid": mid, "high": high, "beat": beat,
+        }
+
 
 MUSIC_CLIENTS: set = set()
 AUDIO_TASK = None
@@ -301,7 +339,9 @@ AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
 
 
 def audio_relevant() -> bool:
-    return bool(MUSIC_CLIENTS) and not COVERED and not bool(PAUSED)
+    # Audio is not pointer-driven: keep the monitor warm while a window is
+    # under the cursor. Only fullscreen pause stops it.
+    return bool(MUSIC_CLIENTS) and not bool(PAUSED)
 
 
 async def default_sink_monitor() -> str:
@@ -318,6 +358,40 @@ async def default_sink_monitor() -> str:
     except (OSError, asyncio.TimeoutError):
         await stop_audio_process(process)
     return ""
+
+
+def cava_config(monitor: str) -> str:
+    return f"""[general]
+framerate=30
+bars=32
+autosens=1
+lower_cutoff_freq=50
+higher_cutoff_freq=10000
+sleep_timer=5
+sensitivity=100
+[input]
+method=pulse
+source={monitor}
+sample_rate=48000
+sample_bits=16
+channels=2
+autoconnect=2
+remix=1
+virtual=1
+[output]
+channels=mono
+mono_option=average
+reverse=0
+method=raw
+raw_target=/dev/stdout
+data_format=ascii
+ascii_max_range=96
+waveform=0
+[smoothing]
+noise_reduction=77
+monstercat=0
+waves=0
+"""
 
 
 async def stop_audio_process(process) -> None:
@@ -361,24 +435,32 @@ async def audio_loop() -> None:
         analyzer = AudioAnalyzer(AUDIO_RATE)
         last_emit = 0.0
         pending_pulse = False
+        config_path = None
         while audio_relevant():
             monitor = await default_sink_monitor()
-            if not monitor:
+            if not monitor or not shutil.which("cava"):
                 await broadcast({"audio": dict(AUDIO_ZERO)})
                 await asyncio.sleep(2)
                 continue
             try:
+                handle = tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False)
+                config_path = handle.name
+                with handle:
+                    handle.write(cava_config(monitor))
                 process = await asyncio.create_subprocess_exec(
-                    "parec", "--raw", "--format=s16le",
-                    f"--rate={AUDIO_RATE}", "--channels=1",
-                    "--device=" + monitor,
+                    "cava", "-p", config_path,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL)
                 AUDIO_PROCESS = process
                 while audio_relevant() and process.returncode is None:
-                    raw = await asyncio.wait_for(
-                        process.stdout.readexactly(AUDIO_FRAME * 2), timeout=2)
-                    result = analyzer.process(raw)
+                    line = await asyncio.wait_for(process.stdout.readline(), timeout=2)
+                    if not line:
+                        break
+                    text = line.decode(errors="replace").strip()
+                    bars = [part for part in text.split(";") if part.strip()]
+                    if len(bars) < 8:
+                        continue
+                    result = analyzer.process_bars(bars)
                     pending_pulse = bool(result.pop("beat")) or pending_pulse
                     now = time.monotonic()
                     if now - last_emit < 0.045:
@@ -391,13 +473,18 @@ async def audio_loop() -> None:
                     result["beat"] = AUDIO_BEAT
                     result["pulse"] = pulse
                     await broadcast({"audio": result})
-            except (OSError, asyncio.TimeoutError,
-                    asyncio.IncompleteReadError, ValueError):
+            except (OSError, asyncio.TimeoutError, ValueError):
                 await broadcast({"audio": dict(AUDIO_ZERO)})
             finally:
                 await stop_audio_process(process)
                 AUDIO_PROCESS = None
                 process = None
+                if config_path:
+                    try:
+                        Path(config_path).unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    config_path = None
             if audio_relevant():
                 await asyncio.sleep(1)
     except asyncio.CancelledError:
