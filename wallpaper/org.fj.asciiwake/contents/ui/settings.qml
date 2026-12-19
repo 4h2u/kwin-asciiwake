@@ -387,10 +387,12 @@ Item {
             throw new Error("music reactive activation mismatch")
         musicOriginChoice.currentIndex = 3
         musicOriginChoice.activated(3)
+        musicColorChoice.currentIndex = 2
+        musicColorChoice.activated(2)
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("music settings save failed")
         saved = JSON.parse(backend.readSaved())
-        if (saved.MusicReactive !== true || saved.MusicOrigin !== 3)
+        if (saved.MusicReactive !== true || saved.MusicOrigin !== 3 || saved.MusicColor !== 2)
             throw new Error("saved music settings mismatch")
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
@@ -1501,9 +1503,14 @@ Item {
                     RowLayout {
                         visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Beat origin"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: musicOriginChoice; objectName: "MusicOriginChoice"; model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal"]; currentIndex: Number(settings.MusicOrigin); onActivated: root.set("MusicOrigin", currentIndex) }
+                        Choice { id: musicOriginChoice; objectName: "MusicOriginChoice"; model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal", "Center"]; currentIndex: Number(settings.MusicOrigin); onActivated: root.set("MusicOrigin", currentIndex) }
                     }
-                    Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "Canvas line starts beats at the center horizontal line. Audio is captured from the default output monitor, not the microphone."; color: "#80656e"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                    RowLayout {
+                        visible: settings.MusicReactive === true
+                        Label { font.family: root.menuFont; text: "Music colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice { id: musicColorChoice; objectName: "MusicColorChoice"; model: ["Off", "Cava gradient", "Rainbow"]; currentIndex: Number(settings.MusicColor); onActivated: root.set("MusicColor", currentIndex) }
+                    }
+                    Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "Center is the middle point with radial falloff. Canvas line starts on the center horizontal line. Cava gradient and Rainbow color the glyphs with the music; audio comes from the default output monitor, not the microphone."; color: "#80656e"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }
                 Section {
                     title: "Color"

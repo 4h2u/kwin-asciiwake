@@ -40,6 +40,14 @@ Item {
     property color lineBackground: "#ffffff"
     property color lineEdge: "#000000"
     property real tintHue: -1
+    property real audioLevel: 0
+    property real audioLow: 0
+    property real audioMid: 0
+    property real audioHigh: 0
+    property real audioPulse: 0
+    property real audioTime: 0
+    property real audioOrigin: 0
+    property real musicColorMode: 0
     property url glyphIndexSource: ""
     // Static glyph-index PNGs load through Image; video line art uses an
     // animated WebP index and therefore needs AnimatedImage.
@@ -262,6 +270,14 @@ Item {
         property vector4d lineBackground: Qt.vector4d(root.lineBackground.r, root.lineBackground.g, root.lineBackground.b, 1)
         property vector4d lineEdge: Qt.vector4d(root.lineEdge.r, root.lineEdge.g, root.lineEdge.b, 1)
         property real tintHue: root.tintHue
+        property real audioLevel: root.audioLevel
+        property real audioLow: root.audioLow
+        property real audioMid: root.audioMid
+        property real audioHigh: root.audioHigh
+        property real audioPulse: root.audioPulse
+        property real audioTime: root.audioTime
+        property real audioOrigin: root.audioOrigin
+        property real musicColorMode: root.musicColorMode
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }

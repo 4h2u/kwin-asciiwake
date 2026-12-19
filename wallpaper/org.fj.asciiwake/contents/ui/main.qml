@@ -202,7 +202,12 @@ WallpaperItem {
 
     function clampMusicOrigin(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(0, Math.min(5, n)) : 0
+        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 0
+    }
+
+    function clampMusicColor(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) ? Math.max(0, Math.min(2, n)) : 1
     }
 
     function clampRadius(v) {
@@ -485,6 +490,10 @@ WallpaperItem {
         }
         musicReactive: { root.configEpoch; return root.musicEnabled() }
         musicOrigin: { root.configEpoch; return root.clampMusicOrigin(root.configuration.MusicOrigin) }
+        musicColorMode: {
+            root.configEpoch
+            return root.musicEnabled() ? root.clampMusicColor(root.configuration.MusicColor) : 0
+        }
         clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []

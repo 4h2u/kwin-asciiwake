@@ -577,6 +577,7 @@ Item {
     property real glitchStrength: 2.0
     property bool musicReactive: false
     property int musicOrigin: 0
+    property int musicColorMode: 0
     property real musicLevel: 0
     property real musicLow: 0
     property real musicMid: 0
@@ -1017,6 +1018,7 @@ Item {
         if (intensity < 0.012)
             return
         var falloff = Math.max(8, Math.max(columns, rows) * 0.28)
+        var cx = (columns - 1) / 2
         var cy = (rows - 1) / 2
         var rate = 8 + 10 * level
         for (var row = 0; row < rows; ++row) {
@@ -1033,11 +1035,16 @@ Item {
                     dist = col
                 } else if (musicOrigin === 4) {
                     dist = columns - 1 - col
-                } else {
+                } else if (musicOrigin === 5) {
                     // Main top-left to bottom-right diagonal.
                     var nx = col / Math.max(1, columns - 1)
                     var ny = row / Math.max(1, rows - 1)
                     dist = Math.abs(nx - ny) * Math.max(columns, rows)
+                } else {
+                    // Center point: radial falloff in every direction.
+                    var dcx = col - cx
+                    var dcy = row - cy
+                    dist = Math.sqrt(dcx * dcx + dcy * dcy)
                 }
                 var attenuation = Math.exp(-dist / falloff)
                 if (attenuation < 0.015)
@@ -1194,6 +1201,14 @@ Item {
         rows: root.rows
         fitMode: root.fitMode
         effectHue: root.effectHue
+        audioLevel: root.musicLevel
+        audioLow: root.musicLow
+        audioMid: root.musicMid
+        audioHigh: root.musicHigh
+        audioPulse: root.musicPulse
+        audioTime: root.musicAge
+        audioOrigin: root.musicOrigin
+        musicColorMode: root.musicReactive ? root.musicColorMode : 0
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
@@ -1235,6 +1250,14 @@ Item {
         // Static image only. Video keeps tintHue at -1; the dialog writes
         // ImageTint on Apply, and this binding is what the shader samples.
         tintHue: root.imageTintHue
+        audioLevel: root.musicLevel
+        audioLow: root.musicLow
+        audioMid: root.musicMid
+        audioHigh: root.musicHigh
+        audioPulse: root.musicPulse
+        audioTime: root.musicAge
+        audioOrigin: root.musicOrigin
+        musicColorMode: root.musicReactive ? root.musicColorMode : 0
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation

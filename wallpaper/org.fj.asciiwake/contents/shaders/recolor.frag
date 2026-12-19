@@ -24,6 +24,14 @@ layout(std140, binding = 0) uniform buf {
     float lineArt;
     vec4 lineBackground;
     vec4 lineEdge;
+    float audioLevel;
+    float audioLow;
+    float audioMid;
+    float audioHigh;
+    float audioPulse;
+    float audioTime;
+    float audioOrigin;
+    float musicColorMode;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -42,6 +50,28 @@ vec3 hueRotate(vec3 c, float deg) {
 vec3 neonHue(float deg) {
     float h = mod(deg, 360.0) / 60.0;
     return clamp(abs(mod(h + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+}
+vec3 cavaGradient(float t) {
+    t = fract(t);
+    vec3 c0 = vec3(0.02, 0.65, 0.58);
+    vec3 c1 = vec3(0.38, 1.00, 0.90);
+    vec3 c2 = vec3(0.80, 0.55, 1.00);
+    vec3 c3 = vec3(1.00, 0.35, 0.65);
+    if (t < 0.333) return mix(c0, c1, t / 0.333);
+    if (t < 0.666) return mix(c1, c2, (t - 0.333) / 0.333);
+    return mix(c2, c3, (t - 0.666) / 0.334);
+}
+vec3 musicColorAt(vec2 cell) {
+    float nx = clamp(cell.x / max(grid.x, 1.0), 0.0, 1.0);
+    float ny = clamp(cell.y / max(grid.y, 1.0), 0.0, 1.0);
+    if (musicColorMode > 1.5) {
+        float hue = 190.0 + 160.0 * nx + 70.0 * ny
+                  + audioTime * 80.0 + audioPulse * 60.0;
+        return neonHue(mod(hue, 360.0));
+    }
+    float g = fract(nx * 0.8 + ny * 0.25
+                  + 0.06 * sin(audioTime * 0.8) + audioPulse * 0.15);
+    return cavaGradient(g);
 }
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
@@ -196,7 +226,12 @@ void main() {
     if (lineArt > 0.5) {
         // Strict two-colour output: existing edge id + solid background only.
         float edge = step(0.5, coverage);
-        fragColor = vec4(mix(lineBackground.rgb, lineEdge.rgb, edge), 1.0) * qt_Opacity;
+        vec3 edgeColor = lineEdge.rgb;
+        if (musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
+            edgeColor = mix(edgeColor, musicColorAt(cell),
+                            0.85 * clamp(0.4 + audioLevel * 0.6, 0.0, 1.0));
+        }
+        fragColor = vec4(mix(lineBackground.rgb, edgeColor, edge), 1.0) * qt_Opacity;
         return;
     }
     // Whole-image tint: only the glyph ink takes the hue, the black stays black.
@@ -209,7 +244,16 @@ void main() {
         // cyan strength at the same ImageTint hue; empty black stays black.
         ascii = mix(ascii, neonHue(tintHue) * (0.55 + 0.45 * tintLuma), 0.73 * ink);
         ascii = clamp(ascii, 0.0, 1.0);
-    }    vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
+    }
+    if (musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
+        vec3 mc = musicColorAt(cell);
+        float asciiLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
+        float inkMask = step(0.004, asciiLuma);
+        float mixAmount = clamp(0.45 + 0.35 * audioLevel + 0.20 * audioPulse, 0.0, 0.95);
+        ascii = mix(ascii, mc * (0.30 + 0.85 * asciiLuma), mixAmount * inkMask);
+        ascii = clamp(ascii, 0.0, 1.0);
+    }
+    vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;
 }

@@ -35,7 +35,7 @@ DEFAULTS = {
     'Contrast': 0, 'Hue': 0, 'Saturation': 0, 'Brightness': 0, 'ImageTint': True,
     'ImageTintHue': 172, 'EffectHue': -1, 'ClickBurst': True, 'Mouse': 4, 'BatteryRate': 100,
     'FluidStrength': 1.8, 'WaveStrength': 1.0, 'ScrambleSpeed': 1.85, 'GlitchStrength': 2.0,
-    'MusicReactive': False, 'MusicOrigin': 0,
+    'MusicReactive': False, 'MusicOrigin': 0, 'MusicColor': 1,
 }
 
 

@@ -139,8 +139,12 @@
       <default>false</default>
     </entry>
     <entry name="MusicOrigin" type="Int">
-      <label>Beat origin, 0 Canvas line/center horizontal, 1 Top, 2 Bottom, 3 Left, 4 Right, 5 Diagonal</label>
+      <label>Beat origin, 0 Canvas line/center horizontal, 1 Top, 2 Bottom, 3 Left, 4 Right, 5 Diagonal, 6 Center</label>
       <default>0</default>
+    </entry>
+    <entry name="MusicColor" type="Int">
+      <label>Music color mode, 0 Off, 1 Cava gradient, 2 Rainbow</label>
+      <default>1</default>
     </entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
