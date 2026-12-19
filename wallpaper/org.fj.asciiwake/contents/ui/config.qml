@@ -30,12 +30,36 @@ Kirigami.FormLayout {
     property int cfg_MusicMode: 0
     property int cfg_MusicColor: 1
     property real cfg_MusicGradient: 1.0
+    // Legacy keys remain readable so an old config can be migrated before the
+    // first Plasma-config Apply overwrites the new sliders with 1.0 defaults.
     property real cfg_MusicSensitivity: 1.0
     property real cfg_MusicStrength: 1.0
+    property real cfg_MusicColorSensitivity: 1.0
+    property real cfg_MusicVibrationSensitivity: 1.0
+    property real cfg_MusicColorStrength: 1.0
+    property real cfg_MusicVibrationStrength: 1.0
+    property real cfg_MusicSmoothness: 0.0
+    property bool cfg_MusicSplitMigrated: false
     property string cfg_MusicColor1: "#00b394"
     property string cfg_MusicColor2: "#33ff59"
     property string cfg_MusicColor3: "#4059ff"
     property string cfg_MusicColor4: "#ff337a"
+
+    Component.onCompleted: {
+        if (!cfg_MusicSplitMigrated) {
+            var legacySensitivity = cfg_MusicSensitivity
+            var legacyStrength = cfg_MusicStrength
+            if (cfg_MusicColorSensitivity === 1.0)
+                cfg_MusicColorSensitivity = legacySensitivity
+            if (cfg_MusicVibrationSensitivity === 1.0)
+                cfg_MusicVibrationSensitivity = legacySensitivity
+            if (cfg_MusicColorStrength === 1.0)
+                cfg_MusicColorStrength = legacyStrength
+            if (cfg_MusicVibrationStrength === 1.0)
+                cfg_MusicVibrationStrength = legacyStrength
+            cfg_MusicSplitMigrated = true
+        }
+    }
     property int cfg_Conversion: 0
     property int cfg_Style: 2
     property int cfg_GlyphSet: 1
@@ -674,33 +698,50 @@ Kirigami.FormLayout {
         text: Number(musicGradientSlider.value).toFixed(2)
     }
     Slider {
-        id: musicSensitivitySlider
-        Kirigami.FormData.label: "Music sensitivity:"
+        id: musicColorSensitivitySlider
+        Kirigami.FormData.label: "Color sensitivity:"
         visible: root.cfg_MusicReactive
-        from: 0.25
-        to: 3.0
-        stepSize: 0.05
-        value: root.cfg_MusicSensitivity
-        onMoved: root.cfg_MusicSensitivity = value
+        from: 0.25; to: 3.0; stepSize: 0.05
+        value: root.cfg_MusicColorSensitivity
+        onMoved: { root.cfg_MusicColorSensitivity = value; root.cfg_MusicSplitMigrated = true }
     }
-    Label {
-        visible: musicSensitivitySlider.visible
-        text: Number(musicSensitivitySlider.value).toFixed(2)
-    }
+    Label { visible: musicColorSensitivitySlider.visible; text: Number(musicColorSensitivitySlider.value).toFixed(2) }
     Slider {
-        id: musicStrengthSlider
-        Kirigami.FormData.label: "Music strength:"
+        id: musicVibrationSensitivitySlider
+        Kirigami.FormData.label: "Vibration sensitivity:"
         visible: root.cfg_MusicReactive
-        from: 0.2
-        to: 2.5
-        stepSize: 0.05
-        value: root.cfg_MusicStrength
-        onMoved: root.cfg_MusicStrength = value
+        from: 0.25; to: 3.0; stepSize: 0.05
+        value: root.cfg_MusicVibrationSensitivity
+        onMoved: { root.cfg_MusicVibrationSensitivity = value; root.cfg_MusicSplitMigrated = true }
     }
-    Label {
-        visible: musicStrengthSlider.visible
-        text: Number(musicStrengthSlider.value).toFixed(2)
+    Label { visible: musicVibrationSensitivitySlider.visible; text: Number(musicVibrationSensitivitySlider.value).toFixed(2) }
+    Slider {
+        id: musicColorStrengthSlider
+        Kirigami.FormData.label: "Color strength:"
+        visible: root.cfg_MusicReactive
+        from: 0.2; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicColorStrength
+        onMoved: { root.cfg_MusicColorStrength = value; root.cfg_MusicSplitMigrated = true }
     }
+    Label { visible: musicColorStrengthSlider.visible; text: Number(musicColorStrengthSlider.value).toFixed(2) }
+    Slider {
+        id: musicVibrationStrengthSlider
+        Kirigami.FormData.label: "Vibration strength:"
+        visible: root.cfg_MusicReactive
+        from: 0.2; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicVibrationStrength
+        onMoved: { root.cfg_MusicVibrationStrength = value; root.cfg_MusicSplitMigrated = true }
+    }
+    Label { visible: musicVibrationStrengthSlider.visible; text: Number(musicVibrationStrengthSlider.value).toFixed(2) }
+    Slider {
+        id: musicSmoothnessSlider
+        Kirigami.FormData.label: "Music smoothness:"
+        visible: root.cfg_MusicReactive
+        from: 0; to: 1; stepSize: 0.05
+        value: root.cfg_MusicSmoothness
+        onMoved: { root.cfg_MusicSmoothness = value; root.cfg_MusicSplitMigrated = true }
+    }
+    Label { visible: musicSmoothnessSlider.visible; text: Number(musicSmoothnessSlider.value).toFixed(2) }
     Label {
         visible: root.cfg_MusicReactive
         text: "might fry your pc if you have a lot of rows on!"

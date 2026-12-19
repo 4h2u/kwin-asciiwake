@@ -35,7 +35,6 @@ layout(std140, binding = 0) uniform buf {
     float audioOrigin;
     float musicColorMode;
     float musicGradient;
-    float musicPower;
     vec4 musicColor1;
     vec4 musicColor2;
     vec4 musicColor3;
@@ -49,6 +48,12 @@ layout(std140, binding = 0) uniform buf {
     // 1 only while the QML music ticker is actually running. Battery-stop and
     // fullscreen pause leave stale audio uniforms; those must not move or tint.
     float musicActive;
+    float motionLevel;
+    float motionLow;
+    float motionPulse;
+    float musicColorSensitivity;
+    float musicColorStrength;
+    float musicVibrationStrength;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -107,17 +112,19 @@ vec3 musicColorAt(vec2 cell) {
     float nx = uv.x;
     float ny = uv.y;
     float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    float colorPulse = clamp(audioPulse * musicColorSensitivity, 0.0, 1.0);
+    float colorHigh = clamp(audioHigh * musicColorSensitivity, 0.0, 1.0);
     if (musicColorMode > 1.5) {
         float grad = clamp(musicGradient, 0.25, 3.0);
         float hue = 190.0 + (160.0 * nx + 70.0 * ny) * grad
-                  + audioTime * 100.0 + audioPulse * 80.0
+                  + audioTime * 100.0 + colorPulse * 80.0
                   + 18.0 * fastSin(audioTime * 5.0 + h * 6.283);
         return neonHue(mod(hue, 360.0));
     }
     float grad = clamp(musicGradient, 0.25, 3.0);
     float g = fract((nx * 1.35 + ny * 0.90) * grad
-                  + 0.08 * fastSin(audioTime * 1.6) + audioPulse * 0.22
-                  + 0.035 * h + audioHigh * 0.12);
+                  + 0.08 * fastSin(audioTime * 1.6) + colorPulse * 0.22
+                  + 0.035 * h + colorHigh * 0.12);
     return cavaGradient(g);
 }
 float musicDistance(vec2 cell) {
@@ -148,15 +155,18 @@ float musicStrength(vec2 cell) {
     float atten = fastExpNeg(musicDistance(cell) / falloff);
     // x^1.25 = x * fourth-root(x), using the GPU's native sqrt path.
     atten = atten * sqrt(sqrt(atten));
-    float drive = clamp(0.045 + 0.50 * audioLevel + 0.38 * audioLow
-                        + 0.65 * audioPulse, 0.0, 1.10);
+    float colorLevel = clamp(audioLevel * musicColorSensitivity, 0.0, 1.0);
+    float colorLow = clamp(audioLow * musicColorSensitivity, 0.0, 1.0);
+    float colorPulse = clamp(audioPulse * musicColorSensitivity, 0.0, 1.0);
+    float drive = clamp(0.045 + 0.50 * colorLevel + 0.38 * colorLow
+                        + 0.65 * colorPulse, 0.0, 1.10);
     float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-    float flicker = 0.60 + 0.40 * fastSin(audioTime * (5.0 + 5.0 * audioLevel)
+    float flicker = 0.60 + 0.40 * fastSin(audioTime * (5.0 + 5.0 * colorLevel)
                                        + h * 6.283185);
     // A second, faster per-cell shimmer is beat-driven, not a global flash.
-    flicker += 0.12 * audioPulse * fastSin(audioTime * 17.0 + h * 17.0);
+    flicker += 0.12 * colorPulse * fastSin(audioTime * 17.0 + h * 17.0);
     flicker = clamp(flicker, 0.15, 1.15);
-    return atten * drive * flicker * clamp(musicPower, 0.2, 2.5);
+    return atten * drive * flicker * clamp(musicColorStrength, 0.2, 2.5);
 }
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
@@ -229,13 +239,13 @@ float atlasInkRandom(vec2 local, float luma, vec2 src) {
 vec2 musicOffset(vec2 cell) {
     if (musicActive < 0.5)
         return vec2(0.0);
-    float level = clamp(audioLevel, 0.0, 1.0);
-    float low = clamp(audioLow, 0.0, 1.0);
-    float pulse = clamp(audioPulse, 0.0, 1.0);
+    float level = clamp(motionLevel, 0.0, 1.0);
+    float low = clamp(motionLow, 0.0, 1.0);
+    float pulse = clamp(motionPulse, 0.0, 1.0);
     if (level <= 0.005 && low <= 0.005 && pulse <= 0.01)
         return vec2(0.0);
     bool repel = musicMode > 0.5;
-    float power = clamp(musicPower, 0.2, 2.5);
+    float power = clamp(musicVibrationStrength, 0.2, 2.5);
     float intensity = (repel
         ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
         : 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power;

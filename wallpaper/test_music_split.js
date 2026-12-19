@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+/* Real QML smoothing/radius functions plus color-vs-motion wiring checks. */
+const assert = require("assert")
+const fs = require("fs")
+const path = require("path")
+const vm = require("vm")
+
+const contents = path.join(__dirname, "org.fj.asciiwake", "contents")
+const field = fs.readFileSync(path.join(contents, "ui", "GlyphField.qml"), "utf8")
+const shader = fs.readFileSync(path.join(contents, "shaders", "recolor.frag"), "utf8")
+const main = fs.readFileSync(path.join(contents, "ui", "main.qml"), "utf8")
+
+const start = field.indexOf("    function applyAudio(audio)")
+const end = field.indexOf("    function fluidPower()", start)
+const radiusStart = field.indexOf("    function musicSearchRadius(")
+const radiusEnd = field.indexOf("    // Pass the inputs explicitly", radiusStart)
+assert.ok(start >= 0 && end > start && radiusStart >= 0 && radiusEnd > radiusStart)
+
+let now = 1000
+const context = {
+    Math, Number, isFinite, Date: { now: () => now },
+    musicReactive: true, musicSmoothness: 1,
+    musicWritesBlocked: () => false,
+    musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
+    musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
+    musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
+    musicVibrationStrength: 1,
+}
+vm.createContext(context)
+vm.runInContext(field.slice(start, end) + field.slice(radiusStart, radiusEnd), context)
+
+context.applyAudio({level: 1, low: 1, mid: 1, high: 1, pulse: true, beat: 1})
+const attack = context.musicLevel
+assert.ok(attack > 0.05 && attack < 0.2, "smoothness must soften the initial attack")
+assert.strictEqual(context.musicPulse, 1, "beat must remain sharp during smoothing")
+now = 2000
+context.applyAudio({level: 0, low: 0, mid: 0, high: 0, pulse: false, beat: 1})
+assert.ok(context.musicLevel < attack && context.musicLevel > 0,
+          "release must be gradual and wall-clock based")
+assert.strictEqual(context.musicBeatId, 1)
+
+// Zero smoothness bypasses the filter exactly.
+context.musicSmoothness = 0
+context.musicLastAudio = 0
+context.applyAudio({level: 0.6, low: 0.6, mid: 0.6, high: 0.6, pulse: false, beat: 1})
+assert.ok(Math.abs(context.musicLevel - 0.6) < 1e-12)
+
+// The real radius function consumes vibration sensitivity, not color settings.
+context.musicVibrationSensitivity = 0.5
+const low = context.musicSearchRadius(1, 0.5, 0.2, 1, 0, 0.5)
+context.musicVibrationSensitivity = 2.0
+const high = context.musicSearchRadius(1, 0.5, 0.2, 1, 0, 2.0)
+assert.ok(high > low, "vibration sensitivity must increase conservative radius")
+assert.strictEqual(context.musicSearchRadius(1, 0.5, 0.2, 1, 0, 0.5), low)
+
+assert.ok(shader.includes("float motionLevel;") && shader.includes("float motionLow;"))
+assert.ok(shader.includes("float musicColorSensitivity;"))
+assert.ok(shader.includes("float musicColorStrength;"))
+assert.ok(shader.includes("float musicVibrationStrength;"))
+assert.ok(!shader.includes("float musicPower;"))
+assert.ok(shader.includes("float power = clamp(musicVibrationStrength, 0.2, 2.5);"))
+assert.ok(shader.includes("clamp(musicColorStrength, 0.2, 2.5)"))
+assert.ok(main.includes("musicSmoothness") && main.includes("musicVibrationSensitivity"))
+assert.ok(field.includes("musicVibrationStrength, musicMode, musicVibrationSensitivity"))
+console.log("Music split sensitivity/strength, smoothing attack/release, sharp beats and radius tracking OK")

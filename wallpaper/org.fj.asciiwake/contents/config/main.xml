@@ -162,6 +162,12 @@
       <label>Music color and vibration strength</label>
       <default>1.0</default>
     </entry>
+    <entry name="MusicColorSensitivity" type="Double"><default>1.0</default></entry>
+    <entry name="MusicVibrationSensitivity" type="Double"><default>1.0</default></entry>
+    <entry name="MusicColorStrength" type="Double"><default>1.0</default></entry>
+    <entry name="MusicVibrationStrength" type="Double"><default>1.0</default></entry>
+    <entry name="MusicSmoothness" type="Double"><default>0.0</default></entry>
+    <entry name="MusicSplitMigrated" type="Bool"><default>false</default></entry>
     <entry name="MusicColor1" type="String"><default>#00b394</default></entry>
     <entry name="MusicColor2" type="String"><default>#33ff59</default></entry>
     <entry name="MusicColor3" type="String"><default>#4059ff</default></entry>

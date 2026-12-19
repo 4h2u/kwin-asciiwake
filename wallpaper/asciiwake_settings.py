@@ -37,6 +37,9 @@ DEFAULTS = {
     'FluidStrength': 1.8, 'WaveStrength': 1.0, 'ScrambleSpeed': 1.85, 'GlitchStrength': 2.0,
     'MusicReactive': False, 'MusicOrigin': 0, 'MusicMode': 0, 'MusicColor': 1,
     'MusicGradient': 1.0, 'MusicSensitivity': 1.0, 'MusicStrength': 1.0,
+    'MusicColorSensitivity': 1.0, 'MusicVibrationSensitivity': 1.0,
+    'MusicColorStrength': 1.0, 'MusicVibrationStrength': 1.0, 'MusicSmoothness': 0.0,
+    'MusicSplitMigrated': False,
     'MusicColor1': '#00b394', 'MusicColor2': '#33ff59',
     'MusicColor3': '#4059ff', 'MusicColor4': '#ff337a',
 }
@@ -58,6 +61,7 @@ def read_config(path: Path = APPLET) -> dict:
         elif current and "=" in line:
             pass
     result = dict(DEFAULTS)
+    seen = set()
     for wanted in groups:
         active = False
         for line in lines:
@@ -66,6 +70,7 @@ def read_config(path: Path = APPLET) -> dict:
             elif active and "=" in line:
                 key, value = line.split("=", 1)
                 if key in DEFAULTS:
+                    seen.add(key)
                     default = DEFAULTS[key]
                     if isinstance(default, bool):
                         result[key] = value.strip().lower() == "true"
@@ -79,6 +84,18 @@ def read_config(path: Path = APPLET) -> dict:
                         result[key] = value
         if groups:
             break
+    # Legacy values survive without a one-time write or a hidden reset. Each
+    # new key inherits only when absent; subsequent saves are fully independent.
+    for legacy, modern in (("MusicSensitivity", "MusicColorSensitivity"),
+                           ("MusicSensitivity", "MusicVibrationSensitivity"),
+                           ("MusicStrength", "MusicColorStrength"),
+                           ("MusicStrength", "MusicVibrationStrength")):
+        if legacy in seen and modern not in seen:
+            result[modern] = result[legacy]
+    if any(key in seen for key in (
+            "MusicColorSensitivity", "MusicVibrationSensitivity",
+            "MusicColorStrength", "MusicVibrationStrength", "MusicSmoothness")):
+        result["MusicSplitMigrated"] = True
     return result
 
 
@@ -770,6 +787,7 @@ class Backend(QObject):
             if not isinstance(values, dict):
                 raise ValueError("config is not an object")
             values = {key: values.get(key, default) for key, default in DEFAULTS.items()}
+            values["MusicSplitMigrated"] = True
             old = read_config()
             snapshot = {key: old.get(key, DEFAULTS[key]) for key in DEFAULTS}
             old_image = str(old.get("Image") or "")

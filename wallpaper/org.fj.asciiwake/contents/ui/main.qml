@@ -230,6 +230,22 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.2, Math.min(2.5, n)) : 1.0
     }
 
+    function clampMusicSmoothness(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.0
+    }
+
+    function splitMusicValue(name, legacy, clamp) {
+        var migrated = root.configuration.MusicSplitMigrated === true
+                       || String(root.configuration.MusicSplitMigrated) === "true"
+        var modern = root.configuration[name]
+        var old = root.configuration[legacy]
+        if (!migrated && old !== undefined && old !== null
+                && (modern === undefined || modern === null || Number(modern) === 1.0))
+            return clamp(old)
+        return clamp(modern)
+    }
+
     function clampHexColor(v, fallback) {
         var s = String(v || "").toLowerCase()
         return /^#[0-9a-f]{6}$/.test(s) ? s : fallback
@@ -524,14 +540,11 @@ WallpaperItem {
             root.configEpoch
             return root.clampMusicGradient(root.configuration.MusicGradient)
         }
-        musicSensitivity: {
-            root.configEpoch
-            return root.clampMusicSensitivity(root.configuration.MusicSensitivity)
-        }
-        musicStrength: {
-            root.configEpoch
-            return root.clampMusicStrength(root.configuration.MusicStrength)
-        }
+        musicColorSensitivity: { root.configEpoch; return root.splitMusicValue("MusicColorSensitivity", "MusicSensitivity", root.clampMusicSensitivity) }
+        musicVibrationSensitivity: { root.configEpoch; return root.splitMusicValue("MusicVibrationSensitivity", "MusicSensitivity", root.clampMusicSensitivity) }
+        musicColorStrength: { root.configEpoch; return root.splitMusicValue("MusicColorStrength", "MusicStrength", root.clampMusicStrength) }
+        musicVibrationStrength: { root.configEpoch; return root.splitMusicValue("MusicVibrationStrength", "MusicStrength", root.clampMusicStrength) }
+        musicSmoothness: { root.configEpoch; return root.clampMusicSmoothness(root.configuration.MusicSmoothness) }
         musicColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicColor1, "#00b394")

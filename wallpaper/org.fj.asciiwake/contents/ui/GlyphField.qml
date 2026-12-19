@@ -143,10 +143,11 @@ Item {
     // Battery rate 0 and fullscreen pause stop the ticker; stale uniforms must
     // not keep the home cell vibrating.
     readonly property bool musicMotionActive: musicTicker.running
-    function musicSearchRadius(levelValue, lowValue, pulseValue, powerValue, modeValue) {
-        var level = Math.max(0, Math.min(1, Number(levelValue) || 0))
-        var low = Math.max(0, Math.min(1, Number(lowValue) || 0))
-        var pulse = Math.max(0, Math.min(1, Number(pulseValue) || 0))
+    function musicSearchRadius(levelValue, lowValue, pulseValue, powerValue, modeValue, sensitivityValue) {
+        var sens = Math.max(0.25, Math.min(3.0, Number(sensitivityValue) || 1.0))
+        var level = Math.max(0, Math.min(1, (Number(levelValue) || 0) * sens))
+        var low = Math.max(0, Math.min(1, (Number(lowValue) || 0) * sens))
+        var pulse = Math.max(0, Math.min(1, (Number(pulseValue) || 0) * sens))
         var power = Math.max(0.2, Math.min(2.5, Number(powerValue) || 1.0))
         var intensity = (Number(modeValue) === 1
             ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
@@ -160,7 +161,8 @@ Item {
     readonly property real searchRadius: mouseMode === 8 && canvasDisplacementActive ? 2
         : (canvasDisplacementActive ? 3
             : (musicDisplacementActive
-                ? musicSearchRadius(musicLevel, musicLow, musicPulse, musicStrength, musicMode)
+                ? musicSearchRadius(musicLevel, musicLow, musicPulse,
+                                    musicVibrationStrength, musicMode, musicVibrationSensitivity)
                 : 0))
     onCanvasDisplacementActiveChanged: {
         videoDisplace.requestPaint()
@@ -651,8 +653,11 @@ Item {
     property int musicMode: 0
     property int musicColorMode: 0
     property real musicGradient: 1.0
-    property real musicSensitivity: 1.0
-    property real musicStrength: 1.0
+    property real musicColorSensitivity: 1.0
+    property real musicVibrationSensitivity: 1.0
+    property real musicColorStrength: 1.0
+    property real musicVibrationStrength: 1.0
+    property real musicSmoothness: 0.0
     property color musicColor1: "#00b394"
     property color musicColor2: "#33ff59"
     property color musicColor3: "#4059ff"
@@ -661,6 +666,10 @@ Item {
     property real musicLow: 0
     property real musicMid: 0
     property real musicHigh: 0
+    property real musicSmoothLevel: 0
+    property real musicSmoothLow: 0
+    property real musicSmoothMid: 0
+    property real musicSmoothHigh: 0
     property real musicPulse: 0
     property real musicAge: 0
     property int musicBeatId: 0
@@ -675,6 +684,10 @@ Item {
         musicLow = 0
         musicMid = 0
         musicHigh = 0
+        musicSmoothLevel = 0
+        musicSmoothLow = 0
+        musicSmoothMid = 0
+        musicSmoothHigh = 0
         musicPulse = 0
         musicLastFrame = 0
         musicLastAudio = 0
@@ -683,30 +696,41 @@ Item {
     function applyAudio(audio) {
         if (!musicReactive || !audio || musicWritesBlocked())
             return
-        var sens = Math.max(0.25, Math.min(3.0, Number(musicSensitivity) || 1.0))
+        var now = Date.now()
+        var dt = musicLastAudio > 0
+            ? Math.max(0.001, Math.min(0.25, (now - musicLastAudio) / 1000))
+            : 1 / 30
+        var smooth = Math.max(0, Math.min(1, Number(musicSmoothness) || 0))
+        // Time-based one-pole attack/release, once per packet. Zero is exact
+        // direct response. Beat pulses below deliberately bypass this filter.
+        var alpha = smooth <= 0 ? 1 : 1 - Math.exp(-dt / (0.35 * smooth))
         var level = Number(audio.level)
-        var nextLevel = isFinite(level) ? Math.max(0, Math.min(1, level * sens)) : 0
+        var nextLevel = isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
         var low = Number(audio.low)
-        var nextLow = isFinite(low) ? Math.max(0, Math.min(1, low * sens)) : 0
+        var nextLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
         var mid = Number(audio.mid)
-        var nextMid = isFinite(mid) ? Math.max(0, Math.min(1, mid * sens)) : 0
+        var nextMid = isFinite(mid) ? Math.max(0, Math.min(1, mid)) : 0
         var high = Number(audio.high)
-        var nextHigh = isFinite(high) ? Math.max(0, Math.min(1, high * sens)) : 0
+        var nextHigh = isFinite(high) ? Math.max(0, Math.min(1, high)) : 0
+        musicSmoothLevel += (nextLevel - musicSmoothLevel) * alpha
+        musicSmoothLow += (nextLow - musicSmoothLow) * alpha
+        musicSmoothMid += (nextMid - musicSmoothMid) * alpha
+        musicSmoothHigh += (nextHigh - musicSmoothHigh) * alpha
         // One 8-bit level of deadband avoids redundant QML/uniform churn from
         // steady Cava values. Beat handling below is deliberately not gated.
-        if (Math.abs(nextLevel - musicLevel) > 1 / 255)
-            musicLevel = nextLevel
-        if (Math.abs(nextLow - musicLow) > 1 / 255)
-            musicLow = nextLow
-        if (Math.abs(nextMid - musicMid) > 1 / 255)
-            musicMid = nextMid
-        if (Math.abs(nextHigh - musicHigh) > 1 / 255)
-            musicHigh = nextHigh
-        musicLastAudio = Date.now()
+        if (Math.abs(musicSmoothLevel - musicLevel) > 1 / 255)
+            musicLevel = musicSmoothLevel
+        if (Math.abs(musicSmoothLow - musicLow) > 1 / 255)
+            musicLow = musicSmoothLow
+        if (Math.abs(musicSmoothMid - musicMid) > 1 / 255)
+            musicMid = musicSmoothMid
+        if (Math.abs(musicSmoothHigh - musicHigh) > 1 / 255)
+            musicHigh = musicSmoothHigh
+        musicLastAudio = now
         var beat = Number(audio.beat) || 0
         if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
             musicBeatId = beat
-            musicPulse = Math.max(0.15, Math.min(1.5, sens))
+            musicPulse = 1.0
             musicLastFrame = 0
         }
         // Shader uniforms repaint music without a Canvas texture upload.
@@ -1067,6 +1091,10 @@ Item {
                 root.musicLow = 0
                 root.musicMid = 0
                 root.musicHigh = 0
+                root.musicSmoothLevel = 0
+                root.musicSmoothLow = 0
+                root.musicSmoothMid = 0
+                root.musicSmoothHigh = 0
             }
             if (root.musicPulse < 0.01)
                 root.musicPulse = 0
@@ -1228,7 +1256,12 @@ Item {
         musicActive: root.musicMotionActive
         musicColorMode: root.musicReactive && root.musicMotionActive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
-        musicPower: root.musicStrength
+        musicColorSensitivity: root.musicColorSensitivity
+        musicColorStrength: root.musicColorStrength
+        musicVibrationStrength: root.musicVibrationStrength
+        motionLevel: root.musicMotionActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
+        motionLow: root.musicMotionActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
+        motionPulse: root.musicMotionActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
         musicColor1: root.musicColor1
         musicColor2: root.musicColor2
         musicColor3: root.musicColor3
@@ -1288,7 +1321,12 @@ Item {
         musicActive: root.musicMotionActive
         musicColorMode: root.musicReactive && root.musicMotionActive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
-        musicPower: root.musicStrength
+        musicColorSensitivity: root.musicColorSensitivity
+        musicColorStrength: root.musicColorStrength
+        musicVibrationStrength: root.musicVibrationStrength
+        motionLevel: root.musicMotionActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
+        motionLow: root.musicMotionActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
+        motionPulse: root.musicMotionActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
         musicColor1: root.musicColor1
         musicColor2: root.musicColor2
         musicColor3: root.musicColor3

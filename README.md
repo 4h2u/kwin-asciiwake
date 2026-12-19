@@ -75,8 +75,11 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Music effect | Vibrate, or Repel away from the beat origin | Vibrate |
 | Music colors | Off, Cava gradient, Rainbow | Cava gradient |
 | Music gradient | 0.25–3.0 color gradient width | 1.0 |
-| Music sensitivity | 0.25–3.0 reaction sensitivity | 1.0 |
-| Music strength | 0.2–2.5 color + music-motion strength | 1.0 |
+| Color sensitivity | 0.25–3.0, additive color response only | 1.0 |
+| Vibration sensitivity | 0.25–3.0, Vibrate/Repel response only | 1.0 |
+| Color strength | 0.2–2.5, additive color light only | 1.0 |
+| Vibration strength | 0.2–2.5, selected music motion only | 1.0 |
+| Music smoothness | 0–1 time-based analog attack/release; 0 is direct | 0.0 |
 | Gradient colors | four color stops for Cava gradient | teal, green, blue, pink |
 | On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
@@ -96,7 +99,9 @@ Enable **Music reactive (system output)** in the Music section. The bridge reads
 
 **Music effect** chooses how the glyphs react to the beat: **Vibrate** moves them in place; **Repel** pushes glyphs near the beat origin outward instead. Both are strongest near the selected **Beat origin** and fall off exponentially with distance: `Canvas line` (center horizontal), `Top`, `Bottom`, `Left`, `Right`, `Diagonal` (main diagonal), or `Center` (middle point, radial). In **Repel**, the Canvas line pushes vertically away from the center line, Top/Bottom push down/up, Left/Right push right/left, Diagonal pushes perpendicular from the main diagonal, and Center pushes radially outward. A small deterministic tangential sway keeps the outward component. Beat pulses provide the main push and ease back as they decay; continuous level/bass remains visible. Stopping audio or switching modes repaints old offsets back to neutral. The default is **Vibrate**.
 
-**Music colors** adds Cava-style additive coloring: `Off`, `Cava gradient`, or `Rainbow`. The music light is added to glyph ink while the black background and black source cells stay black; it does not replace the existing photo/ink color or the image tint. The color follows sound level and beat, is strongest near the selected Beat origin, and falls off with distance. **Music gradient** changes how many color bands span the picture (0.25–3.0); **Music sensitivity** scales how strongly audio level, bass and beat pulses drive both color and music motion (0.25–3.0); **Music strength** scales the additive color light and the selected music motion together (0.2–2.5). **Gradient color 1–4** choose the four stops of the Cava gradient individually; Rainbow ignores these stops. The **Gradient preview** row is collapsible, starts collapsed, and shows the selected stops vertically. At the bottom of the Music section is the warning `might fry your pc if you have a lot of rows on!`.
+**Music colors** adds Cava-style additive coloring: `Off`, `Cava gradient`, or `Rainbow`. The music light is added to glyph ink while the black background and black source cells stay black; it does not replace the existing photo/ink color or the image tint. The color follows sound level and beat, is strongest near the selected Beat origin, and falls off with distance. **Music gradient** changes how many color bands span the picture (0.25–3.0). **Color sensitivity** and **Color strength** affect only additive color; **Vibration sensitivity** and **Vibration strength** affect only Vibrate/Repel, including its conservative search radius. **Music smoothness** (0–1) applies a wall-clock one-pole filter once per audio packet, smoothing analog attack/release without delaying beats; 0 preserves the direct response. **Gradient color 1–4** choose the four stops of the Cava gradient individually; Rainbow ignores these stops. The **Gradient preview** row is collapsible, starts collapsed, and shows the selected stops vertically. At the bottom of the Music section is the warning `might fry your pc if you have a lot of rows on!`.
+
+Existing `MusicSensitivity` and `MusicStrength` values are not discarded: when the corresponding new keys are absent, each inherits that legacy value at read time. The new settings then save independently with `MusicSplitMigrated=true`, so subsequent color and vibration changes do not overwrite or reinterpret the old values.
 
 Music reactivity uses the existing glyph displacement/shader path, so glyphs keep their original characters and music works in full static/video glyph styles. The direct line-mask renderer and the partial-photo compositor bypass the displacement texture and are not music reactive yet.
 

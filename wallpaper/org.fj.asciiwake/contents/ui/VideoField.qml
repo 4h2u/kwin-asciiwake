@@ -64,7 +64,12 @@ Item {
                                          && atlas.status === Image.Ready
                                          && glyphIndexReady
     property real musicGradient: 1.0
-    property real musicPower: 1.0
+    property real musicColorSensitivity: 1.0
+    property real musicColorStrength: 1.0
+    property real musicVibrationStrength: 1.0
+    property real motionLevel: 0
+    property real motionLow: 0
+    property real motionPulse: 0
     property color musicColor1: "#00b394"
     property color musicColor2: "#33ff59"
     property color musicColor3: "#4059ff"
@@ -409,7 +414,12 @@ Item {
         property real musicActive: root.musicActive ? 1.0 : 0.0
         property real musicColorMode: root.musicColorMode
         property real musicGradient: root.musicGradient
-        property real musicPower: root.musicPower
+        property real musicColorSensitivity: root.musicColorSensitivity
+        property real musicColorStrength: root.musicColorStrength
+        property real musicVibrationStrength: root.musicVibrationStrength
+        property real motionLevel: root.motionLevel
+        property real motionLow: root.motionLow
+        property real motionPulse: root.motionPulse
         property vector4d musicColor1: Qt.vector4d(root.musicColor1.r, root.musicColor1.g, root.musicColor1.b, 1)
         property vector4d musicColor2: Qt.vector4d(root.musicColor2.r, root.musicColor2.g, root.musicColor2.b, 1)
         property vector4d musicColor3: Qt.vector4d(root.musicColor3.r, root.musicColor3.g, root.musicColor3.b, 1)

@@ -28,9 +28,10 @@ const end = field.indexOf("    function fluidPower()", start)
 assert.ok(start >= 0 && end > start)
 const context = {
     Math, Number, isFinite, Date,
-    musicReactive: true, musicSensitivity: 1,
+    musicReactive: true, musicSmoothness: 0,
     musicWritesBlocked: () => false,
     musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
+    musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
     musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
 }
 vm.createContext(context)

@@ -45,6 +45,12 @@ def main() -> int:
     assert DEFAULTS["MusicGradient"] == 1.0
     assert DEFAULTS["MusicSensitivity"] == 1.0
     assert DEFAULTS["MusicStrength"] == 1.0
+    assert DEFAULTS["MusicColorSensitivity"] == 1.0
+    assert DEFAULTS["MusicVibrationSensitivity"] == 1.0
+    assert DEFAULTS["MusicColorStrength"] == 1.0
+    assert DEFAULTS["MusicVibrationStrength"] == 1.0
+    assert DEFAULTS["MusicSmoothness"] == 0.0
+    assert DEFAULTS["MusicSplitMigrated"] is False
     assert DEFAULTS["MusicColor1"] == "#00b394"
     assert DEFAULTS["MusicColor2"] == "#33ff59"
     assert DEFAULTS["MusicColor3"] == "#4059ff"
@@ -78,6 +84,26 @@ def main() -> int:
         assert saved["MusicGradient"] == 1.5
         assert saved["MusicSensitivity"] == 2.0
         assert saved["MusicStrength"] == 1.25
+        assert saved["MusicColorSensitivity"] == 2.0
+        assert saved["MusicVibrationSensitivity"] == 2.0
+        assert saved["MusicColorStrength"] == 1.25
+        assert saved["MusicVibrationStrength"] == 1.25
+        assert saved["MusicSmoothness"] == 0.0
+        assert saved["MusicSplitMigrated"] is False
+
+        config.write_text(
+            "[Containments][1][Wallpaper][org.fj.asciiwake][General]\n"
+            "MusicSensitivity=0.55\nMusicStrength=1.35\n"
+            "MusicColorSensitivity=0.75\nMusicVibrationSensitivity=1.5\n"
+            "MusicColorStrength=0.8\nMusicVibrationStrength=1.8\n"
+            "MusicSmoothness=0.65\n", encoding="utf-8")
+        split = read_config(config)
+        assert split["MusicColorSensitivity"] == 0.75
+        assert split["MusicVibrationSensitivity"] == 1.5
+        assert split["MusicColorStrength"] == 0.8
+        assert split["MusicVibrationStrength"] == 1.8
+        assert split["MusicSmoothness"] == 0.65
+        assert split["MusicSplitMigrated"] is True
         assert saved["MusicColor1"] == "#112233"
         assert saved["MusicColor2"] == "#445566"
         assert saved["MusicColor3"] == "#778899"

@@ -397,11 +397,22 @@ Item {
         musicColorChoice.activated(2)
         if (!musicGradientField.visible)
             throw new Error("music gradient must stay visible for rainbow")
+        musicColorSensitivityField.value = 0.75
+        musicVibrationSensitivityField.value = 1.5
+        musicColorStrengthField.value = 0.8
+        musicVibrationStrengthField.value = 1.8
+        musicSmoothnessField.value = 0.65
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("music settings save failed")
         saved = JSON.parse(backend.readSaved())
         if (saved.MusicReactive !== true || saved.MusicOrigin !== 3
-                || saved.MusicMode !== 1 || saved.MusicColor !== 2)
+                || saved.MusicMode !== 1 || saved.MusicColor !== 2
+                || Math.abs(saved.MusicColorSensitivity - 0.75) > 0.001
+                || Math.abs(saved.MusicVibrationSensitivity - 1.5) > 0.001
+                || Math.abs(saved.MusicColorStrength - 0.8) > 0.001
+                || Math.abs(saved.MusicVibrationStrength - 1.8) > 0.001
+                || Math.abs(saved.MusicSmoothness - 0.65) > 0.001
+                || saved.MusicSplitMigrated !== true)
             throw new Error("saved music settings mismatch")
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
@@ -1669,26 +1680,44 @@ Item {
                         onModified: root.set("MusicGradient", value)
                     }
                     RealSlider {
-                        id: musicSensitivityField
-                        objectName: "MusicSensitivityField"
+                        id: musicColorSensitivityField
                         visible: settings.MusicReactive === true
-                        label: "Music sensitivity"
-                        from: 0.25
-                        to: 3.0
-                        stepSize: 0.05
-                        value: Number(settings.MusicSensitivity || 1)
-                        onModified: root.set("MusicSensitivity", value)
+                        label: "Color sensitivity"
+                        from: 0.25; to: 3.0; stepSize: 0.05
+                        value: Number(settings.MusicColorSensitivity || 1)
+                        onModified: root.set("MusicColorSensitivity", value)
                     }
                     RealSlider {
-                        id: musicStrengthField
-                        objectName: "MusicStrengthField"
+                        id: musicVibrationSensitivityField
                         visible: settings.MusicReactive === true
-                        label: "Music strength"
-                        from: 0.2
-                        to: 2.5
-                        stepSize: 0.05
-                        value: Number(settings.MusicStrength || 1)
-                        onModified: root.set("MusicStrength", value)
+                        label: "Vibration sensitivity"
+                        from: 0.25; to: 3.0; stepSize: 0.05
+                        value: Number(settings.MusicVibrationSensitivity || 1)
+                        onModified: root.set("MusicVibrationSensitivity", value)
+                    }
+                    RealSlider {
+                        id: musicColorStrengthField
+                        visible: settings.MusicReactive === true
+                        label: "Color strength"
+                        from: 0.2; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicColorStrength || 1)
+                        onModified: root.set("MusicColorStrength", value)
+                    }
+                    RealSlider {
+                        id: musicVibrationStrengthField
+                        visible: settings.MusicReactive === true
+                        label: "Vibration strength"
+                        from: 0.2; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicVibrationStrength || 1)
+                        onModified: root.set("MusicVibrationStrength", value)
+                    }
+                    RealSlider {
+                        id: musicSmoothnessField
+                        visible: settings.MusicReactive === true
+                        label: "Music smoothness"
+                        from: 0; to: 1; stepSize: 0.05
+                        value: Number(settings.MusicSmoothness || 0)
+                        onModified: root.set("MusicSmoothness", value)
                     }
                     Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "might fry your pc if you have a lot of rows on!"; color: "#7a173a"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }
