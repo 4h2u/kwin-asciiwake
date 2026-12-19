@@ -41,6 +41,7 @@ layout(std140, binding = 0) uniform buf {
     float musicMode;
     float canvasDisplacementActive;
     float searchRadius;
+    float occupancyEnabled;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -49,6 +50,7 @@ layout(binding = 4) uniform sampler2D atlasTexture;
 layout(binding = 5) uniform sampler2D displaceTexture;
 layout(binding = 6) uniform sampler2D lutTexture;
 layout(binding = 7) uniform sampler2D glyphIndexTexture;
+layout(binding = 8) uniform sampler2D occupancyTexture;
 
 vec3 hueRotate(vec3 c, float deg) {
     float a = radians(deg);
@@ -276,15 +278,21 @@ float cellHole(vec2 src) {
 void main() {
     vec2 cellIndex = floor(qt_TexCoord0 * grid);
     vec2 cell = (cellIndex + 0.5) / grid;
-    vec4 mask = texture(maskTexture, qt_TexCoord0);
     vec4 video = texture(videoTexture, cell);
     vec3 gradedVideo = graded(video.rgb);
     float luma = dot(gradedVideo, vec3(0.299, 0.587, 0.114));
-    float coverage = max(mask.r, max(mask.g, mask.b));
+    float coverage = 0.0;
+    if (atlasMode < 0.5) {
+        vec4 mask = texture(maskTexture, qt_TexCoord0);
+        coverage = max(mask.r, max(mask.g, mask.b));
+    }
     vec3 inkColor = gradedVideo;
     vec3 halo = vec3(0.0);
+    bool occupancyActive = occupancyEnabled > 0.5 && lineArt < 0.5 && brightness <= 0.0;
     bool idleBlack = lineArt < 0.5 && searchRadius < 0.5
-                     && dot(gradedVideo, vec3(0.299, 0.587, 0.114)) <= 0.0001;
+        && (occupancyActive
+            ? texture(occupancyTexture, cell).r <= 0.001
+            : dot(gradedVideo, vec3(0.299, 0.587, 0.114)) <= 0.0001);
     if (atlasMode > 0.5 && !idleBlack) {
         vec2 pix = qt_TexCoord0 * grid;
         vec2 home = floor(pix);
@@ -305,9 +313,16 @@ void main() {
                 float hole = holeMode > 0.5 ? cellHole(src) : 0.0;
                 if (hole > 0.985)
                     continue;
-                vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
-                bool black = lineArt < 0.5
-                             && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
+                // Static images can know source occupancy without sampling
+                // color. Video keeps the per-frame source-color fallback.
+                bool black = occupancyActive
+                    && texture(occupancyTexture, (src + 0.5) / grid).r <= 0.001;
+                vec3 col = vec3(0.0);
+                if (!black) {
+                    col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
+                    black = lineArt < 0.5
+                            && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
+                }
                 // Black cells need no music/atlas work. Read the pointer only
                 // when neon can make a moved black cell visible.
                 vec2 pointer = (black && (effectHue < 0.0 || holeMode > 0.5
@@ -332,7 +347,8 @@ void main() {
                     col = neon * (0.55 + 0.45 * movedLuma) + vec3(0.55) * core;
                 }
                 float inkLuma = dot(col, vec3(0.299, 0.587, 0.114));
-                if (i == 0 && j == 0 && edgeBoost > 0.001) {
+                if (i == 0 && j == 0 && edgeBoost > 0.001
+                        && (glyphMode < 0.5 || glyphMode > 1.5)) {
                     float e = abs(cellLuma(src + vec2(1.0, 0.0)) - cellLuma(src + vec2(-1.0, 0.0)));
                     e += abs(cellLuma(src + vec2(0.0, 1.0)) - cellLuma(src + vec2(0.0, -1.0)));
                     inkLuma = clamp(inkLuma + min(e * edgeBoost, 0.35), 0.0, 1.0);
@@ -393,7 +409,11 @@ void main() {
         ascii = clamp(ascii + mc * strength * (1.00 + 0.45 * asciiLuma) * inkMask,
                       0.0, 1.0);
     }
-    vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
-    float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
+    vec3 real = vec3(0.0);
+    float m = 1.0;
+    if (mosaicEnabled > 0.5) {
+        real = texture(videoTexture, qt_TexCoord0).rgb;
+        m = texture(mosaicTexture, qt_TexCoord0).r;
+    }
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;
 }

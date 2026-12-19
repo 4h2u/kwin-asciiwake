@@ -39,6 +39,7 @@ def read_cells(path: Path) -> dict:
         "fontScale": 1.2, "levels": 10, "ramp": " .:-=+*#%@",
         "randomGlyphs": False, "randomSeed": 0,
         "lineBackground": "#ffffff", "lineEdge": "#000000",
+        "occupancyUseful": False,
     }
     style = re.search(r"^var style = (\d+);", text, re.M)
     count = re.search(r"^var glyphCount = (\d+);", text, re.M)
@@ -53,6 +54,28 @@ def read_cells(path: Path) -> dict:
     random_glyphs = re.search(r"^var randomGlyphs = true;", text, re.M)
     random_seed = re.search(r"^var randomSeed = (\d+);", text, re.M)
     out["randomGlyphs"] = bool(random_glyphs)
+    out["occupancyUseful"] = re.search(r"^var occupancyUseful = true;", text, re.M) is not None
+    # Older conversion caches predate cell-occupancy.png. Regenerate the tiny
+    # static mask from cell-color.png once so music/static culling works
+    # without a full image rebuild.
+    occupancy_path = path.with_name("cell-occupancy.png")
+    color_path = path.with_name("cell-color.png")
+    if color_path.is_file():
+        try:
+            from PIL import Image
+            image = Image.open(color_path).convert("RGB")
+            pixels = list(image.getdata())
+            has_black = any(r == 0 and g == 0 and b == 0 for r, g, b in pixels)
+            if has_black and not occupancy_path.is_file():
+                mask = Image.new("L", image.size)
+                mask.putdata([255 if (r or g or b) else 0 for r, g, b in pixels])
+                mask.save(occupancy_path)
+            out["occupancyUseful"] = has_black and occupancy_path.is_file()
+        except Exception as exc:
+            print(f"asciiwake-bridge: occupancy fallback failed: {exc}", flush=True)
+            out["occupancyUseful"] = False
+    elif not occupancy_path.is_file():
+        out["occupancyUseful"] = False
     out["randomSeed"] = int(random_seed.group(1)) if random_seed else 0
     for key, var, default in (("lineBackground", "lineBackground", "#ffffff"),
                               ("lineEdge", "lineEdge", "#000000")):

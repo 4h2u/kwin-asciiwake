@@ -26,10 +26,11 @@ def write_still_textures(js_path: Path, cols: int, rows: int,
     import struct
     import zlib
 
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
     def png(path: Path, w: int, h: int, rgb: bytes) -> None:
-        def chunk(tag: bytes, data: bytes) -> bytes:
-            return (struct.pack(">I", len(data)) + tag + data
-                    + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
         raw = b"".join(b"\x00" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h))
         path.write_bytes(
             b"\x89PNG\r\n\x1a\n"
@@ -37,10 +38,22 @@ def write_still_textures(js_path: Path, cols: int, rows: int,
             + chunk(b"IDAT", zlib.compress(raw, 9))
             + chunk(b"IEND", b""))
 
+    def gray_png(path: Path, w: int, h: int, gray: bytes) -> None:
+        raw = b"".join(b"\x00" + gray[y * w:(y + 1) * w] for y in range(h))
+        path.write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9))
+            + chunk(b"IEND", b""))
+
     rgb = bytearray()
     for r, g, b in rgbs:
         rgb += bytes((r, g, b))
     png(js_path.with_name("cell-color.png"), cols, rows, bytes(rgb))
+    # Static-only source occupancy. Video deliberately keeps its source-color
+    # fallback instead of adding a second animated decoder/mask upload.
+    occupancy = bytes(255 if r or g or b else 0 for r, g, b in rgbs)
+    gray_png(js_path.with_name("cell-occupancy.png"), cols, rows, occupancy)
     hist = [0] * 256
     for lum in lums:
         hist[min(255, int(lum))] += 1
@@ -236,6 +249,8 @@ def main() -> int:
                 "var randomGlyphs = true;\n"
                 f"var randomSeed = {seed_number(seed)};\n"
             )
+    if any(not any(rgb) for rgb in rgbs):
+        metadata_js += "var occupancyUseful = true;\n"
     if args.style == 3:
         metadata_js += (f"var lineBackground = {line_background!r};\n"
                         f"var lineEdge = {line_edge!r};\n")

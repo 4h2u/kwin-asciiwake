@@ -19,6 +19,8 @@ Item {
     }
     property bool randomGlyphs: (typeof Cells.randomGlyphs === "boolean")
                                 && Cells.randomGlyphs && renderedStyle !== 1
+    property bool occupancyUseful: (typeof Cells.occupancyUseful === "boolean")
+                                   && Cells.occupancyUseful
     property int configuredStyle: -1
     property bool lineArt: configuredStyle === 3 || (configuredStyle < 0 && renderedStyle === 3)
     property color lineBackground: (typeof Cells.lineBackground === "string") ? Cells.lineBackground : "#ffffff"
@@ -1204,6 +1206,7 @@ Item {
         displaceScale: 3.0
         canvasDisplacementActive: root.canvasDisplacementActive
         searchRadius: root.searchRadius
+        occupancyEnabled: false
     }
 
     VideoField {
@@ -1262,6 +1265,8 @@ Item {
         displaceScale: 3.0
         canvasDisplacementActive: root.canvasDisplacementActive
         searchRadius: root.searchRadius
+        occupancyEnabled: !root.lineArt && root.occupancyUseful
+        occupancySource: "cell-occupancy.png"
     }
 
     function applyCells(p) {
@@ -1293,6 +1298,7 @@ Item {
             lineEdge = p.lineEdge || "#000000"
         }
         randomGlyphs = p.randomGlyphs === true && renderedStyle !== 1
+        occupancyUseful = p.occupancyUseful === true
         randomSeed = Number(p.randomSeed) || 0
         if (p.glyphCount > 1)
             edgeGlyphs = p.glyphCount
@@ -1306,6 +1312,10 @@ Item {
         stillBase.lutSource = ""
         stillBase.colorSource = cell + "?t=" + p.reload
         stillBase.lutSource = lut + "?t=" + p.reload
+        var occupancy = Qt.resolvedUrl("cell-occupancy.png").toString().split("?")[0]
+        stillBase.occupancySource = ""
+        if (occupancyUseful)
+            stillBase.occupancySource = occupancy + "?t=" + p.reload
         if (glyphIndexed) {
             var atlas = Qt.resolvedUrl("edge-atlas.png").toString().split("?")[0]
             var index = Qt.resolvedUrl("glyph-index.png").toString().split("?")[0]

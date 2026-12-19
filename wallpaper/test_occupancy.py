@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Static R8 source-occupancy texture regression test."""
+from __future__ import annotations
+
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+from glyph_cells import write_still_textures
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "glyphcells.js"
+        write_still_textures(
+            target, 2, 2,
+            [(0, 0, 0), (1, 0, 0), (0, 255, 0), (0, 0, 0)],
+            [0.0, 1.0, 200.0, 0.0])
+        occupancy = Image.open(target.with_name("cell-occupancy.png"))
+        assert occupancy.mode == "L" and occupancy.size == (2, 2)
+        assert list(occupancy.getdata()) == [0, 255, 255, 0]
+        colors = Image.open(target.with_name("cell-color.png"))
+        assert colors.size == (2, 2)
+        assert colors.getpixel((1, 0)) == (1, 0, 0)
+    print("static R8 occupancy, source colors and LUT generation OK")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

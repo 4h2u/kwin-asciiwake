@@ -67,6 +67,8 @@ Item {
     property real displaceScale: 3.0
     property bool canvasDisplacementActive: false
     property real searchRadius: 0
+    property url occupancySource: ""
+    property bool occupancyEnabled: false
     // The converter honours Detail and uses 16:9 rows by default. Do not make
     // the shader guess a fixed 300x188 grid: that distorts glyphs and samples
     // the wrong source pixels whenever the converted dimensions differ.
@@ -79,6 +81,7 @@ Item {
         atlasTexture.scheduleUpdate()
         lutTexture.scheduleUpdate()
         glyphIndexTex.scheduleUpdate()
+        occupancyTexture.scheduleUpdate()
     }
 
     Image {
@@ -133,6 +136,9 @@ Item {
         sourceItem: root.playing ? colourLoop : stillColour
         anchors.fill: parent
         live: root.playing && !root.paused && root.visible
+        textureSize: Qt.size(
+            Math.max(1, root.playing ? root.sourceColumns : stillColour.implicitWidth),
+            Math.max(1, root.playing ? root.sourceRows : stillColour.implicitHeight))
         hideSource: true
     }
 
@@ -163,6 +169,31 @@ Item {
         width: root.columns
         height: root.rows
         live: false
+        hideSource: true
+    }
+
+    Image {
+        id: occupancy
+        x: -4096
+        source: root.occupancySource
+        fillMode: Image.Stretch
+        smooth: false
+        asynchronous: false
+        cache: false
+        visible: true
+        opacity: 0
+        onStatusChanged: if (status === Image.Ready) occupancyTexture.scheduleUpdate()
+        onSourceChanged: occupancyTexture.scheduleUpdate()
+    }
+
+    ShaderEffectSource {
+        id: occupancyTexture
+        sourceItem: occupancy
+        width: Math.max(1, root.columns)
+        height: Math.max(1, root.rows)
+        textureSize: Qt.size(width, height)
+        live: false
+        smooth: false
         hideSource: true
     }
 
@@ -272,6 +303,9 @@ Item {
 
     ShaderEffect {
         anchors.fill: parent
+        // The main wallpaper surface is opaque. Overlay ShaderEffects keep
+        // their own existing blending behavior.
+        blending: false
         property variant maskTexture: maskTexture
         property variant videoTexture: colourTexture
         property variant mosaicTexture: mosaicTexture
@@ -285,6 +319,8 @@ Item {
         property real displaceScale: root.displaceScale
         property real canvasDisplacementActive: root.canvasDisplacementActive ? 1.0 : 0.0
         property real searchRadius: root.searchRadius
+        property variant occupancyTexture: occupancyTexture
+        property real occupancyEnabled: root.occupancyEnabled && occupancy.status === Image.Ready ? 1.0 : 0.0
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
