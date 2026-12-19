@@ -6,10 +6,10 @@ const path = require("path")
 const vm = require("vm")
 
 const palette = [
-    [0 / 255, 178 / 255, 148 / 255],
-    [51 / 255, 255 / 255, 89 / 255],
-    [64 / 255, 89 / 255, 255 / 255],
-    [255 / 255, 51 / 255, 122 / 255],
+    [255 / 255, 57 / 255, 57 / 255],
+    [0 / 255, 152 / 255, 255 / 255],
+    [255 / 255, 64 / 255, 134 / 255],
+    [164 / 255, 51 / 255, 255 / 255],
 ]
 function bands(low, mid, high, pulse) {
     const weights = [low, mid, high, pulse].map(v => Math.max(0, Math.min(1, v)))
@@ -18,9 +18,9 @@ function bands(low, mid, high, pulse) {
 function close(actual, expected) { assert.ok(Math.abs(actual - expected) < 1e-12) }
 
 const mixed = bands(0.2, 0.3, 0.4, 0.5)
-close(mixed[0], 0.2 * 0.3 + (64 / 255) * 0.4 + 0.5)
-close(mixed[1], (178 / 255) * 0.2 + 0.3 + (89 / 255) * 0.4 + (51 / 255) * 0.5)
-close(mixed[2], (148 / 255) * 0.2 + (89 / 255) * 0.3 + 0.4 + (122 / 255) * 0.5)
+close(mixed[0], 0.2 * (255 / 255) + 0.3 * (0 / 255) + 0.4 * (255 / 255) + 0.5 * (164 / 255))
+close(mixed[1], (57 / 255) * 0.2 + 0.3 * (152 / 255) + (64 / 255) * 0.4 + (51 / 255) * 0.5)
+close(mixed[2], (57 / 255) * 0.2 + 0.3 * (255 / 255) + (134 / 255) * 0.4 + 0.5 * (255 / 255))
 assert.deepStrictEqual(bands(0, 0, 0, 0), [0, 0, 0])
 const saturated = bands(0.6, 0.6, 0.6, 0.6)
 for (let c = 0; c < 3; ++c)

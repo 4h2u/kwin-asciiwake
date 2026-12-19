@@ -70,23 +70,23 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Edge colours | 2–8 flat colours the edges are taken from | 8 |
 | Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave, Fluid | Glitch |
 | Click shockwave | on or off | on |
-| Music reactive | Reacts to beats from the default output monitor | off |
-| Beat origin | Canvas line, Top, Bottom, Left, Right, Diagonal, Center | Canvas line |
-| Music effect | Vibrate, Repel, Ripple, Swirl, Shake, or Wave | Vibrate |
+| Music reactive | Reacts to beats from the default output monitor | on |
+| Beat origin | Canvas line, Top, Bottom, Left, Right, Diagonal, Center | Center |
+| Music effect | Vibrate, Repel, Ripple, Swirl, Shake, or Wave | Shake |
 | Vibrate speed | 0.5–2.5× phase rate | 1.0 |
 | Repel sway / falloff | 0–2× sway, 0.6–1.5× reach | 1.0 each |
 | Ripple speed / spacing | 0.5–2.5× time rate and distance phase | 1.0 each |
-| Swirl speed / radial | 0.5–2.5× phase, 0–2× radial component | 1.0 each |
+| Swirl speed / radial | 0.5–2.5× phase, 0–2× radial component | 1.5 / 1.0 |
 | Shake speed / beat | 0.5–2.5× phase rate, 0–1 beat envelope | 1.0 each |
 | Wave speed / spacing | 0.5–2.5× time rate and distance phase | 1.0 each |
-| Music colors | Off, Cava gradient, Rainbow, Bands | Cava gradient |
-| Music gradient | 0.25–3.0 color gradient width | 1.0 |
-| Color sensitivity | 0.25–3.0, additive color response only | 1.0 |
-| Vibration sensitivity | 0.25–3.0, selected music motion response only | 1.0 |
-| Color strength | 0.2–2.5, additive color light only | 1.0 |
-| Vibration strength | 0.2–2.5, selected music motion only | 1.0 |
-| Music smoothness | 0–1 time-based analog attack/release; 0 is direct | 0.0 |
-| Gradient colors | four color stops for Cava gradient | teal, green, blue, pink |
+| Music colors | Off, Cava gradient, Rainbow, Bands | Bands |
+| Music gradient | 0.25–3.0 color gradient width | 2.0 |
+| Color sensitivity | 0.25–3.0, additive color response only | 1.25 |
+| Vibration sensitivity | 0.25–3.0, selected music motion response only | 1.35 |
+| Color strength | 0.2–2.5, additive color light only | 1.5 |
+| Vibration strength | 0.2–2.5, selected music motion only | 1.05 |
+| Music smoothness | 0–1 time-based analog attack/release; 0 is direct | 0.3 |
+| Gradient colors | four color stops for Cava gradient | #ff3939, #0098ff, #ff4086, #a433ff |
 | On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
 | Image tint | on/off plus a hue 0–359 | on, 172° |
@@ -105,11 +105,11 @@ Enable **Music reactive (system output)** in the Music section. The bridge reads
 
 **Music effect** chooses how the glyphs react to the beat: **Vibrate** moves them in place; **Repel** pushes glyphs near the beat origin outward; **Ripple** sends distance/time rings along the outward normal; **Swirl** orbits along the tangent with a small radial component; **Shake** uses deterministic per-cell fast jitter with a beat boost; **Wave** travels along the origin tangent. All are strongest near the selected **Beat origin** and fall off exponentially with distance: `Canvas line` (center horizontal), `Top`, `Bottom`, `Left`, `Right`, `Diagonal` (main diagonal), or `Center` (middle point, radial). In **Repel**, the Canvas line pushes vertically away from the center line, Top/Bottom push down/up, Left/Right push right/left, Diagonal pushes perpendicular from the main diagonal, and Center pushes radially outward. A small deterministic tangential sway keeps the outward component. Beat pulses provide the main push and ease back as they decay; continuous level/bass remains visible. Stopping audio or switching modes repaints old offsets back to neutral. The default is **Vibrate**.
 
-Each effect exposes only its own controls while Music reactive is enabled: speed changes that mode's time rate; Ripple/Wave spacing changes the distance phase; Repel falloff changes reach and sway changes its lateral component; Swirl radial changes the radial part of its orbit; Shake beat scales the pulse envelope. Every value defaults to 1.0, preserving the original formulas. Global Color/Vibration sensitivity and strength and Music smoothness remain available for every mode.
+Each effect exposes only its own controls while Music reactive is enabled: speed changes that mode's time rate; Ripple/Wave spacing changes the distance phase; Repel falloff changes reach and sway changes its lateral component; Swirl radial changes the radial part of its orbit; Shake beat scales the pulse envelope. Defaults are 1.0 unless the table lists another value (Swirl speed defaults to 1.5). Global Color/Vibration sensitivity and strength and Music smoothness remain available for every mode.
 
 **Music colors** adds additive coloring: `Off`, `Cava gradient`, `Rainbow`, or `Bands`. The music light is added to glyph ink while the black background and black source cells stay black; it does not replace the existing photo/ink color or the image tint. The color follows sound level and beat, is strongest near the selected Beat origin, and falls off with distance. **Music gradient** changes how many color bands span the picture (0.25–3.0). **Color sensitivity** and **Color strength** affect only additive color; **Vibration sensitivity** and **Vibration strength** affect only music motion (all modes), including its conservative search radius. **Music smoothness** (0–1) applies a wall-clock one-pole filter once per audio packet, smoothing analog attack/release without delaying beats; 0 preserves the direct response. **Gradient color 1–4** choose the four stops of the Cava gradient individually; Rainbow ignores these stops. The **Gradient preview** row is collapsible, starts collapsed, and shows the selected stops vertically. At the bottom of the Music section is the warning `might fry your pc if you have a lot of rows on!`.
 
-**Bands** is an additional additive color mode. `MusicColor1` is the Low/Bass color, `MusicColor2` is Mid, `MusicColor3` is High, and `MusicColor4` is the Beat pulse accent. Their raw band levels are mixed additively, then use the same Beat origin, falloff, Color sensitivity, and Color strength as the other modes. Black background and black source cells remain black. In Bands the four color pickers and optional preview are labeled as band colors, while **Music gradient** is hidden because it is unused. Existing defaults and the Off/Cava/Rainbow behavior are unchanged.
+**Bands** is an additional additive color mode. `MusicColor1` is the Low/Bass color, `MusicColor2` is Mid, `MusicColor3` is High, and `MusicColor4` is the Beat pulse accent. Their raw band levels are mixed additively, then use the same Beat origin, falloff, Color sensitivity, and Color strength as the other modes. Black background and black source cells remain black. In Bands the four color pickers and optional preview are labeled as band colors, while **Music gradient** is hidden because it is unused. The Off/Cava/Rainbow behavior is unchanged; defaults are listed in the table above.
 
 Existing `MusicSensitivity` and `MusicStrength` values are not discarded: when the corresponding new keys are absent, each inherits that legacy value at read time. The new settings then save independently with `MusicSplitMigrated=true`, so subsequent color and vibration changes do not overwrite or reinterpret the old values.
 

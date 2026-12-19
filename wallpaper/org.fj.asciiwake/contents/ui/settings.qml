@@ -1624,11 +1624,11 @@ Item {
                             spacing: 5
                             Rectangle {
                                 width: 26; height: 26; radius: 1
-                                color: String(settings.MusicColor1 || "#00b394")
+                                color: String(settings.MusicColor1 || "#ff3939")
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Low/Bass band color" : "Gradient color 1", String(settings.MusicColor1 || "#00b394"), "MusicColor1")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Low/Bass band color" : "Gradient color 1", String(settings.MusicColor1 || "#ff3939"), "MusicColor1")
                                     ToolTip.visible: containsMouse
                                     ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose Low/Bass band color" : "Choose gradient color 1"
                                 }
@@ -1639,11 +1639,11 @@ Item {
                             spacing: 5
                             Rectangle {
                                 width: 26; height: 26; radius: 1
-                                color: String(settings.MusicColor2 || "#33ff59")
+                                color: String(settings.MusicColor2 || "#0098ff")
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Mid band color" : "Gradient color 2", String(settings.MusicColor2 || "#33ff59"), "MusicColor2")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Mid band color" : "Gradient color 2", String(settings.MusicColor2 || "#0098ff"), "MusicColor2")
                                     ToolTip.visible: containsMouse
                                     ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose Mid band color" : "Choose gradient color 2"
                                 }
@@ -1654,11 +1654,11 @@ Item {
                             spacing: 5
                             Rectangle {
                                 width: 26; height: 26; radius: 1
-                                color: String(settings.MusicColor3 || "#4059ff")
+                                color: String(settings.MusicColor3 || "#ff4086")
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "High band color" : "Gradient color 3", String(settings.MusicColor3 || "#4059ff"), "MusicColor3")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "High band color" : "Gradient color 3", String(settings.MusicColor3 || "#ff4086"), "MusicColor3")
                                     ToolTip.visible: containsMouse
                                     ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose High band color" : "Choose gradient color 3"
                                 }
@@ -1669,11 +1669,11 @@ Item {
                             spacing: 5
                             Rectangle {
                                 width: 26; height: 26; radius: 1
-                                color: String(settings.MusicColor4 || "#ff337a")
+                                color: String(settings.MusicColor4 || "#a433ff")
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Beat band color" : "Gradient color 4", String(settings.MusicColor4 || "#ff337a"), "MusicColor4")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Beat band color" : "Gradient color 4", String(settings.MusicColor4 || "#a433ff"), "MusicColor4")
                                     ToolTip.visible: containsMouse
                                     ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose Beat band color" : "Choose gradient color 4"
                                 }
@@ -1716,10 +1716,10 @@ Item {
                                 Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                 gradient: Gradient {
                                     orientation: Gradient.Vertical
-                                    GradientStop { position: 0.0; color: String(settings.MusicColor1 || "#00b394") }
-                                    GradientStop { position: 0.333; color: String(settings.MusicColor2 || "#33ff59") }
-                                    GradientStop { position: 0.666; color: String(settings.MusicColor3 || "#4059ff") }
-                                    GradientStop { position: 1.0; color: String(settings.MusicColor4 || "#ff337a") }
+                                    GradientStop { position: 0.0; color: String(settings.MusicColor1 || "#ff3939") }
+                                    GradientStop { position: 0.333; color: String(settings.MusicColor2 || "#0098ff") }
+                                    GradientStop { position: 0.666; color: String(settings.MusicColor3 || "#ff4086") }
+                                    GradientStop { position: 1.0; color: String(settings.MusicColor4 || "#a433ff") }
                                 }
                             }
                         }
@@ -1732,7 +1732,7 @@ Item {
                         from: 0.25
                         to: 3.0
                         stepSize: 0.05
-                        value: Number(settings.MusicGradient || 1)
+                        value: Number(settings.MusicGradient || 2)
                         onModified: root.set("MusicGradient", value)
                     }
                     RealSlider {
@@ -1740,7 +1740,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Color sensitivity"
                         from: 0.25; to: 3.0; stepSize: 0.05
-                        value: Number(settings.MusicColorSensitivity || 1)
+                        value: Number(settings.MusicColorSensitivity || 1.25)
                         onModified: root.set("MusicColorSensitivity", value)
                     }
                     RealSlider {
@@ -1748,7 +1748,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Vibration sensitivity"
                         from: 0.25; to: 3.0; stepSize: 0.05
-                        value: Number(settings.MusicVibrationSensitivity || 1)
+                        value: Number(settings.MusicVibrationSensitivity || 1.35)
                         onModified: root.set("MusicVibrationSensitivity", value)
                     }
                     RealSlider {
@@ -1756,7 +1756,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Color strength"
                         from: 0.2; to: 2.5; stepSize: 0.05
-                        value: Number(settings.MusicColorStrength || 1)
+                        value: Number(settings.MusicColorStrength || 1.5)
                         onModified: root.set("MusicColorStrength", value)
                     }
                     RealSlider {
@@ -1764,7 +1764,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Vibration strength"
                         from: 0.2; to: 2.5; stepSize: 0.05
-                        value: Number(settings.MusicVibrationStrength || 1)
+                        value: Number(settings.MusicVibrationStrength || 1.05)
                         onModified: root.set("MusicVibrationStrength", value)
                     }
                     RealSlider {
@@ -1772,7 +1772,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Music smoothness"
                         from: 0; to: 1; stepSize: 0.05
-                        value: Number(settings.MusicSmoothness || 0)
+                        value: Number(settings.MusicSmoothness || 0.3)
                         onModified: root.set("MusicSmoothness", value)
                     }
                     RealSlider {
@@ -1820,7 +1820,7 @@ Item {
                         visible: settings.MusicReactive === true && Number(settings.MusicMode) === 3
                         label: "Swirl speed"
                         from: 0.5; to: 2.5; stepSize: 0.05
-                        value: Number(settings.MusicSwirlSpeed || 1)
+                        value: Number(settings.MusicSwirlSpeed || 1.5)
                         onModified: root.set("MusicSwirlSpeed", value)
                     }
                     RealSlider {

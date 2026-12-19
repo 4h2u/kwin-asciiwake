@@ -261,7 +261,7 @@ WallpaperItem {
         var modern = root.configuration[name]
         var old = root.configuration[legacy]
         if (!migrated && old !== undefined && old !== null
-                && (modern === undefined || modern === null || Number(modern) === 1.0))
+                && Number(old) !== 1.0)
             return clamp(old)
         return clamp(modern)
     }

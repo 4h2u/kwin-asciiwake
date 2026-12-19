@@ -25,49 +25,51 @@ Kirigami.FormLayout {
     property real cfg_WaveStrength: 1.0
     property real cfg_ScrambleSpeed: 1.85
     property real cfg_GlitchStrength: 2.0
-    property bool cfg_MusicReactive: false
-    property int cfg_MusicOrigin: 0
-    property int cfg_MusicMode: 0
-    property int cfg_MusicColor: 1
-    property real cfg_MusicGradient: 1.0
+    property bool cfg_MusicReactive: true
+    property int cfg_MusicOrigin: 6
+    property int cfg_MusicMode: 4
+    property int cfg_MusicColor: 3
+    property real cfg_MusicGradient: 2.0
     // Legacy keys remain readable so an old config can be migrated before the
     // first Plasma-config Apply overwrites the new sliders with 1.0 defaults.
     property real cfg_MusicSensitivity: 1.0
     property real cfg_MusicStrength: 1.0
-    property real cfg_MusicColorSensitivity: 1.0
-    property real cfg_MusicVibrationSensitivity: 1.0
-    property real cfg_MusicColorStrength: 1.0
-    property real cfg_MusicVibrationStrength: 1.0
-    property real cfg_MusicSmoothness: 0.0
+    property real cfg_MusicColorSensitivity: 1.25
+    property real cfg_MusicVibrationSensitivity: 1.35
+    property real cfg_MusicColorStrength: 1.5
+    property real cfg_MusicVibrationStrength: 1.05
+    property real cfg_MusicSmoothness: 0.3
     property bool cfg_MusicSplitMigrated: false
     property real cfg_MusicVibrateSpeed: 1.0
     property real cfg_MusicRepelSway: 1.0
     property real cfg_MusicRepelFalloff: 1.0
     property real cfg_MusicRippleSpeed: 1.0
     property real cfg_MusicRippleSpacing: 1.0
-    property real cfg_MusicSwirlSpeed: 1.0
+    property real cfg_MusicSwirlSpeed: 1.5
     property real cfg_MusicSwirlRadial: 1.0
     property real cfg_MusicShakeSpeed: 1.0
     property real cfg_MusicShakeBeat: 1.0
     property real cfg_MusicWaveSpeed: 1.0
     property real cfg_MusicWaveSpacing: 1.0
-    property string cfg_MusicColor1: "#00b394"
-    property string cfg_MusicColor2: "#33ff59"
-    property string cfg_MusicColor3: "#4059ff"
-    property string cfg_MusicColor4: "#ff337a"
+    property string cfg_MusicColor1: "#ff3939"
+    property string cfg_MusicColor2: "#0098ff"
+    property string cfg_MusicColor3: "#ff4086"
+    property string cfg_MusicColor4: "#a433ff"
 
     Component.onCompleted: {
         if (!cfg_MusicSplitMigrated) {
             var legacySensitivity = cfg_MusicSensitivity
             var legacyStrength = cfg_MusicStrength
-            if (cfg_MusicColorSensitivity === 1.0)
+            // New defaults differ from 1.0; only an explicitly non-1 legacy
+            // value proves this is a pre-split config.
+            if (Math.abs(legacySensitivity - 1.0) > 0.0001) {
                 cfg_MusicColorSensitivity = legacySensitivity
-            if (cfg_MusicVibrationSensitivity === 1.0)
                 cfg_MusicVibrationSensitivity = legacySensitivity
-            if (cfg_MusicColorStrength === 1.0)
+            }
+            if (Math.abs(legacyStrength - 1.0) > 0.0001) {
                 cfg_MusicColorStrength = legacyStrength
-            if (cfg_MusicVibrationStrength === 1.0)
                 cfg_MusicVibrationStrength = legacyStrength
+            }
             cfg_MusicSplitMigrated = true
         }
     }
@@ -565,7 +567,7 @@ Kirigami.FormLayout {
                 Layout.preferredWidth: 78
                 text: root.cfg_MusicColor1
                 onEditingFinished: {
-                    root.cfg_MusicColor1 = root.validColor(text, "#00b394")
+                    root.cfg_MusicColor1 = root.validColor(text, "#ff3939")
                     text = root.cfg_MusicColor1
                 }
             }
@@ -588,7 +590,7 @@ Kirigami.FormLayout {
                 Layout.preferredWidth: 78
                 text: root.cfg_MusicColor2
                 onEditingFinished: {
-                    root.cfg_MusicColor2 = root.validColor(text, "#33ff59")
+                    root.cfg_MusicColor2 = root.validColor(text, "#0098ff")
                     text = root.cfg_MusicColor2
                 }
             }
@@ -611,7 +613,7 @@ Kirigami.FormLayout {
                 Layout.preferredWidth: 78
                 text: root.cfg_MusicColor3
                 onEditingFinished: {
-                    root.cfg_MusicColor3 = root.validColor(text, "#4059ff")
+                    root.cfg_MusicColor3 = root.validColor(text, "#ff4086")
                     text = root.cfg_MusicColor3
                 }
             }
@@ -634,7 +636,7 @@ Kirigami.FormLayout {
                 Layout.preferredWidth: 78
                 text: root.cfg_MusicColor4
                 onEditingFinished: {
-                    root.cfg_MusicColor4 = root.validColor(text, "#ff337a")
+                    root.cfg_MusicColor4 = root.validColor(text, "#a433ff")
                     text = root.cfg_MusicColor4
                 }
             }

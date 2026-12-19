@@ -38,28 +38,29 @@ def main() -> int:
     assert DEFAULTS["WaveStrength"] == 1.0
     assert DEFAULTS["ScrambleSpeed"] == 1.85
     assert DEFAULTS["GlitchStrength"] == 2.0
-    assert DEFAULTS["MusicReactive"] is False
-    assert DEFAULTS["MusicOrigin"] == 0
-    assert DEFAULTS["MusicMode"] == 0
-    assert DEFAULTS["MusicColor"] == 1
-    assert DEFAULTS["MusicGradient"] == 1.0
+    assert DEFAULTS["MusicReactive"] is True
+    assert DEFAULTS["MusicOrigin"] == 6
+    assert DEFAULTS["MusicMode"] == 4
+    assert DEFAULTS["MusicColor"] == 3
+    assert DEFAULTS["MusicGradient"] == 2.0
     assert DEFAULTS["MusicSensitivity"] == 1.0
     assert DEFAULTS["MusicStrength"] == 1.0
-    assert DEFAULTS["MusicColorSensitivity"] == 1.0
-    assert DEFAULTS["MusicVibrationSensitivity"] == 1.0
-    assert DEFAULTS["MusicColorStrength"] == 1.0
-    assert DEFAULTS["MusicVibrationStrength"] == 1.0
-    assert DEFAULTS["MusicSmoothness"] == 0.0
+    assert DEFAULTS["MusicColorSensitivity"] == 1.25
+    assert DEFAULTS["MusicVibrationSensitivity"] == 1.35
+    assert DEFAULTS["MusicColorStrength"] == 1.5
+    assert DEFAULTS["MusicVibrationStrength"] == 1.05
+    assert DEFAULTS["MusicSmoothness"] == 0.3
     assert DEFAULTS["MusicSplitMigrated"] is False
     for key in ("MusicVibrateSpeed", "MusicRepelSway", "MusicRepelFalloff",
-                "MusicRippleSpeed", "MusicRippleSpacing", "MusicSwirlSpeed",
+                "MusicRippleSpeed", "MusicRippleSpacing",
                 "MusicSwirlRadial", "MusicShakeSpeed", "MusicShakeBeat",
                 "MusicWaveSpeed", "MusicWaveSpacing"):
         assert DEFAULTS[key] == 1.0, key
-    assert DEFAULTS["MusicColor1"] == "#00b394"
-    assert DEFAULTS["MusicColor2"] == "#33ff59"
-    assert DEFAULTS["MusicColor3"] == "#4059ff"
-    assert DEFAULTS["MusicColor4"] == "#ff337a"
+    assert DEFAULTS["MusicSwirlSpeed"] == 1.5
+    assert DEFAULTS["MusicColor1"] == "#ff3939"
+    assert DEFAULTS["MusicColor2"] == "#0098ff"
+    assert DEFAULTS["MusicColor3"] == "#ff4086"
+    assert DEFAULTS["MusicColor4"] == "#a433ff"
     with tempfile.TemporaryDirectory() as tmp:
         config = Path(tmp) / "appletsrc"
         config.write_text(
@@ -93,7 +94,7 @@ def main() -> int:
         assert saved["MusicVibrationSensitivity"] == 2.0
         assert saved["MusicColorStrength"] == 1.25
         assert saved["MusicVibrationStrength"] == 1.25
-        assert saved["MusicSmoothness"] == 0.0
+        assert saved["MusicSmoothness"] == 0.3
         assert saved["MusicSplitMigrated"] is False
 
         config.write_text(
