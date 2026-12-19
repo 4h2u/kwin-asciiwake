@@ -3,6 +3,8 @@ import QtQuick.Window
 import "glyphcells.js" as Cells
 import "fluid.js" as Fluid
 import "jelly.js" as Jelly
+import "wavefield.js" as Wave
+import "bodylist.js" as Bodies
 
 // Resting picture is one PNG. Moved glyphs are redrawn on a small canvas
 // around the cursor, not a fullscreen one uploaded every frame.
@@ -41,7 +43,11 @@ Item {
     onRowsChanged: fluidMaskDirty = true
     property string chars: Cells.chars
     property var colors: Cells.colors
-    property var body: ({})
+    property var bodies: Bodies.createList()
+    // Same object the list mutates. Do not replace it; resetBodies() clears it.
+    property var body: bodies.map
+    property var bodyIds: bodies.ids
+    property var waveField: Wave.createWave(900)
     property real pointerX: -1
     property real pointerY: -1
     property real aimX: -1
@@ -92,12 +98,18 @@ Item {
             return true
         return false
     }
+    function resetBodies() {
+        bodies.clear()
+        live = 0
+    }
+    function resetWave() {
+        waveField.clear()
+        waveLive = 0
+    }
     function suspendMotion() {
         ticker.running = false
-        body = ({})
-        live = 0
-        wave = ({})
-        waveLive = 0
+        resetBodies()
+        resetWave()
         burstLeft = 0
         clearFluid()
     }
@@ -158,8 +170,7 @@ Item {
     property var videoMosaicRects: []
     property var asciiRects: []
     onAsciiRectsChanged: {
-        body = ({})
-        live = 0
+        resetBodies()
         fluidMaskDirty = true
     }
     function cellAllowed(px, py) {
@@ -531,10 +542,7 @@ Item {
         var cap = smoothMode === 1 ? 280 : 400
         return Math.max(64, Math.min(cap, need))
     }
-    onSmoothModeChanged: {
-        body = ({})
-        live = 0
-    }
+    onSmoothModeChanged: resetBodies()
 
     function placeOverlay() {
         var box = 512
@@ -542,9 +550,10 @@ Item {
         var minY = pointerY
         var maxX = pointerX
         var maxY = pointerY
-        for (var key in body) {
-            var b = body[key]
-            var i = +key
+        var ids = bodyIds
+        for (var slot = 0; slot < ids.length; ++slot) {
+            var i = ids[slot]
+            var b = body[i]
             var col = i % columns
             var row = (i / columns) | 0
             var hx = contentX + col * cw
@@ -721,10 +730,8 @@ Item {
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 2.0
     }
     onMouseModeChanged: {
-        body = ({})
-        live = 0
-        wave = ({})
-        waveLive = 0
+        resetBodies()
+        resetWave()
         clearFluid()
     }
 
@@ -761,9 +768,10 @@ Item {
         var gcw = cw
         var gch = ch
 
-        for (var key in body) {
-            var b = body[key]
-            var i2 = +key
+        var ids = bodyIds
+        for (var slot = ids.length - 1; slot >= 0; --slot) {
+            var i2 = ids[slot]
+            var b = body[i2]
             var col = i2 % columns
             var row = (i2 / columns) | 0
             var px = gx + col * gcw + gcw / 2
@@ -859,8 +867,8 @@ Item {
             var crowded = live >= activePool && d > R
             if ((far && off < 0.35 && Math.abs(b.vx) + Math.abs(b.vy) < 0.35)
                     || (crowded && d > R + 8)) {
-                delete body[key]
-                live--
+                bodies.removeSlot(slot)
+                live = bodies.live
             }
         }
         if (live < 0)
@@ -882,15 +890,15 @@ Item {
                     if (live >= activePool)
                         break
                     var i = r * columns + c
-                    if (body[i])
+                    if (bodies.has(i))
                         continue
                     var cx = gx + c * gcw + gcw / 2
                     var cy = gy + r * gch + gch / 2
                     if (!cellAllowed(cx, cy))
                         continue
                     if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
-                        body[i] = { x: 0, y: 0, vx: 0, vy: 0 }
-                        live++
+                        bodies.put(i, { x: 0, y: 0, vx: 0, vy: 0 })
+                        live = bodies.live
                     }
                 }
             }
@@ -945,10 +953,8 @@ Item {
     function stepBurst() {
         if (mouseMode === 7)
             stepWave()
-        else if (waveLive > 0) {
-            wave = ({})
-            waveLive = 0
-        }
+        else if (waveLive > 0)
+            resetWave()
         if (burstLeft <= 0)
             return
         var band = Math.max(18 * fit, burstSpeed * 1.6)
@@ -979,16 +985,17 @@ Item {
                 if (!cellAllowed(cx, cy))
                     continue
                 var i = r * columns + c
-                if (!body[i]) {
-                    body[i] = { x: 0, y: 0, vx: 0, vy: 0, ch: "", burst: true }
-                    live++
+                var cell = bodies.get(i)
+                if (!cell) {
+                    cell = bodies.put(i, { x: 0, y: 0, vx: 0, vy: 0, ch: "", burst: true })
+                    live = bodies.live
                 }
                 var nx = dx / dist
                 var ny = dy / dist
                 var away = 1 - Math.min(1, dist / Math.max(1, burstLimit))
                 var impulse = (16 + 12 * away) * fit * (1 + burstR / Math.max(1, burstLimit))
-                body[i].vx += nx * impulse
-                body[i].vy += ny * impulse
+                cell.vx += nx * impulse
+                cell.vy += ny * impulse
                 if (mouseMode === 7 && waveLive < waveCap - 128)
                     waveImpulse(c, r, 1.6)
                 kicked++
@@ -997,40 +1004,27 @@ Item {
         burstR += Math.max(8, burstSpeed)
         burstLeft--
     }
-    property var wave: ({})
     property int waveLive: 0
     readonly property int waveCap: 900
-
-    function waveAt(i) {
-        var w = wave[i]
-        return w ? w.h : 0
-    }
+    // Reused by the Wave canvas. writeOffset fills it; do not hold it across calls.
+    property var waveOff: [0, 0]
 
     function waveImpulse(col, row, amount) {
-        if (col < 0 || row < 0 || col >= columns || row >= rows)
-            return
-        var i = row * columns + col
-        var w = wave[i]
-        if (!w) {
-            if (waveLive >= waveCap)
-                return
-            w = { h: 0, v: 0 }
-            wave[i] = w
-            waveLive++
-        }
-        w.v += amount * wavePower()
+        // A video-grid or applyCells resize clears the wave. See wavefield.ensure.
+        if (waveField.ensure(columns, rows))
+            waveLive = 0
+        waveField.impulse(col, row, amount * wavePower())
+        waveLive = waveField.count
     }
 
     function waveOffset(col, row) {
-        var i = row * columns + col
-        var hL = col > 0 ? waveAt(i - 1) : 0
-        var hR = col < columns - 1 ? waveAt(i + 1) : 0
-        var hU = row > 0 ? waveAt(i - columns) : 0
-        var hD = row < rows - 1 ? waveAt(i + columns) : 0
-        return { x: (hR - hL) * 1.6, y: (hD - hU) * 1.6 }
+        if (waveField.ensure(columns, rows))
+            waveLive = 0
+        return waveField.writeOffset(col, row, waveOff)
     }
 
     function stepWave() {
+        waveField.ensure(columns, rows)
         if (Date.now() - lastInput < 160 && pointerX >= 0 && !overlayOnly && columns > 0) {
             var gx = contentX
             var gy = contentY
@@ -1038,49 +1032,12 @@ Item {
             var gch = Math.max(0.001, ch)
             waveImpulse(Math.floor((pointerX - gx) / gcw), Math.floor((pointerY - gy) / gch), 0.45)
         }
-        if (waveLive <= 0)
+        if (waveField.count <= 0) {
+            waveLive = 0
             return
-        var tension = 0.08
-        var damp = 0.86
-        var next = ({})
-        var nlive = 0
-        var cols = columns
-        var expand = []
-        for (var key in wave) {
-            var i = +key
-            var w = wave[key]
-            var col = i % cols
-            var row = (i / cols) | 0
-            var hL = col > 0 ? waveAt(i - 1) : 0
-            var hR = col < cols - 1 ? waveAt(i + 1) : 0
-            var hU = row > 0 ? waveAt(i - cols) : 0
-            var hD = row < rows - 1 ? waveAt(i + cols) : 0
-            var v = (w.v + (hL + hR + hU + hD - 4 * w.h) * tension) * damp
-            var h = (w.h + v) * 0.985
-            if (Math.abs(h) + Math.abs(v) < 0.03)
-                continue
-            next[i] = { h: h, v: v }
-            nlive++
-            if (Math.abs(h) > 0.08)
-                expand.push(i)
         }
-        var expandCap = waveCap - 16
-        for (var e = 0; e < expand.length && nlive < expandCap; ++e) {
-            var ei = expand[e]
-            var erow = (ei / cols) | 0
-            var nbs = [ei - 1, ei + 1, ei - cols, ei + cols]
-            for (var n = 0; n < 4 && nlive < expandCap; ++n) {
-                var ni = nbs[n]
-                if (ni < 0 || ni >= cols * rows || next[ni])
-                    continue
-                if (n < 2 && ((ni / cols) | 0) !== erow)
-                    continue
-                next[ni] = { h: 0, v: 0 }
-                nlive++
-            }
-        }
-        wave = next
-        waveLive = nlive
+        waveField.step()
+        waveLive = waveField.count
     }
 
 
@@ -1190,9 +1147,10 @@ Item {
             var scale = 3.0
             var pcw = root.videoMode ? root.width / Math.max(1, root.columns) : Math.max(0.001, root.cw)
             var pch = root.videoMode ? root.height / Math.max(1, root.rows) : Math.max(0.001, root.ch)
-            for (var key in root.body) {
-                var b = root.body[key]
-                var i = +key
+            var ids = root.bodyIds
+            for (var n = 0; n < ids.length; ++n) {
+                var i = ids[n]
+                var b = root.body[i]
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
                 if (col < 0 || row < 0 || col >= width || row >= height)
@@ -1204,8 +1162,9 @@ Item {
                 ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
                 ctx.fillRect(col, row, 1, 1)
             }
-            for (var wkey in root.wave) {
-                var wi = +wkey
+            var waveIds = root.waveField.ids()
+            for (var wn = 0; wn < waveIds.length; ++wn) {
+                var wi = waveIds[wn]
                 var wc = wi % root.columns
                 var wr = (wi / root.columns) | 0
                 if (wc < 0 || wr < 0 || wc >= width || wr >= height)
@@ -1214,8 +1173,8 @@ Item {
                 var wb = root.body[wi]
                 var bx = wb ? wb.x / pcw : 0
                 var by = wb ? wb.y / pch : 0
-                var wox = Math.max(-scale, Math.min(scale, bx + off.x))
-                var woy = Math.max(-scale, Math.min(scale, by + off.y))
+                var wox = Math.max(-scale, Math.min(scale, bx + off[0]))
+                var woy = Math.max(-scale, Math.min(scale, by + off[1]))
                 var wrv = Math.round(128 + wox / scale * 127)
                 var wgv = Math.round(128 + woy / scale * 127)
                 ctx.fillStyle = "rgb(" + wrv + "," + wgv + ",255)"
@@ -1386,10 +1345,8 @@ Item {
         randomSeed = Number(p.randomSeed) || 0
         if (p.glyphCount > 1)
             edgeGlyphs = p.glyphCount
-        body = {}
-        live = 0
-        wave = ({})
-        waveLive = 0
+        resetBodies()
+        resetWave()
         var cell = Qt.resolvedUrl("cell-color.png").toString().split("?")[0]
         var lut = Qt.resolvedUrl("static-lut.png").toString().split("?")[0]
         stillBase.colorSource = ""
@@ -1441,9 +1398,10 @@ Item {
             ctx.textBaseline = "middle"
             var ox = overlay.x
             var oy = overlay.y
-            for (var key in root.body) {
-                var b = root.body[key]
-                var i = +key
+            var ids = root.bodyIds
+            for (var n = 0; n < ids.length; ++n) {
+                var i = ids[n]
+                var b = root.body[i]
                 var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
                 if (glyph === " ")
                     continue
@@ -1516,9 +1474,10 @@ Item {
             ctx.font = root.fontWeight + " " + size + "px '" + root.family + "'"
             ctx.textAlign = root.glyphSet === 0 ? "left" : "center"
             ctx.textBaseline = "middle"
-            for (var key in root.body) {
-                var b = root.body[key]
-                var i = +key
+            var ids = root.bodyIds
+            for (var n = 0; n < ids.length; ++n) {
+                var i = ids[n]
+                var b = root.body[i]
                 var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
                 if (!glyph || glyph === " ")
                     glyph = root.glyphRamp.charAt(1 + i % Math.max(1, root.glyphRamp.length - 1))
@@ -1612,8 +1571,9 @@ Item {
                 return
             }
             var moving = false
-            for (var k in root.body) {
-                var b = root.body[k]
+            var ids = root.bodyIds
+            for (var k = 0; k < ids.length; ++k) {
+                var b = root.body[ids[k]]
                 if (Math.abs(b.vx) + Math.abs(b.vy) > 0.08 ||
                         Math.abs(b.x) + Math.abs(b.y) > 0.4) {
                     moving = true
@@ -1624,10 +1584,8 @@ Item {
                 moving = true
             if (!moving && Date.now() - root.lastInput > 350) {
                 running = false
-                root.body = ({})
-                root.live = 0
-                root.wave = ({})
-                root.waveLive = 0
+                root.resetBodies()
+                root.resetWave()
                 if (root.videoMode || !root.overlayOnly)
                     videoDisplace.requestPaint()
                 overlay.visible = false
