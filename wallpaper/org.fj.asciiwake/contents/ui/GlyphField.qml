@@ -578,18 +578,26 @@ Item {
     property bool musicReactive: false
     property int musicOrigin: 0
     property real musicLevel: 0
-    property real musicAge: 99
+    property real musicLow: 0
+    property real musicMid: 0
+    property real musicHigh: 0
+    property real musicPulse: 0
+    property real musicAge: 0
     property int musicBeatId: 0
     property real musicLastFrame: 0
+    property real musicLastAudio: 0
     property real musicBatteryAccum: 0
     onMusicReactiveChanged: if (!musicReactive) resetMusic()
 
     function resetMusic() {
-        musicAge = 99
+        musicAge = 0
         musicLevel = 0
-        // Keep the beat id: non-pulse updates for the same beat must not
-        // retrigger it after the visual decay resets the animation.
+        musicLow = 0
+        musicMid = 0
+        musicHigh = 0
+        musicPulse = 0
         musicLastFrame = 0
+        musicLastAudio = 0
         videoDisplace.requestPaint()
     }
 
@@ -598,13 +606,20 @@ Item {
             return
         var level = Number(audio.level)
         musicLevel = isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
+        var low = Number(audio.low)
+        musicLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
+        var mid = Number(audio.mid)
+        musicMid = isFinite(mid) ? Math.max(0, Math.min(1, mid)) : 0
+        var high = Number(audio.high)
+        musicHigh = isFinite(high) ? Math.max(0, Math.min(1, high)) : 0
+        musicLastAudio = Date.now()
         var beat = Number(audio.beat) || 0
         if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
             musicBeatId = beat
-            musicAge = 0
+            musicPulse = 1
             musicLastFrame = 0
         }
-        if (musicAge < 1.2)
+        if (musicLevel > 0.005 || musicPulse > 0.01)
             videoDisplace.requestPaint()
     }
 
@@ -990,43 +1005,50 @@ Item {
 
 
     function paintMusicDisplacement(ctx) {
-        if (!musicReactive || musicAge >= 1.2 || columns <= 0 || rows <= 0)
+        if (!musicReactive || columns <= 0 || rows <= 0)
             return
-        var strength = (0.18 + 0.40 * musicLevel) * Math.exp(-musicAge * 2.2)
-        if (strength < 0.008)
+        var level = Math.max(0, Math.min(1, Number(musicLevel) || 0))
+        var low = Math.max(0, Math.min(1, Number(musicLow) || 0))
+        var pulse = Math.max(0, Math.min(1, Number(musicPulse) || 0))
+        // Base vibration follows the current level/bass; the beat adds a
+        // short punch. It stays local to the picture and is stronger near the
+        // chosen origin line.
+        var intensity = 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse
+        if (intensity < 0.012)
             return
-        var front = musicAge * Math.max(12, Math.min(columns, rows) * 0.55)
-        var band = 2.4 + musicLevel * 1.5
+        var falloff = Math.max(8, Math.max(columns, rows) * 0.28)
         var cy = (rows - 1) / 2
+        var rate = 8 + 10 * level
         for (var row = 0; row < rows; ++row) {
             for (var col = 0; col < columns; ++col) {
-                var dist = 0, dx = 0, dy = 0
+                var dist = 0
                 if (musicOrigin === 0) {
-                    // Canvas line: center horizontal, propagating up and down.
+                    // Canvas line: center horizontal.
                     dist = Math.abs(row - cy)
-                    dy = row < cy ? -1 : 1
                 } else if (musicOrigin === 1) {
-                    dist = row; dy = 1
+                    dist = row
                 } else if (musicOrigin === 2) {
-                    dist = rows - 1 - row; dy = -1
+                    dist = rows - 1 - row
                 } else if (musicOrigin === 3) {
-                    dist = col; dx = 1
+                    dist = col
                 } else if (musicOrigin === 4) {
-                    dist = columns - 1 - col; dx = -1
+                    dist = columns - 1 - col
                 } else {
-                    // Main top-left to bottom-right diagonal, both directions.
+                    // Main top-left to bottom-right diagonal.
                     var nx = col / Math.max(1, columns - 1)
                     var ny = row / Math.max(1, rows - 1)
                     dist = Math.abs(nx - ny) * Math.max(columns, rows)
-                    var side = nx >= ny ? 1 : -1
-                    dx = side * 0.707; dy = -side * 0.707
                 }
-                var delta = (dist - front) / band
-                if (Math.abs(delta) > 2.2)
+                var attenuation = Math.exp(-dist / falloff)
+                if (attenuation < 0.015)
                     continue
-                var weight = Math.exp(-delta * delta)
-                var rv = Math.max(0, Math.min(255, Math.round(128 + dx * strength * weight * 127)))
-                var gv = Math.max(0, Math.min(255, Math.round(128 + dy * strength * weight * 127)))
+                var h = ((col * 37 + row * 91 + 17) % 1000) / 1000
+                var phase = musicAge * rate + h * 6.283185
+                var amp = intensity * attenuation
+                var dx = Math.sin(phase) * amp
+                var dy = Math.cos(phase * 0.83 + h * 9.1) * amp
+                var rv = Math.max(0, Math.min(255, Math.round(128 + dx * 127)))
+                var gv = Math.max(0, Math.min(255, Math.round(128 + dy * 127)))
                 ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
                 ctx.fillRect(col, row, 1, 1)
             }
@@ -1035,7 +1057,8 @@ Item {
 
     FrameAnimation {
         id: musicTicker
-        running: root.musicReactive && root.musicAge < 1.2 && !root.videoPaused
+        running: root.musicReactive && !root.videoPaused
+                 && (root.musicLevel > 0.005 || root.musicPulse > 0.01)
                  && (!root.battery || root.batteryRate > 0)
         onTriggered: {
             if (root.battery) {
@@ -1049,12 +1072,25 @@ Item {
                 root.musicBatteryAccum -= 1.0
             }
             var now = Date.now()
-            if (root.musicLastFrame > 0)
-                root.musicAge += Math.max(0.008, Math.min(0.05, (now - root.musicLastFrame) / 1000))
+            var dt = root.musicLastFrame > 0
+                ? Math.max(0.008, Math.min(0.05, (now - root.musicLastFrame) / 1000))
+                : 0.016
             root.musicLastFrame = now
+            root.musicAge += dt
+            root.musicPulse *= Math.exp(-dt * 4.5)
+            if (root.musicLastAudio > 0 && now - root.musicLastAudio > 250) {
+                root.musicLevel = 0
+                root.musicLow = 0
+                root.musicMid = 0
+                root.musicHigh = 0
+            }
+            if (root.musicPulse < 0.01)
+                root.musicPulse = 0
             videoDisplace.requestPaint()
-            if (root.musicAge >= 1.2)
-                root.resetMusic()
+            if (root.musicLevel <= 0.005 && root.musicPulse <= 0.01) {
+                root.musicAge = 0
+                root.musicLastFrame = 0
+            }
         }
     }
 
