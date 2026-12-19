@@ -677,7 +677,6 @@ WallpaperItem {
                     root.perfStart = Date.now()
                 }
                 if (p.videoMask) {
-                    root.videoPaused = false
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 }
                 if (p.videoGlyphIndex && root.clampStyle(root.configuration.Style) === 3) {

@@ -59,7 +59,8 @@ Item {
     property bool covered: false
     property int batteryRate: 100
     property real batteryAccum: 0
-    onVideoLoopChanged: videoPaused = false
+    // Keep the videoPaused binding from main.qml intact; assigning here
+    // would break fullscreen pause notifications after a loop change.
     // A fullscreen window covers the desktop. Stop the simulation instead of
     // running physics nobody can see.
     function suspendMotion() {

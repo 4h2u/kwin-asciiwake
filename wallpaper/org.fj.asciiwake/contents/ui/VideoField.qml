@@ -15,7 +15,8 @@ Item {
     property int rows: 169
     property bool playing: true
     property bool paused: false
-    onColorSourceChanged: paused = false
+    // Do not assign paused here: it is bound to GlyphField.videoPaused and
+    // the bridge controls fullscreen pausing.
     property int fitMode: 0
     property int effectHue: -1
     property real gradeContrast: 0
