@@ -380,13 +380,15 @@ Item {
             throw new Error("line-art glyph set save failed")
         if (JSON.parse(backend.readSaved()).LineArtGlyphSet !== 2)
             throw new Error("saved line-art glyph set mismatch")
-        if (settings.MusicReactive === true || musicOriginChoice.visible)
+        if (settings.MusicReactive === true || musicOriginChoice.visible || musicModeChoice.visible)
             throw new Error("music default/origin visibility mismatch")
         musicReactiveCheck.clicked()
-        if (settings.MusicReactive !== true || !musicOriginChoice.visible)
+        if (settings.MusicReactive !== true || !musicOriginChoice.visible || !musicModeChoice.visible)
             throw new Error("music reactive activation mismatch")
         musicOriginChoice.currentIndex = 3
         musicOriginChoice.activated(3)
+        musicModeChoice.currentIndex = 1
+        musicModeChoice.activated(1)
         musicColorChoice.currentIndex = 0
         musicColorChoice.activated(0)
         if (musicGradientField.visible)
@@ -398,7 +400,8 @@ Item {
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("music settings save failed")
         saved = JSON.parse(backend.readSaved())
-        if (saved.MusicReactive !== true || saved.MusicOrigin !== 3 || saved.MusicColor !== 2)
+        if (saved.MusicReactive !== true || saved.MusicOrigin !== 3
+                || saved.MusicMode !== 1 || saved.MusicColor !== 2)
             throw new Error("saved music settings mismatch")
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
@@ -1536,6 +1539,11 @@ Item {
                         visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Beat origin"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Choice { id: musicOriginChoice; objectName: "MusicOriginChoice"; model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal", "Center"]; currentIndex: Number(settings.MusicOrigin); onActivated: root.set("MusicOrigin", currentIndex) }
+                    }
+                    RowLayout {
+                        visible: settings.MusicReactive === true
+                        Label { font.family: root.menuFont; text: "Music effect"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice { id: musicModeChoice; objectName: "MusicModeChoice"; model: ["Vibrate", "Repel"]; currentIndex: Number(settings.MusicMode); onActivated: root.set("MusicMode", currentIndex) }
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true

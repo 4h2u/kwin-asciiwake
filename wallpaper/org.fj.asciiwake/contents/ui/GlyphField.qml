@@ -577,6 +577,7 @@ Item {
     property real glitchStrength: 2.0
     property bool musicReactive: false
     property int musicOrigin: 0
+    property int musicMode: 0
     property int musicColorMode: 0
     property real musicGradient: 1.0
     property real musicSensitivity: 1.0
@@ -596,6 +597,7 @@ Item {
     property real musicLastAudio: 0
     property real musicBatteryAccum: 0
     onMusicReactiveChanged: if (!musicReactive) resetMusic()
+    onMusicModeChanged: { if (musicReactive) videoDisplace.requestPaint() }
 
     function resetMusic() {
         musicAge = 0
@@ -1023,10 +1025,17 @@ Item {
         // short punch. It stays local to the picture and is stronger near the
         // chosen origin line.
         var power = Math.max(0.2, Math.min(2.5, Number(musicStrength) || 1.0))
-        var intensity = (0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power
+        var repel = Number(musicMode) === 1
+        // Repel is beat-led: the pulse throws cells away from the source, then
+        // eases back as the pulse decays. Strength and sensitivity scale it.
+        var intensity = (repel
+            ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
+            : 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power
+        if (repel && level <= 0.005 && low <= 0.005 && pulse <= 0.01)
+            return
         if (intensity < 0.012)
             return
-        var falloff = Math.max(8, Math.max(columns, rows) * 0.28)
+        var falloff = Math.max(8, Math.max(columns, rows) * (repel ? 0.24 : 0.28))
         var cx = (columns - 1) / 2
         var cy = (rows - 1) / 2
         var rate = 8 + 10 * level
@@ -1061,8 +1070,56 @@ Item {
                 var h = ((col * 37 + row * 91 + 17) % 1000) / 1000
                 var phase = musicAge * rate + h * 6.283185
                 var amp = intensity * attenuation
-                var dx = Math.sin(phase) * amp
-                var dy = Math.cos(phase * 0.83 + h * 9.1) * amp
+                var dx = 0
+                var dy = 0
+                if (repel) {
+                    // Push away from the chosen beat source. Edge/line origins
+                    // push perpendicular into the picture, Center pushes
+                    // radially outward, Diagonal pushes off the diagonal.
+                    var outX = 0
+                    var outY = 0
+                    if (musicOrigin === 0) {
+                        outY = row >= cy ? 1 : -1
+                    } else if (musicOrigin === 1) {
+                        outY = 1
+                    } else if (musicOrigin === 2) {
+                        outY = -1
+                    } else if (musicOrigin === 3) {
+                        outX = 1
+                    } else if (musicOrigin === 4) {
+                        outX = -1
+                    } else if (musicOrigin === 5) {
+                        var nx = col / Math.max(1, columns - 1)
+                        var ny = row / Math.max(1, rows - 1)
+                        var diff = nx - ny
+                        if (Math.abs(diff) < 0.0001) {
+                            outX = 0.70710678
+                            outY = -0.70710678
+                        } else {
+                            outX = diff > 0 ? 0.70710678 : -0.70710678
+                            outY = -outX
+                        }
+                    } else {
+                        var dcx = col - cx
+                        var dcy = row - cy
+                        var len = Math.sqrt(dcx * dcx + dcy * dcy)
+                        if (len < 0.001) {
+                            outX = 0.70710678
+                            outY = 0.70710678
+                        } else {
+                            outX = dcx / len
+                            outY = dcy / len
+                        }
+                    }
+                    // A small deterministic tangential sway never reverses
+                    // the outward component (its dot product stays amp).
+                    var sway = 0.06 * Math.sin(phase * 0.35 + h * 6.283185)
+                    dx = (outX - outY * sway) * amp
+                    dy = (outY + outX * sway) * amp
+                } else {
+                    dx = Math.sin(phase) * amp
+                    dy = Math.cos(phase * 0.83 + h * 9.1) * amp
+                }
                 var rv = Math.max(0, Math.min(255, Math.round(128 + dx * 127)))
                 var gv = Math.max(0, Math.min(255, Math.round(128 + dy * 127)))
                 ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"

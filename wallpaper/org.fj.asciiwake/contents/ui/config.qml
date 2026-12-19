@@ -27,6 +27,7 @@ Kirigami.FormLayout {
     property real cfg_GlitchStrength: 2.0
     property bool cfg_MusicReactive: false
     property int cfg_MusicOrigin: 0
+    property int cfg_MusicMode: 0
     property int cfg_MusicColor: 1
     property real cfg_MusicGradient: 1.0
     property real cfg_MusicSensitivity: 1.0
@@ -501,6 +502,14 @@ Kirigami.FormLayout {
         model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal", "Center"]
         currentIndex: root.cfg_MusicOrigin
         onActivated: root.cfg_MusicOrigin = currentIndex
+    }
+    ComboBox {
+        id: musicModeBox
+        Kirigami.FormData.label: "Music effect:"
+        visible: root.cfg_MusicReactive
+        model: ["Vibrate", "Repel"]
+        currentIndex: root.cfg_MusicMode
+        onActivated: root.cfg_MusicMode = currentIndex
     }
     ComboBox {
         id: musicColorBox

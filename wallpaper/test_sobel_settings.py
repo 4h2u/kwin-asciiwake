@@ -40,6 +40,7 @@ def main() -> int:
     assert DEFAULTS["GlitchStrength"] == 2.0
     assert DEFAULTS["MusicReactive"] is False
     assert DEFAULTS["MusicOrigin"] == 0
+    assert DEFAULTS["MusicMode"] == 0
     assert DEFAULTS["MusicColor"] == 1
     assert DEFAULTS["MusicGradient"] == 1.0
     assert DEFAULTS["MusicSensitivity"] == 1.0
@@ -55,7 +56,7 @@ def main() -> int:
             "LineArtEffect=1\nSobelStrength=3.3\nSobelThreshold=0.26\n"
             "EdgeThreshold=7\nLineArtGlyphs=false\nLineArtGlyphSet=2\nFluidStrength=2.25\n"
             "WaveStrength=1.8\nScrambleSpeed=2.0\nGlitchStrength=1.5\n"
-            "MusicReactive=true\nMusicOrigin=3\nMusicColor=2\nMusicGradient=1.5\n"
+            "MusicReactive=true\nMusicOrigin=3\nMusicMode=1\nMusicColor=2\nMusicGradient=1.5\n"
             "MusicSensitivity=2.0\nMusicStrength=1.25\n"
             "MusicColor1=#112233\nMusicColor2=#445566\n"
             "MusicColor3=#778899\nMusicColor4=#abcdef\n", encoding="utf-8")
@@ -72,6 +73,7 @@ def main() -> int:
         assert saved["GlitchStrength"] == 1.5
         assert saved["MusicReactive"] is True
         assert saved["MusicOrigin"] == 3
+        assert saved["MusicMode"] == 1
         assert saved["MusicColor"] == 2
         assert saved["MusicGradient"] == 1.5
         assert saved["MusicSensitivity"] == 2.0

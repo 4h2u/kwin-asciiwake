@@ -205,6 +205,11 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0, Math.min(6, n)) : 0
     }
 
+    function clampMusicMode(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) ? Math.max(0, Math.min(1, n)) : 0
+    }
+
     function clampMusicColor(v) {
         var n = Math.round(Number(v))
         return isFinite(n) ? Math.max(0, Math.min(2, n)) : 1
@@ -510,6 +515,7 @@ WallpaperItem {
         }
         musicReactive: { root.configEpoch; return root.musicEnabled() }
         musicOrigin: { root.configEpoch; return root.clampMusicOrigin(root.configuration.MusicOrigin) }
+        musicMode: { root.configEpoch; return root.clampMusicMode(root.configuration.MusicMode) }
         musicColorMode: {
             root.configEpoch
             return root.musicEnabled() ? root.clampMusicColor(root.configuration.MusicColor) : 0
