@@ -380,6 +380,8 @@ Item {
             throw new Error("line-art glyph set save failed")
         if (JSON.parse(backend.readSaved()).LineArtGlyphSet !== 2)
             throw new Error("saved line-art glyph set mismatch")
+        if (settings.MusicReactive === true)
+            musicReactiveCheck.clicked()
         if (settings.MusicReactive === true || musicOriginChoice.visible || musicModeChoice.visible)
             throw new Error("music default/origin visibility mismatch")
         musicReactiveCheck.clicked()
@@ -441,13 +443,15 @@ Item {
         musicShakeBeatField.value = 0
         musicWaveSpeedField.value = 1.7
         musicWaveSpacingField.value = 0.9
+        musicMosaicSizeField.value = 6
         var modeFields = [
             [musicVibrateSpeedField],
             [musicRepelSwayField, musicRepelFalloffField],
             [musicRippleSpeedField, musicRippleSpacingField],
             [musicSwirlSpeedField, musicSwirlRadialField],
             [musicShakeSpeedField, musicShakeBeatField],
-            [musicWaveSpeedField, musicWaveSpacingField]
+            [musicWaveSpeedField, musicWaveSpacingField],
+            [musicMosaicSizeField]
         ]
         for (var mode = 0; mode < modeFields.length; ++mode) {
             musicModeChoice.currentIndex = mode
@@ -467,7 +471,8 @@ Item {
                 || Math.abs(saved.MusicRippleSpeed - 1.3) > 0.001 || Math.abs(saved.MusicRippleSpacing - 0.8) > 0.001
                 || Math.abs(saved.MusicSwirlSpeed - 1.4) > 0.001 || saved.MusicSwirlRadial !== 0
                 || Math.abs(saved.MusicShakeSpeed - 1.6) > 0.001 || saved.MusicShakeBeat !== 0
-                || Math.abs(saved.MusicWaveSpeed - 1.7) > 0.001 || Math.abs(saved.MusicWaveSpacing - 0.9) > 0.001)
+                || Math.abs(saved.MusicWaveSpeed - 1.7) > 0.001 || Math.abs(saved.MusicWaveSpacing - 0.9) > 0.001
+                || saved.MusicMosaicSize !== 6)
             throw new Error("saved mode-specific music controls mismatch")
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
@@ -1615,7 +1620,7 @@ Item {
                     RowLayout {
                         visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Music effect"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: musicModeChoice; objectName: "MusicModeChoice"; model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave"]; currentIndex: Number(settings.MusicMode); onActivated: root.set("MusicMode", currentIndex) }
+                        Choice { id: musicModeChoice; objectName: "MusicModeChoice"; model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave", "Mosaic"]; currentIndex: Number(settings.MusicMode); onActivated: root.set("MusicMode", currentIndex) }
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true
@@ -1868,6 +1873,14 @@ Item {
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicWaveSpacing || 1)
                         onModified: root.set("MusicWaveSpacing", value)
+                    }
+                    RealSlider {
+                        id: musicMosaicSizeField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 6
+                        label: "Mosaic size"
+                        from: 2; to: 8; stepSize: 1
+                        value: Number(settings.MusicMosaicSize || 4)
+                        onModified: root.set("MusicMosaicSize", value)
                     }
                     Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "might fry your pc if you have a lot of rows on!"; color: "#7a173a"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     ColumnLayout {

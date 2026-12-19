@@ -674,6 +674,7 @@ Item {
     property real musicShakeBeat: 1.0
     property real musicWaveSpeed: 1.0
     property real musicWaveSpacing: 1.0
+    property real musicMosaicSize: 4.0
     property color musicColor1: "#ff3939"
     property color musicColor2: "#0098ff"
     property color musicColor3: "#ff4086"
@@ -1286,6 +1287,7 @@ Item {
         musicShakeBeat: root.musicShakeBeat
         musicWaveSpeed: root.musicWaveSpeed
         musicWaveSpacing: root.musicWaveSpacing
+        musicMosaicSize: root.musicMosaicSize
         motionLevel: root.musicMotionActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
         motionLow: root.musicMotionActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
         motionPulse: root.musicMotionActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0

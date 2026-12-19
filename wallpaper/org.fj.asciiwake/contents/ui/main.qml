@@ -207,7 +207,12 @@ WallpaperItem {
 
     function clampMusicMode(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(0, Math.min(5, n)) : 0
+        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 0
+    }
+
+    function clampMosaicSize(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) ? Math.max(2, Math.min(8, n)) : 4
     }
 
     function clampMusicColor(v) {
@@ -576,6 +581,7 @@ WallpaperItem {
         musicShakeBeat: { root.configEpoch; return root.clampMotionBeat(root.configuration.MusicShakeBeat) }
         musicWaveSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicWaveSpeed) }
         musicWaveSpacing: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicWaveSpacing) }
+        musicMosaicSize: { root.configEpoch; return root.clampMosaicSize(root.configuration.MusicMosaicSize) }
         musicColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicColor1, "#ff3939")

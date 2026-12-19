@@ -78,6 +78,7 @@ Item {
     property real musicShakeBeat: 1.0
     property real musicWaveSpeed: 1.0
     property real musicWaveSpacing: 1.0
+    property real musicMosaicSize: 4.0
     property real motionLevel: 0
     property real motionLow: 0
     property real motionPulse: 0
@@ -439,6 +440,7 @@ Item {
         property real musicShakeBeat: root.musicShakeBeat
         property real musicWaveSpeed: root.musicWaveSpeed
         property real musicWaveSpacing: root.musicWaveSpacing
+        property real musicMosaicSize: root.musicMosaicSize
         property real motionLevel: root.motionLevel
         property real motionLow: root.motionLow
         property real motionPulse: root.motionPulse

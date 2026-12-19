@@ -65,6 +65,7 @@ layout(std140, binding = 0) uniform buf {
     float musicShakeBeat;
     float musicWaveSpeed;
     float musicWaveSpacing;
+    float musicMosaicSize;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -336,12 +337,23 @@ vec2 musicOffset(vec2 cell) {
         return clamp(jitter * amp * (0.35 + 0.65 * pulse * musicShakeBeat),
                      vec2(-1.0), vec2(1.0)) * max(displaceScale, 0.001);
     }
-    if (musicMode > 4.5) {
+    if (musicMode > 4.5 && musicMode < 5.5) {
         // Wave: a traveling phase along the tangent, distinct from Vibrate.
         vec2 tangent = vec2(-outDir.y, outDir.x);
         float travel = audioTime * (9.0 + 8.0 * level) * musicWaveSpeed
                      - dist * 0.55 * musicWaveSpacing + h * 0.15;
         return clamp(tangent * amp * fastSin(travel), vec2(-1.0), vec2(1.0))
+               * max(displaceScale, 0.001);
+    }
+    if (musicMode > 5.5) {
+        // Mosaic: one of eight directions per coarse block. Origin distance
+        // controls only amplitude, so no separator line is introduced.
+        vec2 block = floor(cell / max(musicMosaicSize, 2.0));
+        float blockHash = mod(block.x * 37.0 + block.y * 91.0 + 17.0, 1000.0) / 1000.0;
+        float angle = floor(blockHash * 8.0) * 0.7853981634;
+        vec2 direction = vec2(fastCos(angle), fastSin(angle));
+        float pulseShape = 0.85 + 0.15 * fastSin(phase);
+        return clamp(direction * amp * pulseShape, vec2(-1.0), vec2(1.0))
                * max(displaceScale, 0.001);
     }
     float sway = 0.06 * musicRepelSway * fastSin(phase * 0.35 + h * 6.283185);

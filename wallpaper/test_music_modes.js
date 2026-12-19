@@ -5,11 +5,19 @@ const fs = require("fs")
 const path = require("path")
 const vm = require("vm")
 
+function mosaicDirection(col, row, size = 4) {
+    const bx = Math.floor(col / Math.max(2, size))
+    const by = Math.floor(row / Math.max(2, size))
+    const hash = ((bx * 37 + by * 91 + 17) % 1000) / 1000
+    const angle = Math.floor(hash * 8) * Math.PI / 4
+    return [Math.cos(angle), Math.sin(angle)]
+}
+
 function modeOffset(mode, origin, col, row, strength = 1, sensitivity = 1, controls = {}) {
     const c = Object.assign({
         vibrateSpeed: 1, repelSway: 1, repelFalloff: 1,
         rippleSpeed: 1, rippleSpacing: 1, swirlSpeed: 1, swirlRadial: 1,
-        shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1,
+        shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1, mosaicSize: 4,
     }, controls)
     const level = Math.min(1, 0.4 * sensitivity)
     const low = Math.min(1, 0.3 * sensitivity)
@@ -60,10 +68,15 @@ function modeOffset(mode, origin, col, row, strength = 1, sensitivity = 1, contr
         const shakePhase = 1.2 * (24 + 18 * level) * c.shakeSpeed + h * Math.PI * 2
         dx = Math.sin(shakePhase * 1.7 + h * 9) * amp * (0.35 + 0.65 * pulse * c.shakeBeat)
         dy = Math.cos(shakePhase * 1.3 + h * 5) * amp * (0.35 + 0.65 * pulse * c.shakeBeat)
-    } else {
+    } else if (mode === 5) {
         const tx = -oy, ty = ox
         const travel = 1.2 * (9 + 8 * level) * c.waveSpeed - dist * 0.55 * c.waveSpacing + h * 0.15
         dx = tx * amp * Math.sin(travel); dy = ty * amp * Math.sin(travel)
+    } else {
+        const direction = mosaicDirection(col, row, c.mosaicSize)
+        const pulseShape = 0.85 + 0.15 * Math.sin(phase)
+        dx = direction[0] * amp * pulseShape
+        dy = direction[1] * amp * pulseShape
     }
     return [Math.max(-1, Math.min(1, dx)) * 3, Math.max(-1, Math.min(1, dy)) * 3]
 }
@@ -88,8 +101,8 @@ const strong = modeOffset(2, 6, 8, 8, 2, 1)
 assert.ok(Math.abs(strong[0] / normal[0] - 2) < 0.01)
 const identity = { vibrateSpeed: 1, repelSway: 1, repelFalloff: 1,
     rippleSpeed: 1, rippleSpacing: 1, swirlSpeed: 1, swirlRadial: 1,
-    shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1 }
-for (let mode = 0; mode <= 5; ++mode) {
+    shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1, mosaicSize: 4 }
+for (let mode = 0; mode <= 6; ++mode) {
     const base = modeOffset(mode, 6, 8, 8)
     const withDefaults = modeOffset(mode, 6, 8, 8, 1, 1, identity)
     close(base[0], withDefaults[0]); close(base[1], withDefaults[1])
@@ -99,12 +112,34 @@ for (const [mode, controls] of [
     [2, { rippleSpeed: 1.3 }], [2, { rippleSpacing: 0.8 }],
     [3, { swirlSpeed: 1.4 }], [3, { swirlRadial: 0 }],
     [4, { shakeSpeed: 1.6 }], [4, { shakeBeat: 0 }],
-    [5, { waveSpeed: 1.7 }], [5, { waveSpacing: 0.9 }],
+    [5, { waveSpeed: 1.7 }], [5, { waveSpacing: 0.9 }], [6, { mosaicSize: 2 }],
 ]) {
     const changed = modeOffset(mode, 6, 8, 8, 1, 1, controls)
     const base = modeOffset(mode, 6, 8, 8)
     assert.ok(Math.abs(changed[0] - base[0]) + Math.abs(changed[1] - base[1]) > 0.0001,
               `mode ${mode} control must affect motion: ${JSON.stringify(controls)}`)
+}
+
+assert.deepStrictEqual(mosaicDirection(4, 4), mosaicDirection(7, 7),
+                       "all cells in one mosaic block share a direction")
+const directions = []
+for (let y = 0; y < 4; ++y) for (let x = 0; x < 4; ++x)
+    directions.push(mosaicDirection(x * 4, y * 4))
+assert.ok(new Set(directions.map(d => d.map(v => v.toFixed(4)).join(","))).size >= 3,
+          "neighboring mosaic blocks must vary instead of forming a separator")
+assert.ok(directions.some(d => Math.abs(d[0]) > 0.1 && Math.abs(d[1]) > 0.1),
+          "mosaic must include diagonal maze directions")
+const size2 = directions.map((_, i) => mosaicDirection((i % 4) * 4, ((i / 4) | 0) * 4, 2))
+assert.notDeepStrictEqual(size2, directions, "Mosaic size must change block assignment")
+const originPairs = [
+    [[4, 4], [4, 8]], [[4, 0], [4, 8]], [[4, 8], [4, 0]],
+    [[0, 4], [8, 4]], [[8, 4], [0, 4]], [[0, 0], [8, 0]], [[4, 4], [8, 8]],
+]
+for (let origin = 0; origin < originPairs.length; ++origin) {
+    const [near, far] = originPairs[origin]
+    const a = modeOffset(6, origin, ...near, 1, 1, { mosaicSize: 8 })
+    const b = modeOffset(6, origin, ...far, 1, 1, { mosaicSize: 8 })
+    assert.ok(Math.hypot(...a) > Math.hypot(...b), `Mosaic falloff at origin ${origin}`)
 }
 
 const field = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake/contents/ui/GlyphField.qml"), "utf8")
@@ -113,8 +148,17 @@ const end = field.indexOf("    // Pass the inputs explicitly", start)
 const context = { Math, Number }
 vm.createContext(context)
 vm.runInContext(field.slice(start, end), context)
-for (let mode = 1; mode <= 5; ++mode)
+for (let mode = 1; mode <= 6; ++mode)
     assert.strictEqual(context.musicSearchRadius(0.6, 0.4, 0.4, 1.0, mode, 1.0),
                        context.musicSearchRadius(0.6, 0.4, 0.4, 1.0, 1, 1.0),
                        "all beat-led modes must share the Repel drive/radius")
-console.log("All music-mode numeric origins, shared radius, identity defaults and per-mode controls OK")
+const main = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake/contents/ui/main.qml"), "utf8")
+const modeStart = main.indexOf("    function clampMusicMode(")
+const modeEnd = main.indexOf("    function clampMusicColor", modeStart)
+vm.runInContext(main.slice(modeStart, modeEnd), context)
+assert.strictEqual(context.clampMusicMode(6), 6)
+assert.strictEqual(context.clampMusicMode(7), 6)
+assert.strictEqual(context.clampMosaicSize(1), 2)
+assert.strictEqual(context.clampMosaicSize(4), 4)
+assert.strictEqual(context.clampMosaicSize(9), 8)
+console.log("All music-mode fixtures plus Mosaic block, falloff, size and clamp checks OK")

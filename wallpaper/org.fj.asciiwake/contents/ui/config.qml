@@ -52,6 +52,7 @@ Kirigami.FormLayout {
     property real cfg_MusicShakeBeat: 1.0
     property real cfg_MusicWaveSpeed: 1.0
     property real cfg_MusicWaveSpacing: 1.0
+    property real cfg_MusicMosaicSize: 4.0
     property string cfg_MusicColor1: "#ff3939"
     property string cfg_MusicColor2: "#0098ff"
     property string cfg_MusicColor3: "#ff4086"
@@ -545,7 +546,7 @@ Kirigami.FormLayout {
         id: musicModeBox
         Kirigami.FormData.label: "Music effect:"
         visible: root.cfg_MusicReactive
-        model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave"]
+        model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave", "Mosaic"]
         currentIndex: root.cfg_MusicMode
         onActivated: root.cfg_MusicMode = currentIndex
     }
@@ -855,6 +856,15 @@ Kirigami.FormLayout {
         onMoved: root.cfg_MusicWaveSpacing = value
     }
     Label { visible: musicWaveSpacingSlider.visible; text: Number(musicWaveSpacingSlider.value).toFixed(2) }
+    Slider {
+        id: musicMosaicSizeSlider
+        Kirigami.FormData.label: "Mosaic size:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 6
+        from: 2; to: 8; stepSize: 1
+        value: root.cfg_MusicMosaicSize
+        onMoved: root.cfg_MusicMosaicSize = value
+    }
+    Label { visible: musicMosaicSizeSlider.visible; text: Number(musicMosaicSizeSlider.value).toFixed(0) }
     Label {
         visible: root.cfg_MusicReactive
         text: "might fry your pc if you have a lot of rows on!"

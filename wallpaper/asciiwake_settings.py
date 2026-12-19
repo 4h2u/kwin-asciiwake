@@ -45,6 +45,7 @@ DEFAULTS = {
     'MusicSwirlSpeed': 1.5, 'MusicSwirlRadial': 1.0,
     'MusicShakeSpeed': 1.0, 'MusicShakeBeat': 1.0,
     'MusicWaveSpeed': 1.0, 'MusicWaveSpacing': 1.0,
+    'MusicMosaicSize': 4.0,
     'MusicColor1': '#ff3939', 'MusicColor2': '#0098ff',
     'MusicColor3': '#ff4086', 'MusicColor4': '#a433ff',
 }
