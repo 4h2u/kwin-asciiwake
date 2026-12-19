@@ -127,6 +127,10 @@ ensure_python_env() {
   fi
 }
 ensure_python_env
+if ! ensure_cava; then
+  echo "cava is required for music reactivity; install it and re-run install.sh" >&2
+  exit 1
+fi
 if [[ "$lib_ok" -eq 0 ]]; then
   echo "First install compiles KWin $VER from the matching tag. That takes several minutes and needs a network. KWin is not restarted."
 fi

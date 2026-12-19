@@ -42,6 +42,8 @@ if [[ -z "$SOURCE" || ! -f "$SOURCE/install.sh" ]]; then
   echo "no installer tree. Run install.sh from the checkout or the package." >&2
   exit 1
 fi
+# shellcheck source=common.sh
+source "$SOURCE/common.sh"
 
 notify() {
   notify-send -a "ASCII Wake" "$1" "$2" 2>/dev/null || true
@@ -166,6 +168,12 @@ if [[ "$need_lib" -eq 1 ]]; then
 fi
 
 # Wallpaper, script, or effect QML only. The running compositor stays.
+if [[ "$need_wall" -eq 1 || "$need_bridge" -eq 1 ]]; then
+  if ! ensure_cava; then
+    echo "cava is required for music reactivity; install it and run the update again" >&2
+    exit 1
+  fi
+fi
 install -Dm755 "$SOURCE/wallpaper/asciiwake_bridge.py" "$SHARE/bridge/asciiwake_bridge.py"
 install -Dm755 "$SOURCE/wallpaper/glyph_cells.py" "$SHARE/bridge/glyph_cells.py"
 install -Dm755 "$SOURCE/wallpaper/glyph_png.py" "$SHARE/bridge/glyph_png.py"

@@ -92,7 +92,7 @@ Motion controls are shown only when applicable: **Wave intensity** (0.5–2.5) f
 
 ### Music reactivity
 
-Enable **Music reactive (system output)** in the Music section. The bridge reads the default PulseAudio/PipeWire **output monitor** through Cava's raw ASCII bars — never the microphone. From those bars it computes overall level plus low/mid/high bands and detects low-band beats with an adaptive noise floor and a 240 ms refractory period. Compact `audio` updates are sent at about 22 Hz; the Cava audio process runs only while the feature is enabled and not paused by fullscreen. A window under the cursor does not stop the audio monitor; pointer effects still pause. No microphone access, conversion cache, or new packages are needed (Cava is already installed for the audio visualizer).
+Enable **Music reactive (system output)** in the Music section. The bridge reads the default PulseAudio/PipeWire **output monitor** through Cava's raw ASCII bars — never the microphone. From those bars it computes overall level plus low/mid/high bands and detects low-band beats with an adaptive noise floor and a 240 ms refractory period. Compact `audio` updates are sent at about 22 Hz; the Cava audio process runs only while the feature is enabled and not paused by fullscreen. A window under the cursor does not stop the audio monitor; pointer effects still pause. No microphone access or conversion cache is needed; the installer installs Cava automatically when it is missing.
 
 **Music effect** chooses how the glyphs react to the beat: **Vibrate** moves them in place; **Repel** pushes glyphs near the beat origin outward instead. Both are strongest near the selected **Beat origin** and fall off exponentially with distance: `Canvas line` (center horizontal), `Top`, `Bottom`, `Left`, `Right`, `Diagonal` (main diagonal), or `Center` (middle point, radial). In **Repel**, the Canvas line pushes vertically away from the center line, Top/Bottom push down/up, Left/Right push right/left, Diagonal pushes perpendicular from the main diagonal, and Center pushes radially outward. A small deterministic tangential sway keeps the outward component. Beat pulses provide the main push and ease back as they decay; continuous level/bass remains visible. Stopping audio or switching modes repaints old offsets back to neutral. The default is **Vibrate**.
 
@@ -203,6 +203,8 @@ Runtime, for the wallpaper and the pointer bridge:
 ```bash
 sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick
 ```
+
+`cava` is required for music reactivity. `install.sh` installs it automatically when it is missing (using the system package manager); the manual update path checks it too.
 
 `qt6-websockets` is the QML `WebSocket` the wallpaper uses. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs `dbus-next`, `websockets`, `pillow`, and `numpy` there with pip; it does not install Python packages into `/usr`. This needs network access on the first install (like the KWin source build).
 
