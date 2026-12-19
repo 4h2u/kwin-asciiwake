@@ -32,7 +32,7 @@ if importlib.util.find_spec("dbus_next") is None:
     sys.modules["dbus_next.service"] = service
 
 from asciiwake_bridge import (
-    AudioAnalyzer, apply_music_interest, audio_needs_restart, audio_should_run,
+    AudioAnalyzer, apply_music_interest, audio_emit_allowed, audio_needs_restart, audio_should_run,
     broadcast, client_report, default_sink_monitor, nudge_audio, wallpaper_occluded,
     CLIENTS, MUSIC_CLIENTS, MOTION_CLIENTS,
 )
@@ -245,6 +245,11 @@ def main() -> int:
             "slow bass swell is not a discrete beat"
     assert flux.sorted_flux == sorted(flux.flux_history)
     assert clipped.sorted_flux == sorted(clipped.flux_history)
+    # Beats bypass the 45 ms analog emit throttle; levels stay rate-limited.
+    assert not audio_emit_allowed(0.01, 0.0, False)
+    assert audio_emit_allowed(0.01, 0.0, True)
+    assert audio_emit_allowed(0.045, 0.0, False)
+    assert audio_emit_allowed(0.02, 0.0, True)
     print("audio PCM/Cava levels, spectral-flux onsets, clipped bass and refractory period OK")
     return 0
 

@@ -451,6 +451,12 @@ AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
               "beat": 0, "pulse": False}
 
 
+def audio_emit_allowed(now: float, last_emit: float, pending_pulse: bool,
+                       interval: float = 0.045) -> bool:
+    """Beats bypass the analog emit throttle; levels remain rate-limited."""
+    return bool(pending_pulse) or now - last_emit >= interval
+
+
 def audio_should_run(music_clients, paused: bool, covered: bool = False) -> bool:
     """Whether Cava should be running.
 
@@ -626,7 +632,7 @@ async def audio_loop() -> None:
                     result = analyzer.process_bars(bars)
                     pending_pulse = bool(result.pop("beat")) or pending_pulse
                     now = time.monotonic()
-                    if now - last_emit < 0.045:
+                    if not audio_emit_allowed(now, last_emit, pending_pulse):
                         continue
                     last_emit = now
                     pulse = pending_pulse
