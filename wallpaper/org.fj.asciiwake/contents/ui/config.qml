@@ -611,8 +611,8 @@ Kirigami.FormLayout {
         Kirigami.FormData.label: "Gradient preview:"
         visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
         Rectangle {
-            Layout.preferredWidth: 360
-            height: 20
+            Layout.preferredWidth: 480
+            height: 110
             radius: 2
             border.color: "#d8b8c2"
             gradient: Gradient {

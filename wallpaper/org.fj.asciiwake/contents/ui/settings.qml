@@ -1582,10 +1582,10 @@ Item {
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
-                        Label { font.family: root.menuFont; text: "Preview"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Label { font.family: root.menuFont; text: "Gradient preview"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Rectangle {
                             Layout.fillWidth: true
-                            height: 20
+                            height: 110
                             radius: 2
                             border.color: "#d8b8c2"
                             gradient: Gradient {
