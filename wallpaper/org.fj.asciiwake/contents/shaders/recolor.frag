@@ -304,16 +304,11 @@ bool tileCanReach(vec2 home) {
     // A moved black source can become neon even without occupied source ink.
     if (effectHue >= 0.0 && canvasDisplacementActive > 0.5)
         return true;
-    int x0 = max(0, int(floor((home.x - searchRadius) / 4.0)));
-    int x1 = min(int(tileGrid.x) - 1, int(floor((home.x + searchRadius) / 4.0)));
-    int y0 = max(0, int(floor((home.y - searchRadius) / 4.0)));
-    int y1 = min(int(tileGrid.y) - 1, int(floor((home.y + searchRadius) / 4.0)));
-    for (int y = y0; y <= y1; ++y)
-        for (int x = x0; x <= x1; ++x)
-            if (texture(tileOccupancyTexture,
-                        (vec2(x, y) + 0.5) / tileGrid).r > 0.001)
-                return true;
-    return false;
+    // R is current-tile occupancy; G is conservatively dilated by one tile.
+    // Radii 1..3 are all smaller than a four-cell tile, so one tap covers them.
+    vec4 packed = texture(tileOccupancyTexture,
+                          (floor(home / 4.0) + 0.5) / tileGrid);
+    return (searchRadius < 0.5 ? packed.r : packed.g) > 0.001;
 }
 float cellHole(vec2 src) {
     float b = texture(displaceTexture, (src + 0.5) / grid).b;

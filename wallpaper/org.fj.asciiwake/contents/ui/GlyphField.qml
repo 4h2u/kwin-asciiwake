@@ -44,8 +44,8 @@ Item {
     property string chars: Cells.chars
     property var colors: Cells.colors
     property var bodies: Bodies.createList()
-    // Same object the list mutates. Do not replace it; resetBodies() clears it.
-    property var body: bodies.map
+    // SoA arrays live on this stable list object; resetBodies() clears it.
+    property var body: bodies
     property var bodyIds: bodies.ids
     property var waveField: Wave.createWave(900)
     property real pointerX: -1
@@ -553,13 +553,12 @@ Item {
         var ids = bodyIds
         for (var slot = 0; slot < ids.length; ++slot) {
             var i = ids[slot]
-            var b = body[i]
             var col = i % columns
             var row = (i / columns) | 0
             var hx = contentX + col * cw
             var hy = contentY + row * ch
-            var ex = hx + (b.x || 0)
-            var ey = hy + (b.y || 0)
+            var ex = hx + body.x[i]
+            var ey = hy + body.y[i]
             minX = Math.min(minX, hx - 2, ex - 2)
             minY = Math.min(minY, hy - 2, ey - 2)
             maxX = Math.max(maxX, hx + cw + 4, ex + cw + 4)
@@ -771,7 +770,6 @@ Item {
         var ids = bodyIds
         for (var slot = ids.length - 1; slot >= 0; --slot) {
             var i2 = ids[slot]
-            var b = body[i2]
             var col = i2 % columns
             var row = (i2 / columns) | 0
             var px = gx + col * gcw + gcw / 2
@@ -803,69 +801,69 @@ Item {
                 var ramp = root.glyphRamp
                 if (mouseMode === 1) {
                     var pull = 3.6 * fit * step
-                    b.vx -= nx * pull
-                    b.vy -= ny * pull
-                    b.ch = ""
+                    body.vx[i2] -= nx * pull
+                    body.vy[i2] -= ny * pull
+                    body.ch[i2] = ""
                 } else if (mouseMode === 2) {
                     var amp = 14 * fit * (1 - d / R)
                     var wave = Math.sin(nowMs / 160 - d / Math.max(8, 12 * fit))
-                    b.x = nx * amp * wave
-                    b.y = ny * amp * wave
-                    b.vx = 0
-                    b.vy = 0
-                    b.ch = ""
+                    body.x[i2] = nx * amp * wave
+                    body.y[i2] = ny * amp * wave
+                    body.vx[i2] = 0
+                    body.vy[i2] = 0
+                    body.ch[i2] = ""
                 } else if (mouseMode === 3) {
                     var spin = 4.2 * fit * step
-                    b.vx += -ny * spin
-                    b.vy += nx * spin
-                    b.vx -= nx * 0.6 * fit * step
-                    b.vy -= ny * 0.6 * fit * step
-                    b.ch = ""
+                    body.vx[i2] += -ny * spin
+                    body.vy[i2] += nx * spin
+                    body.vx[i2] -= nx * 0.6 * fit * step
+                    body.vy[i2] -= ny * 0.6 * fit * step
+                    body.ch[i2] = ""
                 } else if (mouseMode === 4) {
                     var glitch = glitchPower()
-                    b.x = (Math.random() * 2 - 1) * 12 * fit * glitch
-                    b.y = (Math.random() * 2 - 1) * 4 * fit * glitch
-                    b.vx = 0
-                    b.vy = 0
-                    b.ch = ramp.charAt((Math.random() * ramp.length) | 0)
+                    body.x[i2] = (Math.random() * 2 - 1) * 12 * fit * glitch
+                    body.y[i2] = (Math.random() * 2 - 1) * 4 * fit * glitch
+                    body.vx[i2] = 0
+                    body.vy[i2] = 0
+                    body.ch[i2] = ramp.charAt((Math.random() * ramp.length) | 0)
                 } else if (mouseMode === 5) {
                     var ring = (nowMs / 7) % (R + 24 * fit)
                     if (Math.abs(d - ring) < 8 * fit) {
-                        b.vx += nx * 7 * fit
-                        b.vy += ny * 7 * fit
+                        body.vx[i2] += nx * 7 * fit
+                        body.vy[i2] += ny * 7 * fit
                     }
-                    b.ch = ""
+                    body.ch[i2] = ""
                 } else if (mouseMode === 6) {
-                    b.x = 0
-                    b.y = 0
-                    b.vx = 0
-                    b.vy = 0
+                    body.x[i2] = 0
+                    body.y[i2] = 0
+                    body.vx[i2] = 0
+                    body.vy[i2] = 0
                     var cycle = 50 / scramblePower()
-                    b.ch = ramp.charAt(((nowMs / cycle + i2) | 0) % ramp.length)
+                    body.ch[i2] = ramp.charAt(((nowMs / cycle + i2) | 0) % ramp.length)
                 } else if (mouseMode !== 7) {
-                    b.vx += nx * force
-                    b.vy += ny * force
-                    b.ch = ""
+                    body.vx[i2] += nx * force
+                    body.vy[i2] += ny * force
+                    body.ch[i2] = ""
                 }
             }
             if (mouseMode !== 2 && mouseMode !== 4 && mouseMode !== 6) {
-                b.vx += -spring * step * b.x
-                b.vy += -spring * step * b.y
-                b.vx *= damp
-                b.vy *= damp
-                b.x += b.vx
-                b.y += b.vy
+                body.vx[i2] += -spring * step * body.x[i2]
+                body.vy[i2] += -spring * step * body.y[i2]
+                body.vx[i2] *= damp
+                body.vy[i2] *= damp
+                body.x[i2] += body.vx[i2]
+                body.y[i2] += body.vy[i2]
             }
-            var off = Math.sqrt(b.x * b.x + b.y * b.y)
+            var off = Math.sqrt(body.x[i2] * body.x[i2] + body.y[i2] * body.y[i2])
             if (off > cap) {
-                b.x *= cap / off
-                b.y *= cap / off
-                b.vx *= 0.5
-                b.vy *= 0.5
+                body.x[i2] *= cap / off
+                body.y[i2] *= cap / off
+                body.vx[i2] *= 0.5
+                body.vy[i2] *= 0.5
             }
             var far = d > R + 40 * fit
             var crowded = live >= activePool && d > R
-            if ((far && off < 0.35 && Math.abs(b.vx) + Math.abs(b.vy) < 0.35)
+            if ((far && off < 0.35 && Math.abs(body.vx[i2]) + Math.abs(body.vy[i2]) < 0.35)
                     || (crowded && d > R + 8)) {
                 bodies.removeSlot(slot)
                 live = bodies.live
@@ -897,7 +895,7 @@ Item {
                     if (!cellAllowed(cx, cy))
                         continue
                     if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
-                        bodies.put(i, { x: 0, y: 0, vx: 0, vy: 0 })
+                        bodies.put(i)
                         live = bodies.live
                     }
                 }
@@ -985,17 +983,17 @@ Item {
                 if (!cellAllowed(cx, cy))
                     continue
                 var i = r * columns + c
-                var cell = bodies.get(i)
-                if (!cell) {
-                    cell = bodies.put(i, { x: 0, y: 0, vx: 0, vy: 0, ch: "", burst: true })
+                if (!bodies.has(i)) {
+                    bodies.put(i)
+                    bodies.burst[i] = 1
                     live = bodies.live
                 }
                 var nx = dx / dist
                 var ny = dy / dist
                 var away = 1 - Math.min(1, dist / Math.max(1, burstLimit))
                 var impulse = (16 + 12 * away) * fit * (1 + burstR / Math.max(1, burstLimit))
-                cell.vx += nx * impulse
-                cell.vy += ny * impulse
+                bodies.vx[i] += nx * impulse
+                bodies.vy[i] += ny * impulse
                 if (mouseMode === 7 && waveLive < waveCap - 128)
                     waveImpulse(c, r, 1.6)
                 kicked++
@@ -1150,13 +1148,13 @@ Item {
             var ids = root.bodyIds
             for (var n = 0; n < ids.length; ++n) {
                 var i = ids[n]
-                var b = root.body[i]
+                var b = root.body
                 var col = i % root.columns
                 var row = (i / root.columns) | 0
                 if (col < 0 || row < 0 || col >= width || row >= height)
                     continue
-                var ox = Math.max(-scale, Math.min(scale, b.x / pcw))
-                var oy = Math.max(-scale, Math.min(scale, b.y / pch))
+                var ox = Math.max(-scale, Math.min(scale, b.x[i] / pcw))
+                var oy = Math.max(-scale, Math.min(scale, b.y[i] / pch))
                 var rv = Math.round(128 + ox / scale * 127)
                 var gv = Math.round(128 + oy / scale * 127)
                 ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
@@ -1170,9 +1168,9 @@ Item {
                 if (wc < 0 || wr < 0 || wc >= width || wr >= height)
                     continue
                 var off = root.waveOffset(wc, wr)
-                var wb = root.body[wi]
-                var bx = wb ? wb.x / pcw : 0
-                var by = wb ? wb.y / pch : 0
+                var wb = root.bodies.has(wi)
+                var bx = wb ? root.body.x[wi] / pcw : 0
+                var by = wb ? root.body.y[wi] / pch : 0
                 var wox = Math.max(-scale, Math.min(scale, bx + off[0]))
                 var woy = Math.max(-scale, Math.min(scale, by + off[1]))
                 var wrv = Math.round(128 + wox / scale * 127)
@@ -1309,7 +1307,7 @@ Item {
         occupancyEnabled: !root.lineArt && root.occupancyUseful
         occupancySource: "cell-occupancy.png"
         tileOccupancyEnabled: !root.lineArt && root.occupancyUseful
-        tileOccupancySource: "cell-tiles.png"
+        tileOccupancySource: "cell-tile-reach.png"
     }
 
     function applyCells(p) {
@@ -1357,7 +1355,7 @@ Item {
         stillBase.occupancySource = ""
         if (occupancyUseful)
             stillBase.occupancySource = occupancy + "?t=" + p.reload
-        var tiles = Qt.resolvedUrl("cell-tiles.png").toString().split("?")[0]
+        var tiles = Qt.resolvedUrl("cell-tile-reach.png").toString().split("?")[0]
         stillBase.tileOccupancySource = ""
         if (occupancyUseful)
             stillBase.tileOccupancySource = tiles + "?t=" + p.reload
@@ -1401,8 +1399,8 @@ Item {
             var ids = root.bodyIds
             for (var n = 0; n < ids.length; ++n) {
                 var i = ids[n]
-                var b = root.body[i]
-                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
+                var b = root.body
+                var glyph = (b.ch[i] && b.ch[i] !== " ") ? b.ch[i] : root.chars.charAt(i)
                 if (glyph === " ")
                     continue
                 var col = i % root.columns
@@ -1413,16 +1411,16 @@ Item {
                     continue
                 ctx.fillStyle = root.lineArt ? root.lineBackground : "#000000"
                 ctx.fillRect(lx - 1, ly - 1, root.cw + 2, root.ch + 2)
-                ctx.fillStyle = root.movedColor(root.colors[i], b.burst,
-                    b.x * b.x + b.y * b.y > 0.01)
+                ctx.fillStyle = root.movedColor(root.colors[i], b.burst[i],
+                    b.x[i] * b.x[i] + b.y[i] * b.y[i] > 0.01)
                 // Style 2 centres its high-resolution ramp fills just like the
                 // baked atlas. Its ASCII edge glyphs retain the old baseline.
                 var rampFill = (root.renderedStyle === 2 || root.randomGlyphs)
                                && root.glyphRamp.indexOf(glyph) >= 0
                 var centred = root.glyphSet !== 0 || rampFill
                 ctx.textAlign = centred ? "center" : "left"
-                var glyphX = lx + b.x + (centred ? root.cw / 2 : 0)
-                var glyphY = ly + b.y + root.ch * (centred ? 0.5 : 0.55)
+                var glyphX = lx + b.x[i] + (centred ? root.cw / 2 : 0)
+                var glyphY = ly + b.y[i] + root.ch * (centred ? 0.5 : 0.55)
                 root.drawOverlayGlyph(ctx, glyph, glyphX, glyphY)
             }
             if (root.burstLeft > 0 && root.burstR > 0) {
@@ -1477,8 +1475,8 @@ Item {
             var ids = root.bodyIds
             for (var n = 0; n < ids.length; ++n) {
                 var i = ids[n]
-                var b = root.body[i]
-                var glyph = (b.ch && b.ch !== " ") ? b.ch : root.chars.charAt(i)
+                var b = root.body
+                var glyph = (b.ch[i] && b.ch[i] !== " ") ? b.ch[i] : root.chars.charAt(i)
                 if (!glyph || glyph === " ")
                     glyph = root.glyphRamp.charAt(1 + i % Math.max(1, root.glyphRamp.length - 1))
                 var col = i % root.columns
@@ -1488,8 +1486,8 @@ Item {
                 if (ex < -root.cw || ey < -root.ch || ex > width || ey > height)
                     continue
                 ctx.fillStyle = "#ffffff"
-                var gx = ex + b.x + (root.glyphSet === 0 ? 0 : root.cw / 2)
-                var gy = ey + b.y + root.ch * (root.glyphSet === 0 ? 0.55 : 0.5)
+                var gx = ex + b.x[i] + (root.glyphSet === 0 ? 0 : root.cw / 2)
+                var gy = ey + b.y[i] + root.ch * (root.glyphSet === 0 ? 0.55 : 0.5)
                 ctx.fillText(glyph, gx, gy)
             }
         }
@@ -1573,9 +1571,9 @@ Item {
             var moving = false
             var ids = root.bodyIds
             for (var k = 0; k < ids.length; ++k) {
-                var b = root.body[ids[k]]
-                if (Math.abs(b.vx) + Math.abs(b.vy) > 0.08 ||
-                        Math.abs(b.x) + Math.abs(b.y) > 0.4) {
+                var b = root.body
+                if (Math.abs(b.vx[ids[k]]) + Math.abs(b.vy[ids[k]]) > 0.08 ||
+                        Math.abs(b.x[ids[k]]) + Math.abs(b.y[ids[k]]) > 0.4) {
                     moving = true
                     break
                 }

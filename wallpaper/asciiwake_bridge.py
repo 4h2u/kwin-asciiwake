@@ -79,7 +79,8 @@ def read_cells(path: Path) -> dict:
         out["occupancyUseful"] = False
     if out.get("occupancyUseful") and color_path.is_file():
         tile_path = path.with_name("cell-tiles.png")
-        if not tile_path.is_file():
+        reach_path = path.with_name("cell-tile-reach.png")
+        if not tile_path.is_file() or not reach_path.is_file():
             try:
                 from PIL import Image
                 image = Image.open(color_path).convert("RGB")
@@ -91,9 +92,26 @@ def read_cells(path: Path) -> dict:
                     for x in range(cols):
                         if any(image.getpixel((x, y))):
                             tiles[(y // 4) * tile_cols + (x // 4)] = 255
-                mask = Image.new("L", (tile_cols, tile_rows))
-                mask.putdata(tiles)
-                mask.save(tile_path)
+                if not tile_path.is_file():
+                    mask = Image.new("L", (tile_cols, tile_rows))
+                    mask.putdata(tiles)
+                    mask.save(tile_path)
+                if not reach_path.is_file():
+                    packed = bytearray(tile_cols * tile_rows * 4)
+                    for ty in range(tile_rows):
+                        for tx in range(tile_cols):
+                            near = 0
+                            for yy in range(max(0, ty - 1), min(tile_rows, ty + 2)):
+                                for xx in range(max(0, tx - 1), min(tile_cols, tx + 2)):
+                                    near |= tiles[yy * tile_cols + xx]
+                            out = (ty * tile_cols + tx) * 4
+                            packed[out] = tiles[ty * tile_cols + tx]
+                            packed[out + 1] = near
+                            packed[out + 2] = near
+                            packed[out + 3] = 255
+                    reach = Image.new("RGBA", (tile_cols, tile_rows))
+                    reach.putdata([tuple(packed[i:i + 4]) for i in range(0, len(packed), 4)])
+                    reach.save(reach_path)
             except Exception as exc:
                 print(f"asciiwake-bridge: tile occupancy fallback failed: {exc}", flush=True)
     out["randomSeed"] = int(random_seed.group(1)) if random_seed else 0

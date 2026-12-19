@@ -46,6 +46,14 @@ def write_still_textures(js_path: Path, cols: int, rows: int,
             + chunk(b"IDAT", zlib.compress(raw, 9))
             + chunk(b"IEND", b""))
 
+    def rgba_png(path: Path, w: int, h: int, rgba: bytes) -> None:
+        raw = b"".join(b"\x00" + rgba[y * w * 4:(y + 1) * w * 4] for y in range(h))
+        path.write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9))
+            + chunk(b"IEND", b""))
+
     rgb = bytearray()
     for r, g, b in rgbs:
         rgb += bytes((r, g, b))
@@ -61,6 +69,22 @@ def write_still_textures(js_path: Path, cols: int, rows: int,
         if r or g or b:
             tiles[(i // cols // 4) * tile_cols + (i % cols) // 4] = 255
     gray_png(js_path.with_name("cell-tiles.png"), tile_cols, tile_rows, bytes(tiles))
+    # R is the exact current tile; G conservatively dilates one tile in every
+    # direction. Radii 1..3 cells all fit inside that neighborhood, so the
+    # shader needs one packed tap instead of looping over neighboring tiles.
+    packed = bytearray(tile_cols * tile_rows * 4)
+    for ty in range(tile_rows):
+        for tx in range(tile_cols):
+            near = 0
+            for yy in range(max(0, ty - 1), min(tile_rows, ty + 2)):
+                for xx in range(max(0, tx - 1), min(tile_cols, tx + 2)):
+                    near |= tiles[yy * tile_cols + xx]
+            out = (ty * tile_cols + tx) * 4
+            packed[out] = tiles[ty * tile_cols + tx]
+            packed[out + 1] = near
+            packed[out + 2] = near
+            packed[out + 3] = 255
+    rgba_png(js_path.with_name("cell-tile-reach.png"), tile_cols, tile_rows, bytes(packed))
     hist = [0] * 256
     for lum in lums:
         hist[min(255, int(lum))] += 1

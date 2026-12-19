@@ -1,40 +1,86 @@
-// Dense id list beside the existing per-cell objects.
-// Lookup stays O(1) on the map. Iteration walks ids, not for-in.
-// Removal swaps with the last slot so a reverse scan can drop cells safely.
+// True SoA pointer/burst storage with a dense active-id list.
+// Float64 keeps the old JS-number physics; Set stores only primitive ids.
+// Arrays are indexed by source cell id; ids are dense for iteration.
+// Removal swaps the last id, so reverse scans can remove safely.
 
 function createList() {
-    var map = {}
     var ids = []
+    var members = new Set()
+    var x = new Float64Array(0)
+    var y = new Float64Array(0)
+    var vx = new Float64Array(0)
+    var vy = new Float64Array(0)
+    var burst = new Uint8Array(0)
+    var chars = []
+    var capacity = 0
     var live = 0
+
+    function grow(needed) {
+        if (needed <= capacity)
+            return
+        var nextCapacity = Math.max(16, capacity * 2, needed)
+        var nx = new Float64Array(nextCapacity)
+        var ny = new Float64Array(nextCapacity)
+        var nvx = new Float64Array(nextCapacity)
+        var nvy = new Float64Array(nextCapacity)
+        var nb = new Uint8Array(nextCapacity)
+        nx.set(x); ny.set(y); nvx.set(vx); nvy.set(vy); nb.set(burst)
+        x = nx; y = ny; vx = nvx; vy = nvy; burst = nb
+        var nextChars = new Array(nextCapacity)
+        for (var n = 0; n < capacity; ++n)
+            nextChars[n] = chars[n]
+        chars = nextChars
+        capacity = nextCapacity
+    }
+
+    function put(i, cell) {
+        // Runtime calls put(i) with no object. The optional shape keeps the
+        // helper compatible with older tests/callers without changing storage.
+        if (!members.has(i)) {
+            ids.push(i)
+            members.add(i)
+            live++
+        }
+        grow(i + 1)
+        x[i] = cell && Number(cell.x) || 0
+        y[i] = cell && Number(cell.y) || 0
+        vx[i] = cell && Number(cell.vx) || 0
+        vy[i] = cell && Number(cell.vy) || 0
+        chars[i] = cell && cell.ch !== undefined ? cell.ch : ""
+        burst[i] = cell && cell.burst ? 1 : 0
+        return i
+    }
+
+    function removeSlot(slot) {
+        var last = ids.length - 1
+        var id = ids[slot]
+        members.delete(id)
+        if (slot !== last) {
+            ids[slot] = ids[last]
+        }
+        ids.pop()
+        live--
+        return id
+    }
+
+    function clear() {
+        ids.length = 0
+        members.clear()
+        live = 0
+    }
+
     return {
-        map: map,
         ids: ids,
         get live() { return live },
-        has: function(i) { return map[i] != null },
-        get: function(i) { return map[i] },
-        put: function(i, cell) {
-            if (map[i] == null) {
-                ids.push(i)
-                live++
-            }
-            map[i] = cell
-            return cell
-        },
-        removeSlot: function(slot) {
-            var i = ids[slot]
-            delete map[i]
-            var last = ids.length - 1
-            if (slot !== last)
-                ids[slot] = ids[last]
-            ids.pop()
-            live--
-            return i
-        },
-        clear: function() {
-            for (var n = 0; n < ids.length; ++n)
-                delete map[ids[n]]
-            ids.length = 0
-            live = 0
-        }
+        get x() { return x },
+        get y() { return y },
+        get vx() { return vx },
+        get vy() { return vy },
+        get ch() { return chars },
+        get burst() { return burst },
+        has: function(i) { return members.has(i) },
+        put: put,
+        removeSlot: removeSlot,
+        clear: clear
     }
 }

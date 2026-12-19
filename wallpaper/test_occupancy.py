@@ -25,12 +25,18 @@ def main() -> int:
         assert colors.getpixel((1, 0)) == (1, 0, 0)
         tiles = Image.open(target.with_name("cell-tiles.png"))
         assert tiles.mode == "L" and tiles.size == (1, 1)
+        packed = Image.open(target.with_name("cell-tile-reach.png"))
+        assert packed.mode == "RGBA" and packed.size == (1, 1)
+        assert packed.getpixel((0, 0)) == (255, 255, 255, 255)
 
         write_still_textures(target, 5, 5,
                              [(0, 0, 0)] * 24 + [(0, 0, 4)], [0.0] * 25)
         tiles = Image.open(target.with_name("cell-tiles.png"))
         assert tiles.size == (2, 2)
         assert list(tiles.getdata()) == [0, 0, 0, 255]
+        packed = Image.open(target.with_name("cell-tile-reach.png"))
+        assert packed.getpixel((0, 0)) == (0, 255, 255, 255)
+        assert packed.getpixel((1, 1)) == (255, 255, 255, 255)
     print("static R8 occupancy, source colors and LUT generation OK")
     return 0
 
