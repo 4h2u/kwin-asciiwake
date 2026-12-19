@@ -387,16 +387,18 @@ Kirigami.FormLayout {
     }
     SpinBox {
         id: edgeThresholdSpin
-        Kirigami.FormData.label: root.cfg_Style === 3 ? "Contour threshold:" : "Edge threshold:"
+        Kirigami.FormData.label: "Edge threshold:"
+        visible: root.cfg_Style === 1 || root.cfg_Style === 2
         from: 1
         to: 12
         stepSize: 1
         value: 3
-        enabled: root.cfg_Style > 0 && !(root.cfg_Style === 3 && root.cfg_LineArtEffect === 1)
+        enabled: root.cfg_Style > 0 && root.cfg_Style !== 3
     }
     SpinBox {
         id: edgeColorsSpin
         Kirigami.FormData.label: "Edge colours:"
+        visible: root.cfg_Style === 1 || root.cfg_Style === 2
         from: 2
         to: 8
         stepSize: 1

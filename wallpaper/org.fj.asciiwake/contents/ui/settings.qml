@@ -1262,6 +1262,7 @@ Item {
                         }
                     }
                     RowLayout {
+                        visible: settings.Style !== 3
                         Choice { id: glyphSetChoice; objectName: "GlyphSetChoice"; model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.GlyphSet); onActivated: root.set("GlyphSet", currentIndex); enabled: settings.Style !== 1 && settings.Style !== 3 }
                         Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { root.set("RandomGlyphs", !settings.RandomGlyphs) } enabled: settings.Style === 0 || settings.Style === 2 }
                     }
@@ -1334,7 +1335,8 @@ Item {
                         Label { font.family: root.menuFont; text: "background / edges"; color: "#80656e" }
                     }
                     RowLayout {
-                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: settings.Style === 3 ? "Contour threshold" : "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && !(settings.Style === 3 && Number(settings.LineArtEffect) === 1) }
+                        visible: settings.Style === 1 || settings.Style === 2
+                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && settings.Style !== 3 }
                         NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: root.set("EdgeColors", value); enabled: settings.Style > 0 && settings.Style !== 3 }
                     }
                 }
