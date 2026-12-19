@@ -420,11 +420,12 @@ void main() {
                     continue;
                 // Static images can know source occupancy without sampling
                 // color. Video keeps the per-frame source-color fallback.
-                bool black = occupancyActive
-                    && texture(occupancyTexture, (src + 0.5) / grid).r <= 0.001;
+                vec4 sourceColor = lineArt < 0.5
+                    ? texture(videoTexture, (src + 0.5) / grid) : vec4(0.0);
+                bool black = occupancyActive && sourceColor.a <= 0.001;
                 vec3 col = vec3(0.0);
                 if (!black && lineArt < 0.5) {
-                    col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
+                    col = graded(sourceColor.rgb);
                     black = lineArt < 0.5
                             && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
                 }

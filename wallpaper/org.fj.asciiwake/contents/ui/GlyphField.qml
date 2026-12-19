@@ -135,6 +135,7 @@ Item {
     property real fluidLastY: -1
     property real fluidLastTime: 0
     property real fluidLastImpact: 0
+    property var nearestResult: [0, 0, 1e9]
     property int fluidFrame: 0
     property url fluidBackdropSource: ""
     readonly property bool fluidRunning: mouseMode === 8 && ticker.running
@@ -630,7 +631,7 @@ Item {
         overlay.requestPaint()
     }
 
-    function nearest(px, py, x0, y0, x1, y1) {
+    function nearest(px, py, x0, y0, x1, y1, out) {
         var vx = x1 - x0
         var vy = y1 - y0
         var len2 = vx * vx + vy * vy
@@ -641,7 +642,10 @@ Item {
         var qy = y0 + t * vy
         var dx = px - qx
         var dy = py - qy
-        return { dx: dx, dy: dy, d: Math.sqrt(dx * dx + dy * dy) }
+        out[0] = dx
+        out[1] = dy
+        out[2] = Math.sqrt(dx * dx + dy * dy)
+        return out
     }
 
     property int mouseMode: 4
@@ -810,8 +814,8 @@ Item {
             var row = (i2 / columns) | 0
             var px = gx + col * gcw + gcw / 2
             var py = gy + row * gch + gch / 2
-            var hit = hasPointer ? nearest(px, py, x0, y0, x1, y1) : { dx: 0, dy: 0, d: 1e9 }
-            var d = hit.d
+            var hit = hasPointer ? nearest(px, py, x0, y0, x1, y1, nearestResult) : null
+            var d = hasPointer ? hit[2] : 1e9
             var spring = 0.085
             var cap = 8 * fit
             if (mouseMode === 1) {
@@ -831,8 +835,8 @@ Item {
             else if (mouseMode === 5)
                 cap = 36 * fit
             if (d < R && d > 0.001 && pushing) {
-                var nx = hit.dx / d
-                var ny = hit.dy / d
+                var nx = hit[0] / d
+                var ny = hit[1] / d
                 var force = 1.4 * fit * step * (1 - d / R)
                 var ramp = root.glyphRamp
                 if (mouseMode === 1) {
@@ -930,7 +934,7 @@ Item {
                     var cy = gy + r * gch + gch / 2
                     if (!cellAllowed(cx, cy))
                         continue
-                    if (nearest(cx, cy, x0, y0, x1, y1).d < R) {
+                    if (nearest(cx, cy, x0, y0, x1, y1, nearestResult)[2] < R) {
                         bodies.put(i)
                         live = bodies.live
                     }

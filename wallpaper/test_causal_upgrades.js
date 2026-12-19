@@ -15,6 +15,8 @@ assert.ok(video.includes("playing: root.playing && !root.lineArt && !root.paused
 assert.ok(video.includes("lineArt && playing\n        ? glyphIndexLoop.sourceSize.width"))
 assert.ok(shader.includes("if (lineArt < 0.5) {\n        video = texture(videoTexture, cell);"))
 assert.ok(shader.includes("if (!black && lineArt < 0.5)"))
+assert.ok(shader.includes("bool black = occupancyActive && sourceColor.a <= 0.001;"))
+assert.ok(shader.includes("col = graded(sourceColor.rgb);"))
 assert.ok(field.includes("tileOccupancyEnabled: !root.lineArt && root.occupancyUseful && root.tileUseful"))
 assert.ok(field.includes("tileUseful = p.tileUseful === true"))
 assert.ok(shader.includes("float gradeHueCos;") && shader.includes("float gradeHueSin;"))

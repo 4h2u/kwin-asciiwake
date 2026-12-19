@@ -59,14 +59,18 @@ def write_still_textures(js_path: Path, cols: int, rows: int,
             + chunk(b"IDAT", zlib.compress(raw, 9))
             + chunk(b"IEND", b""))
 
-    rgb = bytearray()
+    rgba = bytearray()
+    occupancy = bytearray()
     for r, g, b in rgbs:
-        rgb += bytes((r, g, b))
-    png(js_path.with_name("cell-color.png"), cols, rows, bytes(rgb))
+        occupied = 255 if r or g or b else 0
+        rgba += bytes((r, g, b, occupied))
+        occupancy.append(occupied)
+    # Occupancy shares the static color fetch in the shader. Legacy RGB files
+    # sample as alpha=255 and therefore fail open as occupied.
+    rgba_png(js_path.with_name("cell-color.png"), cols, rows, bytes(rgba))
     # Static-only source occupancy. Video deliberately keeps its source-color
     # fallback instead of adding a second animated decoder/mask upload.
-    occupancy = bytes(255 if r or g or b else 0 for r, g, b in rgbs)
-    gray_png(js_path.with_name("cell-occupancy.png"), cols, rows, occupancy)
+    gray_png(js_path.with_name("cell-occupancy.png"), cols, rows, bytes(occupancy))
     tile_cols = (cols + 3) // 4
     tile_rows = (rows + 3) // 4
     tiles = bytearray(tile_cols * tile_rows)

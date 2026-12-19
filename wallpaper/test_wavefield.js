@@ -219,4 +219,15 @@ assert.ok(!qml.includes("for (var key in root.body)"))
 assert.ok(qml.includes("writeOffset"))
 assert.ok(qml.includes("Explicit reset") || qml.includes("explicit reset") || qml.includes("video-grid or applyCells resize"))
 
+const nearestStart = qml.indexOf("    function nearest(")
+const nearestEnd = qml.indexOf("    property int mouseMode", nearestStart)
+const nearestContext = { Math }
+vm.createContext(nearestContext)
+vm.runInContext(qml.slice(nearestStart, nearestEnd), nearestContext)
+const nearestOut = [0, 0, 0]
+assert.strictEqual(nearestContext.nearest(3, 4, 0, 0, 10, 0, nearestOut), nearestOut)
+assert.ok(Math.abs(nearestOut[2] - 4) < 1e-12)
+assert.strictEqual(nearestContext.nearest(0, 0, 0, 0, 10, 0, nearestOut), nearestOut)
+assert.ok(Math.abs(nearestOut[2]) < 1e-12)
+
 console.log("Wave parity, cap, resize, reuse, offsets and body aliases OK")

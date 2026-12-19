@@ -184,6 +184,7 @@ def main() -> int:
     for i in range(60):
         analyzer.process_bars([0] * 32, now=2.0 + i * 0.033)
     assert len(analyzer.flux_history) == 48
+    assert analyzer.sorted_flux == sorted(analyzer.flux_history)
     silent = analyzer.process(bytes(512 * 2), now=0.0)
     assert silent["level"] == 0.0 and silent["beat"] is False
     assert analyzer.process(b"short")["level"] == 0.0
@@ -212,6 +213,7 @@ def main() -> int:
         bars.process_bars([1] * 32, now=0.05 + i * 0.03)
     beat = bars.process_bars([8] * 8 + [1] * 24, now=0.5)
     assert beat["beat"] and beat["low"] > 0.05
+    assert abs(beat["mid"] - 1.0 / 96.0) < 1e-6, "Cava mid band must stay a level"
     assert bars.process_bars([8] * 8 + [1] * 24, now=0.54)["beat"] is False
 
     flux = AudioAnalyzer()
@@ -241,6 +243,8 @@ def main() -> int:
         values = [max(1, step // 2)] * 8 + [1] * 24
         assert crescendo.process_bars(values, now=0.03 + step * 0.03)["beat"] is False, \
             "slow bass swell is not a discrete beat"
+    assert flux.sorted_flux == sorted(flux.flux_history)
+    assert clipped.sorted_flux == sorted(clipped.flux_history)
     print("audio PCM/Cava levels, spectral-flux onsets, clipped bass and refractory period OK")
     return 0
 

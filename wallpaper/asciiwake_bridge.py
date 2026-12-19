@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import ast
+from bisect import bisect_left, insort
 from collections import deque
 import re
 import signal as pysignal
@@ -324,6 +325,7 @@ class AudioAnalyzer:
         # update. NumPy median accepts the deque without a list copy.
         self.history = deque(maxlen=48)
         self.flux_history = deque(maxlen=48)
+        self.sorted_flux = []
         self.previous_bars = np.zeros(32, dtype=np.float32)
         self.log_bars = np.zeros(32, dtype=np.float32)
         self.bar_delta = np.zeros(32, dtype=np.float32)
@@ -370,18 +372,19 @@ class AudioAnalyzer:
         """Analyze Cava's raw ASCII bars (32 bars, 0..96)."""
         np = self.np
         try:
-            bars = np.asarray([float(v) for v in values], dtype=np.float32) / 96.0
+            bars = np.fromiter(values, dtype=np.float32)
+            bars /= 96.0
         except (TypeError, ValueError):
             bars = np.zeros(32, dtype=np.float32)
         if bars.size < 8 or not np.isfinite(bars).all():
             return {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0, "beat": False}
-        bars = np.clip(bars, 0.0, 1.0)
+        np.clip(bars, 0.0, 1.0, out=bars)
         n = max(8, min(32, bars.size))
         bars = bars[:n]
         low_end = max(1, n // 4)
         mid_end = max(low_end + 1, (n * 5) // 8)
         def rms(a):
-            return float(np.sqrt(np.mean(a * a))) if a.size else 0.0
+            return float(np.sqrt(np.dot(a, a) / a.size)) if a.size else 0.0
         low = rms(bars[:low_end])
         mid = rms(bars[low_end:mid_end])
         high = rms(bars[mid_end:])
@@ -400,7 +403,12 @@ class AudioAnalyzer:
         self.previous_bars[:n] = self.log_bars[:n]
         self.bar_count = n
         self.have_bars = True
-        flux_baseline = float(np.median(self.flux_history)) if self.flux_history else 0.0
+        if self.sorted_flux:
+            mid_index = len(self.sorted_flux) // 2
+            flux_baseline = (self.sorted_flux[mid_index] if len(self.sorted_flux) % 2
+                             else (self.sorted_flux[mid_index - 1] + self.sorted_flux[mid_index]) * 0.5)
+        else:
+            flux_baseline = 0.0
         # The conservative absolute floor rejects slow bass swells; the median
         # adapts to persistent loudness/Cava AGC. Constants still need live A/B.
         beat = (now - self.last_beat >= 0.24
@@ -409,6 +417,12 @@ class AudioAnalyzer:
         if beat:
             self.last_beat = now
         self.previous_flux = flux
+        if len(self.flux_history) == self.flux_history.maxlen:
+            old = self.flux_history[0]
+            old_index = bisect_left(self.sorted_flux, old)
+            if old_index < len(self.sorted_flux) and self.sorted_flux[old_index] == old:
+                self.sorted_flux.pop(old_index)
+        insort(self.sorted_flux, flux)
         self.flux_history.append(flux)
         return {
             "level": min(1.0, rms(bars) * 2.0), "low": low,

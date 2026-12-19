@@ -24,8 +24,13 @@ def main() -> int:
         assert occupancy.mode == "L" and occupancy.size == (2, 2)
         assert list(occupancy.getdata()) == [0, 255, 255, 0]
         colors = Image.open(target.with_name("cell-color.png"))
-        assert colors.size == (2, 2)
-        assert colors.getpixel((1, 0)) == (1, 0, 0)
+        assert colors.mode == "RGBA" and colors.size == (2, 2)
+        assert colors.getpixel((0, 0)) == (0, 0, 0, 0)
+        assert colors.getpixel((1, 0)) == (1, 0, 0, 255)
+        assert colors.getpixel((0, 1)) == (0, 255, 0, 255)
+        assert colors.getpixel((1, 1)) == (0, 0, 0, 0)
+        legacy = Image.new("RGB", (1, 1), (0, 0, 0)).convert("RGBA")
+        assert legacy.getpixel((0, 0))[3] == 255, "old RGB must fail open"
         tiles = Image.open(target.with_name("cell-tiles.png"))
         assert tiles.mode == "L" and tiles.size == (1, 1)
         packed = Image.open(target.with_name("cell-tile-reach.png"))
@@ -40,7 +45,7 @@ def main() -> int:
         packed = Image.open(target.with_name("cell-tile-reach.png"))
         assert packed.getpixel((0, 0)) == (0, 255, 255, 255)
         assert packed.getpixel((1, 1)) == (255, 255, 255, 255)
-    print("static R8 occupancy, source colors and LUT generation OK")
+    print("RGBA occupancy/color parity, legacy RGB fail-open and tile generation OK")
     return 0
 
 
