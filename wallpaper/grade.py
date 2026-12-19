@@ -112,7 +112,8 @@ def grade_rgb(r: float, g: float, b: float, contrast: int, hue: int, saturation:
 def grade_file(src: Path, dest: Path, contrast: int, hue: int, saturation: int, brightness: int = 0) -> None:
     from PIL import Image
 
-    img = Image.open(src).convert("RGB")
+    from bridge_guard import open_rgb
+    img = open_rgb(src, Image)
     out = Image.new("RGB", img.size)
     px = img.load()
     dst = out.load()

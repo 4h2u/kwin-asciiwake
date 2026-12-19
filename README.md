@@ -222,7 +222,7 @@ sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick
 
 `cava` is required for music reactivity. `install.sh` installs it automatically when it is missing (using the system package manager); the manual update path checks it too.
 
-`qt6-websockets` is the QML `WebSocket` the wallpaper uses; the installer checks the Arch package, `pkg-config`, and Qt's QML installation directories. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs `dbus-next`, `websockets`, `pillow`, and `numpy` there with pip; it does not install Python packages into `/usr`. This needs network access on the first install (like the KWin source build).
+`qt6-websockets` is the QML `WebSocket` the wallpaper uses; the installer checks the Arch package, `pkg-config`, and Qt's QML installation directories. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs the version ranges in `requirements.txt` with pip; it does not install Python packages into `/usr`. The bridge listens on loopback and refuses browser `Origin` headers. See [SECURITY.md](SECURITY.md). This needs network access on the first install (like the KWin source build).
 
 ## 🌸 Install
 

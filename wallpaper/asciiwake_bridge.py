@@ -27,6 +27,10 @@ import time
 from pathlib import Path
 
 from glyph_sets import GlyphSetError, get_glyph_set, clamp_glyph_set, normalize_color
+from bridge_guard import (
+    MAX_CLIENTS, MAX_CONVERT_PENDING, MAX_VIDEO_PENDING, RateGate,
+    origin_rejected, state_file, write_private_json,
+)
 
 def read_cells(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
@@ -166,7 +170,9 @@ PLUGIN = Path(os.environ.get("AW_PLUGIN",
 VENV = Path(os.environ.get("AW_VENV", ROOT / "vendor/ascii-venv/bin/python"))
 if not VENV.is_file():
     VENV = Path(sys.executable)
-STATE = Path("/tmp/asciiwake-state.json")
+def state_path() -> Path:
+    override = os.environ.get("AW_STATE")
+    return Path(override) if override else state_file()
 APPLETS = Path(os.environ.get("AW_APPLETS",
     HOME / ".config/plasma-org.kde.plasma.desktop-appletsrc"))
 COLS, ROWS, LIFT = 300, 101, 0.35
@@ -175,6 +181,8 @@ MOTION_CLIENTS: set = set()
 PERF_WATCHERS: set = set()
 CONVERT_LOCK = asyncio.Lock()
 VIDEO_LOCK = asyncio.Lock()
+CONVERT_PENDING = 0
+VIDEO_PENDING = 0
 VIDEO_GENERATION = 0
 VIDEO_ACTIVE_KEY = ""
 
@@ -968,7 +976,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                         line_art_effect, sobel_strength, sobel_threshold, line_art_glyphs,
                         line_art_glyph_set)
     try:
-        if STATE.is_file() and json.loads(STATE.read_text()).get("hash") == digest:
+        state = state_path()
+        if state.is_file() and not state.is_symlink() and json.loads(state.read_text()).get("hash") == digest:
             return True, "unveraendert"
     except Exception:
         pass
@@ -1046,10 +1055,10 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                 stale.unlink(missing_ok=True)
     except Exception as exc:
         print(f"asciiwake-bridge: partial copy failed: {exc}", flush=True)
-    STATE.write_text(json.dumps({
+    write_private_json(state_path(), json.dumps({
         "hash": digest, "image": image,
         "contrast": contrast, "hue": hue, "saturation": saturation, "brightness": brightness, "cols": clamp_cols(cols),
-    }), encoding="utf-8")
+    }))
     return True, "konvertiert"
 
 
@@ -1075,6 +1084,24 @@ def restart_plasmashell() -> None:
     alive = subprocess.run(["pgrep", "-n", "-x", "plasmashell"], capture_output=True, text=True)
     err = (done.stderr or done.stdout or "").strip()
     print(f"asciiwake-bridge: plasmashell start {done.returncode} pid={alive.stdout.strip()} {err[-200:]}", flush=True)
+
+
+async def tracked_convert(*args, **kwargs) -> None:
+    global CONVERT_PENDING
+    CONVERT_PENDING += 1
+    try:
+        await handle_convert(*args, **kwargs)
+    finally:
+        CONVERT_PENDING -= 1
+
+
+async def tracked_video(*args, **kwargs) -> None:
+    global VIDEO_PENDING
+    VIDEO_PENDING += 1
+    try:
+        await handle_video_convert(*args, **kwargs)
+    finally:
+        VIDEO_PENDING -= 1
 
 
 async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
@@ -1128,7 +1155,10 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
         payload = {"converted": ok, "message": message, "image": image, "seq": seq}
         if ok:
             try:
-                h = json.loads(STATE.read_text()).get("hash", "")[:12]
+                h = ""
+                state = state_path()
+                if state.is_file() and not state.is_symlink():
+                    h = json.loads(state.read_text()).get("hash", "")[:12]
                 if h and (PLUGIN / f"partial-{h}.png").is_file():
                     payload["partial"] = f"partial-{h}.png"
                     mask = PLUGIN / f"partial-{h}.json"
@@ -1262,8 +1292,22 @@ async def handle_video_convert(ws, requested: str, cols: int = 300,
         print(f"asciiwake-bridge: video convert ok={ok} out={out}", flush=True)
 
 
+async def guard_request(connection, request):
+    """Refuse a browser handshake before any client state or cache is touched."""
+    reason = origin_rejected(request.headers)
+    if not reason and len(CLIENTS) >= MAX_CLIENTS:
+        reason = "too many clients"
+    if reason:
+        return connection.respond(403, reason)
+    return None
+
+
 async def ws_handler(ws) -> None:
+    if len(CLIENTS) >= MAX_CLIENTS:
+        await ws.close(1008, "too many clients")
+        return
     CLIENTS.add(ws)
+    gate = RateGate()
     try:
         mask = json.loads((PLUGIN / "partial.json").read_text()).get("rects", [])
         await ws.send(json.dumps({"partial": "partial.png", "mask": mask}))
@@ -1286,6 +1330,8 @@ async def ws_handler(ws) -> None:
         pass
     try:
         async for raw in ws:
+            if not gate.allow(time.monotonic()):
+                continue
             try:
                 data = json.loads(raw)
             except Exception:
@@ -1330,7 +1376,11 @@ async def ws_handler(ws) -> None:
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      start_new_session=True, env=gui_env())
             if "videoConvert" in data:
-                asyncio.get_running_loop().create_task(handle_video_convert(
+                if VIDEO_PENDING >= MAX_VIDEO_PENDING:
+                    await ws.send(json.dumps({"videoConverted": False,
+                                              "message": "video conversion busy"}))
+                    continue
+                asyncio.get_running_loop().create_task(tracked_video(
                     ws, str(data.get("videoConvert") or ""),
                     int(data.get("cols", 300)), int(data.get("rows", 169)),
                     int(data.get("fps", 15)), float(data.get("duration", 10)),
@@ -1346,7 +1396,13 @@ async def ws_handler(ws) -> None:
                     normalize_color(data.get("lineEdge"), "#000000"),
                     clamp_line_art_glyph_set(data.get("lineArtGlyphSet", 0))))
             if "convert" in data:
-                asyncio.get_running_loop().create_task(handle_convert(
+                seq = int(data.get("seq", 0) or 0)
+                if CONVERT_PENDING >= MAX_CONVERT_PENDING and seq <= LATEST_CONVERT:
+                    await ws.send(json.dumps({
+                        "converted": False, "superseded": True, "seq": seq,
+                        "message": "conversion busy"}))
+                    continue
+                asyncio.get_running_loop().create_task(tracked_convert(
                     ws, str(data.get("convert") or ""),
                     clamp_grade(data.get("contrast"), -100, 100),
                     clamp_grade(data.get("hue"), -180, 180),
@@ -1425,7 +1481,9 @@ async def main() -> None:
     if system_bus is not None:
         asyncio.get_running_loop().create_task(battery_loop(system_bus))
     asyncio.get_running_loop().create_task(audio_watch())
-    async with websockets.serve(ws_handler, "127.0.0.1", WS_PORT, max_size=4_000_000):
+    async with websockets.serve(
+            ws_handler, "127.0.0.1", WS_PORT, max_size=1_000_000,
+            process_request=guard_request):
         await asyncio.Future()
 
 

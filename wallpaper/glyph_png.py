@@ -628,7 +628,8 @@ def main() -> int:
         }), encoding="utf-8")
     elif args.partial_out:
         import random
-        orig = Image.open(args.image).convert("RGB").resize(
+        from bridge_guard import open_rgb
+        orig = open_rgb(args.image, Image).resize(
             (png_w, png_h), Image.Resampling.LANCZOS)
         seed = args.partial_seed
         if seed < 0:

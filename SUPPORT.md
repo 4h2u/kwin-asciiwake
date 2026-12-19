@@ -28,4 +28,4 @@ journalctl --user -u plasma-kwin_wayland.service -n 100 --no-pager
 
 For music problems, also include `cava --version` and `pactl get-default-sink`. For a performance spike, record the time and whether CPU, GPU, conversion, Cava, or accent/theme reload activity increased. Do not restart KWin or install a system patch as a diagnostic shortcut.
 
-Use GitHub issues for bugs and feature requests. Use [SECURITY.md](SECURITY.md) instead of a public issue for a suspected vulnerability. Development and test instructions are in [CONTRIBUTING.md](CONTRIBUTING.md).
+A connection refused before any status message is the browser-origin gate, not a dead bridge. The settings window and the wallpaper do not send `Origin`. Use GitHub issues for bugs and feature requests. Use [SECURITY.md](SECURITY.md) instead of a public issue for a suspected vulnerability. Development and test instructions are in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -125,7 +125,7 @@ ensure_python_env() {
   fi
   echo "Installing Python dependencies into $PYENV (pip)" >&2
   if ! "$VPY" -m pip install --disable-pip-version-check --quiet \
-      dbus-next websockets pillow numpy; then
+      -r "$ROOT/requirements.txt"; then
     echo "could not install dbus-next websockets pillow numpy into $PYENV" >&2
     exit 1
   fi

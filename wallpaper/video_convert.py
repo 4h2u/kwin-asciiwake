@@ -7,10 +7,28 @@ produces the per-cell colour source. No glyphs are rendered here.
 from __future__ import annotations
 
 import argparse
+import os
+import select
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+
+def run_group(cmd: list[str], timeout: float, **kwargs) -> subprocess.CompletedProcess:
+    proc = subprocess.Popen(cmd, start_new_session=True, **kwargs)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=2)
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
 def video_size(src: Path) -> tuple[int, int] | None:
@@ -19,10 +37,10 @@ def video_size(src: Path) -> tuple[int, int] | None:
     if not ffprobe:
         return None
     try:
-        done = subprocess.run(
+        done = run_group(
             [ffprobe, "-v", "error", "-select_streams", "v:0",
              "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(src)],
-            capture_output=True, text=True)
+            20, capture_output=True, text=True)
         if done.returncode != 0:
             return None
         head = done.stdout.strip().splitlines()[0]
@@ -88,6 +106,9 @@ def main() -> int:
     else:
         rows = round(cols * 9 / 16)
     rows = max(18, min(400, rows))
+    cols = min(800, cols)
+    if cols * rows > 300 * 400:
+        rows = max(18, (300 * 400) // cols)
     args.cols, args.rows = cols, rows
     vf = f"fps={max(1, args.fps)},scale={cols}:{rows}:flags=area"
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
@@ -98,7 +119,11 @@ def main() -> int:
         cmd += ["-t", f"{args.duration:.3f}"]
     cmd += ["-vf", vf, "-c:v", "libwebp_anim", "-lossless", "0",
             "-q:v", str(max(1, min(100, args.quality))), "-loop", "0", str(out)]
-    done = subprocess.run(cmd)
+    try:
+        done = run_group(cmd, 180)
+    except subprocess.TimeoutExpired:
+        print("ffmpeg-Konvertierung Zeitueberschreitung", file=sys.stderr)
+        return 2
     if done.returncode != 0:
         print("ffmpeg-Konvertierung fehlgeschlagen", file=sys.stderr)
         return done.returncode
@@ -137,12 +162,22 @@ def main() -> int:
             "-s", f"{aw}x{ah}" if direct else f"{cols}x{rows}",
             "-r", str(fps), "-i", "-", "-c:v", "libwebp_anim",
             "-lossless", "1", "-loop", "0", direct_path,
-        ], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
-        decoder = subprocess.Popen(decode, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        ], stdin=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        decoder = subprocess.Popen(
+            decode, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            start_new_session=True)
         frame_size = aw * ah * 3
         frames = 0
+        deadline = time.monotonic() + 180
         try:
             while True:
+                if time.monotonic() > deadline:
+                    raise TimeoutError("video decode timed out")
+                ready, _, _ = select.select([decoder.stdout], [], [], 5)
+                if not ready:
+                    if decoder.poll() is not None:
+                        break
+                    continue
                 raw = decoder.stdout.read(frame_size)
                 if not raw:
                     break
@@ -166,7 +201,16 @@ def main() -> int:
                         line_art_glyph_set=args.line_art_glyph_set)
                     encoder.stdin.write(ids.tobytes())
                 frames += 1
+        except TimeoutError:
+            print("video decode timed out", file=sys.stderr)
+            return 2
         finally:
+            for proc in (decoder, encoder):
+                if proc.poll() is None:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        proc.kill()
             decoder.stdout.close()
             if encoder.stdin:
                 encoder.stdin.close()

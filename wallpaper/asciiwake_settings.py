@@ -119,10 +119,13 @@ def read_ui_config() -> dict:
 def write_ui_config(updates: dict) -> None:
     data = read_ui_config()
     data.update(updates)
-    UI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    UI_CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(UI_CONFIG.parent, 0o700)
     temporary = UI_CONFIG.with_suffix(".tmp")
     temporary.write_text(json.dumps(data), encoding="utf-8")
+    os.chmod(temporary, 0o600)
     temporary.replace(UI_CONFIG)
+    os.chmod(UI_CONFIG, 0o600)
 
 
 def accent_matches(current: dict, mode: str, color: str) -> bool:
@@ -516,7 +519,8 @@ class Backend(QObject):
         except OSError:
             return None
         cache = Path(os.environ.get("XDG_CACHE_HOME", str(HOME / ".cache"))) / "asciiwake-preview"
-        cache.mkdir(parents=True, exist_ok=True)
+        cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(cache, 0o700)
         key = hashlib.sha1(str(path.resolve()).encode("utf-8")).hexdigest()[:16]
         output = cache / f"{key}-{info.st_mtime_ns}-{info.st_size}.jpg"
         if output.is_file() and output.stat().st_size > 0:

@@ -1079,7 +1079,8 @@ def suggestive_valleys(rgb: np.ndarray, contrast_scale: float = 1.0) -> np.ndarr
 
 
 def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
-    img = Image.open(path).convert("RGB")
+    from bridge_guard import open_rgb
+    img = open_rgb(path, Image)
     return convert_array(np.asarray(img, dtype=np.uint8), cols, rows, **kwargs)
 
 
