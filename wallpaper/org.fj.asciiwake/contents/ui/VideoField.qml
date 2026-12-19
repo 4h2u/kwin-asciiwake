@@ -80,6 +80,8 @@ Item {
     property real searchRadius: 0
     property url occupancySource: ""
     property bool occupancyEnabled: false
+    property url tileOccupancySource: ""
+    property bool tileOccupancyEnabled: false
     // The converter honours Detail and uses 16:9 rows by default. Do not make
     // the shader guess a fixed 300x188 grid: that distorts glyphs and samples
     // the wrong source pixels whenever the converted dimensions differ.
@@ -97,6 +99,7 @@ Item {
         lutTexture.scheduleUpdate()
         glyphIndexTex.scheduleUpdate()
         occupancyTexture.scheduleUpdate()
+        tileOccupancyTexture.scheduleUpdate()
     }
 
     Image {
@@ -214,6 +217,31 @@ Item {
         sourceItem: occupancy
         width: Math.max(1, root.columns)
         height: Math.max(1, root.rows)
+        textureSize: Qt.size(width, height)
+        live: false
+        smooth: false
+        hideSource: true
+    }
+
+    Image {
+        id: tileOccupancy
+        x: -4096
+        source: root.tileOccupancySource
+        fillMode: Image.Stretch
+        smooth: false
+        asynchronous: false
+        cache: false
+        visible: true
+        opacity: 0
+        onStatusChanged: if (status === Image.Ready) tileOccupancyTexture.scheduleUpdate()
+        onSourceChanged: tileOccupancyTexture.scheduleUpdate()
+    }
+
+    ShaderEffectSource {
+        id: tileOccupancyTexture
+        sourceItem: tileOccupancy
+        width: Math.max(1, tileOccupancy.sourceSize.width)
+        height: Math.max(1, tileOccupancy.sourceSize.height)
         textureSize: Qt.size(width, height)
         live: false
         smooth: false
@@ -346,6 +374,9 @@ Item {
         property real searchRadius: root.searchRadius
         property variant occupancyTexture: occupancyTexture
         property real occupancyEnabled: root.occupancyEnabled && occupancy.status === Image.Ready ? 1.0 : 0.0
+        property variant tileOccupancyTexture: tileOccupancyTexture
+        property real tileOccupancyEnabled: root.tileOccupancyEnabled && tileOccupancy.status === Image.Ready ? 1.0 : 0.0
+        property vector2d tileGrid: Qt.vector2d(tileOccupancy.sourceSize.width, tileOccupancy.sourceSize.height)
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue

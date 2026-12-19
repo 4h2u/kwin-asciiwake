@@ -54,6 +54,13 @@ def write_still_textures(js_path: Path, cols: int, rows: int,
     # fallback instead of adding a second animated decoder/mask upload.
     occupancy = bytes(255 if r or g or b else 0 for r, g, b in rgbs)
     gray_png(js_path.with_name("cell-occupancy.png"), cols, rows, occupancy)
+    tile_cols = (cols + 3) // 4
+    tile_rows = (rows + 3) // 4
+    tiles = bytearray(tile_cols * tile_rows)
+    for i, (r, g, b) in enumerate(rgbs):
+        if r or g or b:
+            tiles[(i // cols // 4) * tile_cols + (i % cols) // 4] = 255
+    gray_png(js_path.with_name("cell-tiles.png"), tile_cols, tile_rows, bytes(tiles))
     hist = [0] * 256
     for lum in lums:
         hist[min(255, int(lum))] += 1

@@ -44,6 +44,8 @@ layout(std140, binding = 0) uniform buf {
     float canvasDisplacementActive;
     float searchRadius;
     float occupancyEnabled;
+    float tileOccupancyEnabled;
+    vec2 tileGrid;
     // 1 only while the QML music ticker is actually running. Battery-stop and
     // fullscreen pause leave stale audio uniforms; those must not move or tint.
     float musicActive;
@@ -56,6 +58,7 @@ layout(binding = 5) uniform sampler2D displaceTexture;
 layout(binding = 6) uniform sampler2D lutTexture;
 layout(binding = 7) uniform sampler2D glyphIndexTexture;
 layout(binding = 8) uniform sampler2D occupancyTexture;
+layout(binding = 9) uniform sampler2D tileOccupancyTexture;
 
 vec3 hueRotate(vec3 c) {
     vec3 k = vec3(0.57735026919);
@@ -66,6 +69,21 @@ vec3 hueRotate(vec3 c) {
 vec3 neonHue(float deg) {
     float h = mod(deg, 360.0) / 60.0;
     return clamp(abs(mod(h + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+}
+float fastSin(float x) {
+    // 15th-order odd Taylor polynomial after range reduction.
+    // Used only for the music field; exact hue rotation is uniform-based.
+    float pi = 3.141592653589793;
+    float tau = 6.283185307179586;
+    float wrapped = x - tau * floor((x + pi) / tau);
+    float z = wrapped * wrapped;
+    return wrapped * (1.0 + z * (-0.1666666666667 + z * (0.0083333333333
+           + z * (-0.0001984126984 + z * (0.0000027557319
+           + z * (-0.0000000250521085 + z * (0.0000000001605904384
+           + z * -0.0000000000007647163732)))))));
+}
+float fastCos(float x) {
+    return fastSin(x + 1.5707963267948966);
 }
 vec3 cavaGradient(float t) {
     t = fract(t);
@@ -84,17 +102,17 @@ vec3 musicColorAt(vec2 cell) {
     vec2 uv = clamp(cell / max(grid - vec2(1.0), vec2(1.0)), 0.0, 1.0);
     float nx = uv.x;
     float ny = uv.y;
-    float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     if (musicColorMode > 1.5) {
         float grad = clamp(musicGradient, 0.25, 3.0);
         float hue = 190.0 + (160.0 * nx + 70.0 * ny) * grad
                   + audioTime * 100.0 + audioPulse * 80.0
-                  + 18.0 * sin(audioTime * 5.0 + h * 6.283);
+                  + 18.0 * fastSin(audioTime * 5.0 + h * 6.283);
         return neonHue(mod(hue, 360.0));
     }
     float grad = clamp(musicGradient, 0.25, 3.0);
     float g = fract((nx * 1.35 + ny * 0.90) * grad
-                  + 0.08 * sin(audioTime * 1.6) + audioPulse * 0.22
+                  + 0.08 * fastSin(audioTime * 1.6) + audioPulse * 0.22
                   + 0.035 * h + audioHigh * 0.12);
     return cavaGradient(g);
 }
@@ -128,11 +146,11 @@ float musicStrength(vec2 cell) {
     atten = atten * sqrt(sqrt(atten));
     float drive = clamp(0.045 + 0.50 * audioLevel + 0.38 * audioLow
                         + 0.65 * audioPulse, 0.0, 1.10);
-    float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-    float flicker = 0.60 + 0.40 * sin(audioTime * (5.0 + 5.0 * audioLevel)
+    float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    float flicker = 0.60 + 0.40 * fastSin(audioTime * (5.0 + 5.0 * audioLevel)
                                        + h * 6.283185);
     // A second, faster per-cell shimmer is beat-driven, not a global flash.
-    flicker += 0.12 * audioPulse * sin(audioTime * 17.0 + h * 17.0);
+    flicker += 0.12 * audioPulse * fastSin(audioTime * 17.0 + h * 17.0);
     flicker = clamp(flicker, 0.15, 1.15);
     return atten * drive * flicker * clamp(musicPower, 0.2, 2.5);
 }
@@ -227,7 +245,7 @@ vec2 musicOffset(vec2 cell) {
     float phase = audioTime * (8.0 + 10.0 * level) + h * 6.283185;
     float amp = intensity * attenuation;
     if (!repel)
-        return clamp(vec2(sin(phase), cos(phase * 0.83 + h * 9.1)) * amp,
+        return clamp(vec2(fastSin(phase), fastCos(phase * 0.83 + h * 9.1)) * amp,
                      vec2(-1.0), vec2(1.0)) * max(displaceScale, 0.001);
 
     vec2 outDir = vec2(0.0);
@@ -250,10 +268,10 @@ vec2 musicOffset(vec2 cell) {
         outDir.y = -outDir.x;
     } else {
         vec2 radial = cell - vec2(cx, cy);
-        float len = length(radial);
-        outDir = len < 0.001 ? vec2(0.70710678) : radial / len;
+        float len2 = dot(radial, radial);
+        outDir = len2 < 0.000001 ? vec2(0.70710678) : radial * inversesqrt(len2);
     }
-    float sway = 0.06 * sin(phase * 0.35 + h * 6.283185);
+    float sway = 0.06 * fastSin(phase * 0.35 + h * 6.283185);
     vec2 offset = vec2(outDir.x - outDir.y * sway, outDir.y + outDir.x * sway) * amp;
     return clamp(offset, vec2(-1.0), vec2(1.0)) * max(displaceScale, 0.001);
 }
@@ -275,6 +293,23 @@ vec2 cellOffset(vec2 src, vec2 pointer) {
     if (dot(pointer, pointer) > 0.01)
         return pointer;
     return musicOffset(src);
+}
+bool tileCanReach(vec2 home) {
+    if (tileOccupancyEnabled < 0.5)
+        return true;
+    // A moved black source can become neon even without occupied source ink.
+    if (effectHue >= 0.0 && canvasDisplacementActive > 0.5)
+        return true;
+    int x0 = max(0, int(floor((home.x - searchRadius) / 4.0)));
+    int x1 = min(int(tileGrid.x) - 1, int(floor((home.x + searchRadius) / 4.0)));
+    int y0 = max(0, int(floor((home.y - searchRadius) / 4.0)));
+    int y1 = min(int(tileGrid.y) - 1, int(floor((home.y + searchRadius) / 4.0)));
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (texture(tileOccupancyTexture,
+                        (vec2(x, y) + 0.5) / tileGrid).r > 0.001)
+                return true;
+    return false;
 }
 float cellHole(vec2 src) {
     float b = texture(displaceTexture, (src + 0.5) / grid).b;
@@ -305,7 +340,7 @@ void main() {
         && (occupancyActive
             ? texture(occupancyTexture, cell).r <= 0.001
             : dot(gradedVideo, vec3(0.299, 0.587, 0.114)) <= 0.0001);
-    if (atlasMode > 0.5 && !idleBlack) {
+    if (atlasMode > 0.5 && !idleBlack && tileCanReach(cellIndex)) {
         vec2 pix = qt_TexCoord0 * grid;
         vec2 home = floor(pix);
         float best = 0.0;

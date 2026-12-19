@@ -76,6 +76,25 @@ def read_cells(path: Path) -> dict:
             out["occupancyUseful"] = False
     elif not occupancy_path.is_file():
         out["occupancyUseful"] = False
+    if out.get("occupancyUseful") and color_path.is_file():
+        tile_path = path.with_name("cell-tiles.png")
+        if not tile_path.is_file():
+            try:
+                from PIL import Image
+                image = Image.open(color_path).convert("RGB")
+                cols, rows = image.size
+                tile_cols = (cols + 3) // 4
+                tile_rows = (rows + 3) // 4
+                tiles = bytearray(tile_cols * tile_rows)
+                for y in range(rows):
+                    for x in range(cols):
+                        if any(image.getpixel((x, y))):
+                            tiles[(y // 4) * tile_cols + (x // 4)] = 255
+                mask = Image.new("L", (tile_cols, tile_rows))
+                mask.putdata(tiles)
+                mask.save(tile_path)
+            except Exception as exc:
+                print(f"asciiwake-bridge: tile occupancy fallback failed: {exc}", flush=True)
     out["randomSeed"] = int(random_seed.group(1)) if random_seed else 0
     for key, var, default in (("lineBackground", "lineBackground", "#ffffff"),
                               ("lineEdge", "lineEdge", "#000000")):

@@ -1349,6 +1349,8 @@ Item {
         searchRadius: root.searchRadius
         occupancyEnabled: !root.lineArt && root.occupancyUseful
         occupancySource: "cell-occupancy.png"
+        tileOccupancyEnabled: !root.lineArt && root.occupancyUseful
+        tileOccupancySource: "cell-tiles.png"
     }
 
     function applyCells(p) {
@@ -1398,6 +1400,10 @@ Item {
         stillBase.occupancySource = ""
         if (occupancyUseful)
             stillBase.occupancySource = occupancy + "?t=" + p.reload
+        var tiles = Qt.resolvedUrl("cell-tiles.png").toString().split("?")[0]
+        stillBase.tileOccupancySource = ""
+        if (occupancyUseful)
+            stillBase.tileOccupancySource = tiles + "?t=" + p.reload
         if (glyphIndexed) {
             var atlas = Qt.resolvedUrl("edge-atlas.png").toString().split("?")[0]
             var index = Qt.resolvedUrl("glyph-index.png").toString().split("?")[0]
