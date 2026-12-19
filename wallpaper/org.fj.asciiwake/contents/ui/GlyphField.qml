@@ -45,8 +45,8 @@ Item {
     property real aimX: -1
     property real aimY: -1
     property int live: 0
-    property int smoothMode: 0
-    property int fitMode: 0
+    property int smoothMode: 1
+    property int fitMode: 1
     property int effectHue: -1
     property int imageTintHue: -1
     property bool overlayOnly: false
@@ -57,7 +57,7 @@ Item {
     property bool videoPaused: false
     property bool battery: false
     property bool covered: false
-    property int batteryRate: 50
+    property int batteryRate: 100
     property real batteryAccum: 0
     onVideoLoopChanged: videoPaused = false
     // A fullscreen window covers the desktop. Stop the simulation instead of
@@ -190,7 +190,7 @@ Item {
             return 1
         return Math.max(0.5, Math.min(1.25, w / 1920))
     }
-    property int radiusSetting: 24
+    property int radiusSetting: 13
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -569,14 +569,14 @@ Item {
         return { dx: dx, dy: dy, d: Math.sqrt(dx * dx + dy * dy) }
     }
 
-    property int mouseMode: 0
-    property real fluidStrength: 1.0
+    property int mouseMode: 4
+    property real fluidStrength: 1.8
     property real waveStrength: 1.0
-    property real scrambleSpeed: 1.0
-    property real glitchStrength: 1.0
+    property real scrambleSpeed: 1.85
+    property real glitchStrength: 2.0
     function fluidPower() {
         var n = Number(fluidStrength)
-        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.8
     }
     function wavePower() {
         var n = Number(waveStrength)
@@ -584,11 +584,11 @@ Item {
     }
     function scramblePower() {
         var n = Number(scrambleSpeed)
-        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.85
     }
     function glitchPower() {
         var n = Number(glitchStrength)
-        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 2.0
     }
     onMouseModeChanged: {
         body = ({})

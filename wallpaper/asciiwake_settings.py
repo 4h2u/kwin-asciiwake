@@ -26,19 +26,15 @@ UI_CONFIG = Path(os.environ.get("AW_TEST_UI_CONFIG", "/tmp/asciiwake-settings-ui
                                   if os.environ.get("AW_TEST_CONFIG") else
                                   str(HOME / ".config/asciiwake-settings.json")))
 DEFAULTS = {
-    "Image": "", "VideoEnabled": False, "VideoLoop": "", "VideoGlyphIndex": "",
-    "VideoLineKey": "", "VideoLineSource": "", "Columns": 300, "Rows": 0,
-    "Radius": 24, "PollMs": 16, "Smooth": 0, "Fit": 0, "AspectScale": 100,
-    "Conversion": 0, "PartialStyle": 0, "PartialRects": 18, "PartialReal": 50,
-    "PartialNonce": 0, "Style": 0, "GlyphSet": 0, "RandomGlyphs": False,
-    "EdgeThreshold": 3, "EdgeColors": 8, "LineBackground": "#ffffff", "LineEdge": "#000000",
-    "LineArtEffect": 0, "SobelStrength": 1.2, "SobelThreshold": 0.12,
-    "LineArtGlyphs": True,
-    "LineArtGlyphSet": 0,
-    "Contrast": 0, "Hue": 0, "Saturation": 0, "Brightness": 0,
-    "ImageTint": False, "ImageTintHue": 200, "EffectHue": -1,
-    "ClickBurst": True, "Mouse": 7, "BatteryRate": 50, "FluidStrength": 1.0,
-    "WaveStrength": 1.0, "ScrambleSpeed": 1.0, "GlitchStrength": 1.0,
+    'Image': '', 'VideoEnabled': False, 'VideoLoop': '', 'VideoGlyphIndex': '', 'VideoLineKey': '',
+    'VideoLineSource': '', 'Columns': 84, 'Rows': 93, 'Radius': 13, 'PollMs': 16,
+    'Smooth': 1, 'Fit': 1, 'AspectScale': 95, 'Conversion': 0, 'PartialStyle': 1,
+    'PartialRects': 60, 'PartialReal': 30, 'PartialNonce': 25, 'Style': 2, 'GlyphSet': 1,
+    'RandomGlyphs': True, 'EdgeThreshold': 3, 'EdgeColors': 8, 'LineBackground': '#ffffff', 'LineEdge': '#000000',
+    'LineArtEffect': 1, 'SobelStrength': 1.77, 'SobelThreshold': 0.28, 'LineArtGlyphs': True, 'LineArtGlyphSet': 0,
+    'Contrast': 0, 'Hue': 0, 'Saturation': 0, 'Brightness': 0, 'ImageTint': True,
+    'ImageTintHue': 172, 'EffectHue': -1, 'ClickBurst': True, 'Mouse': 4, 'BatteryRate': 100,
+    'FluidStrength': 1.8, 'WaveStrength': 1.0, 'ScrambleSpeed': 1.85, 'GlitchStrength': 2.0,
 }
 
 

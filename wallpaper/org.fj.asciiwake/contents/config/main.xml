@@ -26,11 +26,11 @@
     </entry>
     <entry name="Columns" type="Int">
       <label>Cells on the longer side</label>
-      <default>300</default>
+      <default>84</default>
     </entry>
     <entry name="Radius" type="Int">
       <label>Effect radius at 1920 px</label>
-      <default>24</default>
+      <default>13</default>
     </entry>
     <entry name="PollMs" type="Int">
       <label>Cursor sample interval</label>
@@ -38,11 +38,11 @@
     </entry>
     <entry name="Smooth" type="Int">
       <label>Motion mode</label>
-      <default>0</default>
+      <default>1</default>
     </entry>
     <entry name="Fit" type="Int">
       <label>How the picture fills the screen</label>
-      <default>0</default>
+      <default>1</default>
     </entry>
     <entry name="Conversion" type="Int">
       <label>Full image or partial real/ASCII layout</label>
@@ -50,29 +50,29 @@
     </entry>
     <entry name="Style" type="Int">
       <label>Glyph style, 0 shaded, 1 edges only, 2 edges plus shading</label>
-      <default>0</default>
+      <default>2</default>
     </entry>
     <entry name="GlyphSet" type="Int">
       <label>Brightness glyph set, 0 ASCII, 1 Kanji, 2 Katakana, 3 Hiragana, 4 Blocks</label>
-      <default>0</default>
+      <default>1</default>
     </entry>
     <entry name="RandomGlyphs" type="Bool">
       <label>Use deterministic random glyphs within each brightness band</label>
-      <default>false</default>
+      <default>true</default>
     </entry>
     <entry name="LineBackground" type="String"><default>#ffffff</default></entry>
     <entry name="LineEdge" type="String"><default>#000000</default></entry>
     <entry name="LineArtEffect" type="Int">
       <label>Line-art detector, 0 Contour (DoG), 1 Sobel Lines</label>
-      <default>0</default>
+      <default>1</default>
     </entry>
     <entry name="SobelStrength" type="Double">
       <label>Sobel Lines strength</label>
-      <default>1.2</default>
+      <default>1.77</default>
     </entry>
     <entry name="SobelThreshold" type="Double">
       <label>Sobel Lines threshold</label>
-      <default>0.12</default>
+      <default>0.28</default>
     </entry>
     <entry name="LineArtGlyphs" type="Bool">
       <label>Use glyphs for line art instead of the direct line mask</label>
@@ -92,35 +92,35 @@
     </entry>
     <entry name="PartialRects" type="Int">
       <label>Layout rectangle count or image-analysis grid resolution</label>
-      <default>18</default>
+      <default>60</default>
     </entry>
     <entry name="PartialReal" type="Int">
       <label>Real photo share; image styles use capped ASCII accent density</label>
-      <default>50</default>
+      <default>30</default>
     </entry>
     <entry name="PartialNonce" type="Int">
       <label>Change to roll a new random layout</label>
-      <default>0</default>
+      <default>25</default>
     </entry>
     <entry name="PartialStyle" type="Int">
       <label>Partial conversion layout, 0 random mosaic, 10-17 image-driven</label>
-      <default>0</default>
+      <default>1</default>
     </entry>
     <entry name="Rows" type="Int">
       <label>Row anchor, 0 follows the photo aspect</label>
-      <default>0</default>
+      <default>93</default>
     </entry>
     <entry name="AspectScale" type="Int">
       <label>Keep-aspect downscale in percent</label>
-      <default>100</default>
+      <default>95</default>
     </entry>
     <entry name="Mouse" type="Int">
       <label>Pointer effect</label>
-      <default>7</default>
+      <default>4</default>
     </entry>
     <entry name="FluidStrength" type="Double">
       <label>Fluid mouse-effect strength multiplier</label>
-      <default>1.0</default>
+      <default>1.8</default>
     </entry>
     <entry name="WaveStrength" type="Double">
       <label>Wave mouse-effect strength multiplier</label>
@@ -128,19 +128,19 @@
     </entry>
     <entry name="ScrambleSpeed" type="Double">
       <label>Scramble mouse-effect speed multiplier (1.0 = 50 ms cycle)</label>
-      <default>1.0</default>
+      <default>1.85</default>
     </entry>
     <entry name="GlitchStrength" type="Double">
       <label>Glitch mouse-effect strength multiplier</label>
-      <default>1.0</default>
+      <default>2.0</default>
     </entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
-      <default>false</default>
+      <default>true</default>
     </entry>
     <entry name="ImageTintHue" type="Int">
       <label>Whole-image tint hue</label>
-      <default>200</default>
+      <default>172</default>
     </entry>
     <entry name="MouseTint" type="Bool">
       <label>Tint the static mouse effect</label>
@@ -152,7 +152,7 @@
     </entry>
     <entry name="BatteryRate" type="Int">
       <label>Simulation rate on battery in percent, 0 pauses</label>
-      <default>50</default>
+      <default>100</default>
     </entry>
     <entry name="EffectHue" type="Int">
       <label>Effect hue, -1 keeps the photo color</label>

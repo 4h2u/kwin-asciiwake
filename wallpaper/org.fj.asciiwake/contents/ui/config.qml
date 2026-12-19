@@ -18,24 +18,24 @@ Kirigami.FormLayout {
     // Plain properties, bound one way into the combo and written back on
     // activation. An alias plus an onCompleted assignment raced with the
     // config load and could write index 0 back, which reset Mouse to Repel.
-    property int cfg_Smooth: 0
-    property int cfg_Fit: 0
-    property int cfg_Mouse: 0
-    property real cfg_FluidStrength: 1.0
+    property int cfg_Smooth: 1
+    property int cfg_Fit: 1
+    property int cfg_Mouse: 4
+    property real cfg_FluidStrength: 1.8
     property real cfg_WaveStrength: 1.0
-    property real cfg_ScrambleSpeed: 1.0
-    property real cfg_GlitchStrength: 1.0
+    property real cfg_ScrambleSpeed: 1.85
+    property real cfg_GlitchStrength: 2.0
     property int cfg_Conversion: 0
-    property int cfg_Style: 0
-    property int cfg_GlyphSet: 0
-    property bool cfg_RandomGlyphs: false
+    property int cfg_Style: 2
+    property int cfg_GlyphSet: 1
+    property bool cfg_RandomGlyphs: true
     property string cfg_LineBackground: "#ffffff"
     property string cfg_LineEdge: "#000000"
-    property int cfg_LineArtEffect: 0
+    property int cfg_LineArtEffect: 1
     property bool cfg_LineArtGlyphs: true
     property int cfg_LineArtGlyphSet: 0
-    property real cfg_SobelStrength: 1.2
-    property real cfg_SobelThreshold: 0.12
+    property real cfg_SobelStrength: 1.77
+    property real cfg_SobelThreshold: 0.28
     property string cfg_VideoGlyphIndex: ""
     property string cfg_VideoLineKey: ""
     property string cfg_VideoLineSource: ""
@@ -44,14 +44,14 @@ Kirigami.FormLayout {
     property alias cfg_Rows: rowsSpin.value
     property alias cfg_PartialRects: partialRectsSpin.value
     property alias cfg_PartialReal: partialRealSpin.value
-    property int cfg_PartialNonce: 0
-    property int cfg_PartialStyle: 0
+    property int cfg_PartialNonce: 25
+    property int cfg_PartialStyle: 1
     property alias cfg_Contrast: contrastSpin.value
     property alias cfg_Hue: hueSpin.value
     property alias cfg_Saturation: saturationSpin.value
     property alias cfg_Brightness: brightnessSpin.value
     property int cfg_EffectHue: -1
-    property int cfg_BatteryRate: 50
+    property int cfg_BatteryRate: 100
     property alias cfg_AspectScale: aspectScaleSpin.value
     property alias cfg_ImageTint: imageTintBox.checked
     property alias cfg_ImageTintHue: imageTintHueSlider.value
@@ -240,7 +240,7 @@ Kirigami.FormLayout {
         from: 20
         to: 100
         stepSize: 5
-        value: 100
+        value: 95
         textFromValue: function(value) { return value + "%" }
     }
     ComboBox {

@@ -92,22 +92,22 @@ WallpaperItem {
 
     function clampDetail(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(24, Math.min(300, n)) : 300
+        return isFinite(n) ? Math.max(24, Math.min(300, n)) : 84
     }
 
     function clampStyle(v) {
         var n = Number(v)
-        return n === 1 || n === 2 || n === 3 ? n : 0
+        return n === 1 || n === 2 || n === 3 ? n : 2
     }
 
     function clampGlyphSet(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) && n >= 0 && n < 5 ? n : 0
+        return isFinite(n) && n >= 0 && n < 5 ? n : 1
     }
 
     function clampPartialStyle(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) && n >= 0 && n < 18 ? n : 0
+        return isFinite(n) && n >= 0 && n < 18 ? n : 1
     }
 
     // The wallpaper configuration map does not emit a property change for
@@ -117,10 +117,14 @@ WallpaperItem {
 
     function refreshTint() {
         var on = root.configuration.ImageTint
+        if (on === undefined || on === null)
+            on = true
         if (root.clampStyle(root.configuration.Style) === 3)
             on = false
         var active = on === true || String(on) === "true" || Number(on) === 1
         var h = Number(root.configuration.ImageTintHue)
+        if (!isFinite(h))
+            h = 172
         root.imageTintHueValue = active && isFinite(h)
             ? Math.max(0, Math.min(359, Math.round(h))) : -1
     }
@@ -128,7 +132,7 @@ WallpaperItem {
     function clampRows(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
-            return 0
+            return 93
         return Math.max(0, Math.min(300, n))
     }
 
@@ -147,7 +151,7 @@ WallpaperItem {
     }
 
     function clampLineArtEffect(v) {
-        return Math.round(Number(v)) === 1 ? 1 : 0
+        return Math.round(Number(v)) === 0 ? 0 : 1
     }
 
     function clampLineArtGlyphs(v) {
@@ -163,17 +167,17 @@ WallpaperItem {
 
     function clampSobelStrength(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0, Math.min(4, n)) : 1.2
+        return isFinite(n) ? Math.max(0, Math.min(4, n)) : 1.77
     }
 
     function clampSobelThreshold(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.12
+        return isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.28
     }
 
     function clampFluidStrength(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.8
     }
 
     function clampWaveStrength(v) {
@@ -183,18 +187,18 @@ WallpaperItem {
 
     function clampScrambleSpeed(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.85
     }
 
     function clampGlitchStrength(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 2.0
     }
 
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
-            return 24
+            return 13
         return Math.max(8, Math.min(32, n))
     }
 
@@ -394,8 +398,8 @@ WallpaperItem {
         overlayOnly: root.videoMode ? false : root.conversion === 1
         asciiRects: root.videoMode ? [] : (root.conversion === 1 ? root.maskRects : [])
         radiusSetting: { root.configEpoch; return root.clampRadius(root.configuration.Radius) }
-        smoothMode: { root.configEpoch; return root.configuration.Smooth === 1 ? 1 : 0 }
-        fitMode: { root.configEpoch; return root.configuration.Fit === 1 ? 1 : 0 }
+        smoothMode: { root.configEpoch; return Number(root.configuration.Smooth) === 0 ? 0 : 1 }
+        fitMode: { root.configEpoch; return Number(root.configuration.Fit) === 0 ? 0 : 1 }
         imageTintHue: root.imageTintHueValue
         configuredStyle: { root.configEpoch; return root.clampStyle(root.configuration.Style) }
         videoGlyphIndexSource: {
@@ -412,7 +416,7 @@ WallpaperItem {
         aspectScale: {
             root.configEpoch
             var s = Number(root.configuration.AspectScale)
-            return isFinite(s) ? Math.max(20, Math.min(100, s)) / 100 : 1
+            return isFinite(s) ? Math.max(20, Math.min(100, s)) / 100 : 0.95
         }
         mouseMode: {
             root.configEpoch
@@ -420,7 +424,7 @@ WallpaperItem {
             // A settings Apply can drop the key entirely; Wave is the
             // configured default for this wallpaper, Repel is an explicit 0.
             if (m === undefined || m === null)
-                return 7
+                return 4
             return Math.max(0, Math.min(8, Math.round(m)))
         }
         effectHue: {
@@ -447,7 +451,7 @@ WallpaperItem {
         batteryRate: {
             root.configEpoch
             var b = Number(root.configuration.BatteryRate)
-            return isFinite(b) ? Math.max(0, Math.min(100, Math.round(b))) : 50
+            return isFinite(b) ? Math.max(0, Math.min(100, Math.round(b))) : 100
         }
         gradeContrast: { root.configEpoch; return Number(root.configuration.Contrast || 0) }
         gradeHue: { root.configEpoch; return Number(root.configuration.Hue || 0) }

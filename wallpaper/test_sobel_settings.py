@@ -12,15 +12,32 @@ from asciiwake_settings import DEFAULTS, read_config
 
 
 def main() -> int:
-    assert DEFAULTS["LineArtEffect"] == 0
-    assert DEFAULTS["SobelStrength"] == 1.2
-    assert DEFAULTS["SobelThreshold"] == 0.12
+    assert DEFAULTS["Style"] == 2
+    assert DEFAULTS["Mouse"] == 4
+    assert DEFAULTS["GlyphSet"] == 1
+    assert DEFAULTS["RandomGlyphs"] is True
+    assert DEFAULTS["Rows"] == 93
+    assert DEFAULTS["Columns"] == 84
+    assert DEFAULTS["PartialStyle"] == 1
+    assert DEFAULTS["PartialRects"] == 60
+    assert DEFAULTS["PartialReal"] == 30
+    assert DEFAULTS["PartialNonce"] == 25
+    assert DEFAULTS["Smooth"] == 1
+    assert DEFAULTS["Fit"] == 1
+    assert DEFAULTS["AspectScale"] == 95
+    assert DEFAULTS["BatteryRate"] == 100
+    assert DEFAULTS["Radius"] == 13
+    assert DEFAULTS["LineArtEffect"] == 1
+    assert DEFAULTS["SobelStrength"] == 1.77
+    assert DEFAULTS["SobelThreshold"] == 0.28
+    assert DEFAULTS["ImageTint"] is True
+    assert DEFAULTS["ImageTintHue"] == 172
     assert DEFAULTS["LineArtGlyphs"] is True
     assert DEFAULTS["LineArtGlyphSet"] == 0
-    assert DEFAULTS["FluidStrength"] == 1.0
+    assert DEFAULTS["FluidStrength"] == 1.8
     assert DEFAULTS["WaveStrength"] == 1.0
-    assert DEFAULTS["ScrambleSpeed"] == 1.0
-    assert DEFAULTS["GlitchStrength"] == 1.0
+    assert DEFAULTS["ScrambleSpeed"] == 1.85
+    assert DEFAULTS["GlitchStrength"] == 2.0
     with tempfile.TemporaryDirectory() as tmp:
         config = Path(tmp) / "appletsrc"
         config.write_text(

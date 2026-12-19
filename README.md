@@ -49,28 +49,30 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 
 | Setting | Range | Default |
 |---|---|---|
-| Detail | 24–300 cells on the longer side when Rows is Auto; disabled for fixed Rows | 300 |
-| Effect size | 8–32 | 24 at 1920 px wide, scaled on other screens |
+| Detail | 24–300 cells on the longer side when Rows is Auto; disabled for fixed Rows | 84 |
+| Effect size | 8–32 | 13 at 1920 px wide, scaled on other screens |
 | Sample rate | 16–33 ms | 16 |
-| Smoothness | Fewer glyphs or Thinner stroke | Fewer glyphs |
+| Smoothness | Fewer glyphs or Thinner stroke | Thinner stroke |
 | Contrast | −100–100 | 0, unchanged |
 | Hue | −180–180 degrees | 0, unchanged |
 | Saturation | −100–100 | 0, unchanged |
-| Fit | Keep aspect or Stretched | Keep aspect |
-| Downscale | 20–100 %, only with Keep aspect | 100 % |
-| Rows | 4–300, or auto | auto |
-| Style | Shaded, Edges only, Edges + shading, or Line art | Shaded |
+| Fit | Keep aspect or Stretched | Stretched |
+| Downscale | 20–100 %, only with Keep aspect | 95 % |
+| Rows | 4–300, or auto | 93 |
+| Style | Shaded, Edges only, Edges + shading, or Line art | Edges + shading |
 | Line-art colors | Background color and Edge color, hex or color dialogs | white / black |
-| Glyph set | ASCII ramp, Kanji, Katakana, Hiragana, or Blocks | ASCII ramp |
-| Random glyphs | Vary characters within ten measured ink-coverage bands; disabled for Edges only | off |
-| Partial style | 10 geometric layouts plus Contour ink, Texture mosaic, Heavy strokes, Shadow cut, Highlight cut, Subject spotlight, Directional hatch, Chroma pop | Random mosaic |
+| Glyph set | ASCII ramp, Kanji, Katakana, Hiragana, or Blocks | Kanji |
+| Random glyphs | Vary characters within ten measured ink-coverage bands; disabled for Edges only | on |
+| Partial style | 10 geometric layouts plus Contour ink, Texture mosaic, Heavy strokes, Shadow cut, Highlight cut, Subject spotlight, Directional hatch, Chroma pop | Scattered |
+| Partial rectangles | 4–60 | 60 |
+| Real photo share | 0–100 % | 30 % |
 | Edge threshold | 1–12 edge pixels before a cell takes an edge glyph | 3 |
 | Edge colours | 2–8 flat colours the edges are taken from | 8 |
-| Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave, Fluid | Wave |
+| Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave, Fluid | Glitch |
 | Click shockwave | on or off | on |
-| On battery | Full, 3/4, half, paused | half |
+| On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
-| Image tint | on/off plus a hue 0–359 | off |
+| Image tint | on/off plus a hue 0–359 | on, 172° |
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
 
@@ -100,7 +102,7 @@ Edge threshold controls how much edge a cell needs before it takes an edge glyph
 
 The static detector uses image-relative difference-of-Gaussians hysteresis, adaptive contrast, and a separate one-pixel inner outline for dark, low-variance filled regions; outer-image and tiny portless noise are suppressed. Topology-based N/S/E/W cell crossings keep strokes connected instead of dropping curved cells or isolated chain links. Higher Edge threshold values raise the adaptive contour quantiles. This remains a 2D image-space approximation inspired by [DeCarlo et al., Suggestive Contours for Conveying Shape](https://gfx.cs.princeton.edu/pubs/DeCarlo_2003_SCF/DeCarlo2003.pdf), not the paper's 3D object-space algorithm: a single photo has no mesh normals or radial curvature \(\kappa_r\). It is not the paper's 3D object-space algorithm: a single photo has no mesh normals or radial curvature \(\kappa_r\). Edge threshold still controls contour sensitivity; Edge colours is disabled in Line art and keeps its internal value.
 
-**Line effect** keeps the existing adaptive **Contour (DoG)** detector as default and adds **Sobel Lines**: it runs the vkpaint Sobel-Lines effect directly on the source image (Rec.601 luma, edge-repeat 3×3 Sobel, `edge = clamp(magnitude / 4 × Strength, 0…1)`, strict `edge > Threshold`) and lets the surviving black lines be redrawn with box-drawing glyphs. Only the line mask is used; there is no photo or shading fill. Strength (0–4, default 1.2) and Threshold (0–1, default 0.12) are configurable; the existing Contour threshold is disabled while Sobel Lines is selected. The effect works for static images and line-art video.
+**Line effect** defaults to **Sobel Lines** and keeps the existing adaptive **Contour (DoG)** detector as an option: Sobel Lines runs the vkpaint Sobel-Lines effect directly on the source image (Rec.601 luma, edge-repeat 3×3 Sobel, `edge = clamp(magnitude / 4 × Strength, 0…1)`, strict `edge > Threshold`) and lets the surviving black lines be redrawn with box-drawing glyphs. Only the line mask is used; there is no photo or shading fill. Strength (0–4, default 1.2) and Threshold (0–1, default 0.12) are configurable; the existing Contour threshold is disabled while Sobel Lines is selected. The effect works for static images and line-art video.
 
 **Use glyphs** switches between the existing box-drawing glyph rendering (on, default) and the direct line mask image (off), colored with the existing Edge and Background colors. Direct mode works for static images and video; pointer/particle simulation is intentionally disabled there.
 
@@ -132,7 +134,7 @@ Eight styles analyse the photo instead of using fixed geometry, but only add bou
 
 Partial rectangles controls the mosaic splits, nine times as many Scattered boxes (capped at 450), band count, checkerboard density, or image-analysis grid resolution. Real photo share applies to Random mosaic, Scattered, both band styles, and every image-driven style. For the latter it scales the style's ASCII cap linearly: 100% means no ASCII, 30% targets 75.5–89.5% photo tiles, with feature gates potentially leaving even more, and 0% reaches only the 15–35% cap rather than converting the whole picture. The other fixed layouts disable controls they do not use. **New random layout** rerolls Random mosaic and Scattered only. Image styles make no random calls and use stable row-major tie-breaking; every layout is deterministic across rebuilds and reboots for the same settings and nonce. Pointer effects remain limited to the ASCII boxes.
 
-Contrast, hue, saturation, detail, Rows, Style, Glyph set, and Random glyphs rebuild the ASCII image only after Apply or OK, and only if one of those changed. Shaded is the default. Edges only draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp. Edges + shading keeps those outlines and fills every other cell from the same ramp, so a photo stays recognisable. Edge threshold and Edge colours apply to both edge styles and also rebuild after Apply. Video uses the selected brightness ramp or its random coverage bands. Detail is the cell count of the longer side, not the screen width; 24 gives large glyphs with the aspect kept, 300 the finest raster. Rows anchors the grid to a fixed row count instead: leave it on Auto to follow Detail, or set it so the columns follow the photo ratio and the glyphs get bigger. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Smoothness, effect size, sample rate, and effect color do not rebuild. Fit and Downscale rebuild only when they change the native content pixel size. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Image tint matches the partial conversion's visible hue strength on full static glyphs while the black background stays black; it applies after Apply and does not rebuild the texture. Keep aspect is the current letterbox; the Downscale slider shrinks that letterboxed picture around its centre, so the glyphs get smaller without changing the aspect. Stretched fills the screen and distorts the picture.
+Contrast, hue, saturation, detail, Rows, Style, Glyph set, and Random glyphs rebuild the ASCII image only after Apply or OK, and only if one of those changed. Edges + shading is the default. Edges only draws the borders between a few flat colours with DejaVu box-drawing shapes instead of the brightness ramp. Edges + shading keeps those outlines and fills every other cell from the same ramp, so a photo stays recognisable. Edge threshold and Edge colours apply to both edge styles and also rebuild after Apply. Video uses the selected brightness ramp or its random coverage bands. Detail is the cell count of the longer side, not the screen width; 24 gives large glyphs with the aspect kept, 300 the finest raster. Rows anchors the grid to a fixed row count instead: leave it on Auto to follow Detail, or set it so the columns follow the photo ratio and the glyphs get bigger. The rebuild takes a few seconds. The picture updates in place, so the settings window stays open. Cancel does not rebuild. Smoothness, effect size, sample rate, and effect color do not rebuild. Fit and Downscale rebuild only when they change the native content pixel size. None keeps each moved glyph in its photo color; any hue paints the moved glyphs neon in that hue. Image tint matches the partial conversion's visible hue strength on full static glyphs while the black background stays black; it applies after Apply and does not rebuild the texture. Keep aspect is the current letterbox; the Downscale slider shrinks that letterboxed picture around its centre, so the glyphs get smaller without changing the aspect. Stretched fills the screen and distorts the picture.
 
 ## ⛩ Why the KWin patch
 
