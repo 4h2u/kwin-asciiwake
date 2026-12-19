@@ -623,12 +623,6 @@ Kirigami.FormLayout {
                 GradientStop { position: 1.0; color: root.cfg_MusicColor4 }
             }
         }
-        Label {
-            Layout.fillWidth: true
-            text: "might fry your pc if you have a lot of rows on!"
-            color: "#7a173a"
-            wrapMode: Text.WordWrap
-        }
     }
     Slider {
         id: musicGradientSlider
@@ -674,7 +668,8 @@ Kirigami.FormLayout {
     }
     Label {
         visible: root.cfg_MusicReactive
-        text: "Uses the default output monitor, never the microphone. Canvas line is the center horizontal line, Center is the middle point; Diagonal starts on the main diagonal. Cava gradient and Rainbow color the glyphs with the music; gradient, sensitivity and strength tune the color and vibration."
+        text: "might fry your pc if you have a lot of rows on!"
+        color: "#7a173a"
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

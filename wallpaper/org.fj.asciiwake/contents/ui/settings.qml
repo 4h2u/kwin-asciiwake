@@ -1597,14 +1597,6 @@ Item {
                                 GradientStop { position: 1.0; color: String(settings.MusicColor4 || "#ff337a") }
                             }
                         }
-                        Text {
-                            Layout.fillWidth: true
-                            font.family: root.menuFont
-                            text: "might fry your pc if you have a lot of rows on!"
-                            color: "#7a173a"
-                            font.pixelSize: 11
-                            wrapMode: Text.WordWrap
-                        }
                     }
                     RealSlider {
                         id: musicGradientField
@@ -1639,7 +1631,7 @@ Item {
                         value: Number(settings.MusicStrength || 1)
                         onModified: root.set("MusicStrength", value)
                     }
-                    Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "Center is the middle point with radial falloff. Canvas line starts on the center horizontal line. Cava gradient and Rainbow color the glyphs with the music; audio comes from the default output monitor, not the microphone."; color: "#80656e"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                    Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "might fry your pc if you have a lot of rows on!"; color: "#7a173a"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }
                 Section {
                     title: "Color"
