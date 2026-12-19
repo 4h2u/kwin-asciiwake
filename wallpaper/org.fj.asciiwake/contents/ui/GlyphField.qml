@@ -661,25 +661,25 @@ Item {
     property int musicMode: 0
     property int musicColorMode: 0
     property real musicGradient: 1.0
-    property real musicColorSensitivity: 1.0
+    property real musicColorSensitivity: 1.2
     property real musicVibrationSensitivity: 1.0
-    property real musicColorStrength: 1.0
-    property real musicVibrationStrength: 1.0
-    property real musicSmoothness: 0.0
+    property real musicColorStrength: 1.5
+    property real musicVibrationStrength: 2.0
+    property real musicSmoothness: 0.15
     property real musicVibrateSpeed: 1.0
     property real musicRepelSway: 1.0
     property real musicRepelFalloff: 1.0
     property real musicRippleSpeed: 1.0
     property real musicRippleSpacing: 1.0
     property real musicSwirlSpeed: 1.0
-    property real musicSwirlRadial: 1.0
+    property real musicSwirlRadial: 0.55
     property real musicShakeSpeed: 1.0
     property real musicShakeBeat: 1.0
     property real musicWaveSpeed: 1.0
     property real musicWaveSpacing: 1.0
-    property real musicMosaicSize: 4.0
-    property real musicDynamics: 0.35
-    property real musicBassBoost: 1.35
+    property real musicMosaicSize: 8.0
+    property real musicDynamics: 0.5
+    property real musicBassBoost: 2.2
     property color musicColor1: "#ff3939"
     property color musicColor2: "#0098ff"
     property color musicColor3: "#ff4086"

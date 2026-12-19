@@ -202,52 +202,52 @@ WallpaperItem {
 
     function clampMusicOrigin(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 0
+        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 6
     }
 
     function clampMusicMode(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 0
+        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 4
     }
 
     function clampMosaicSize(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(2, Math.min(8, n)) : 4
+        return isFinite(n) ? Math.max(2, Math.min(8, n)) : 8
     }
 
     function clampMusicColor(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 1
+        return isFinite(n) ? Math.max(0, Math.min(6, n)) : 3
     }
 
     function clampMusicGradient(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 2.0
     }
 
-    function clampMusicSensitivity(v) {
+    function clampMusicSensitivity(v, fallback = 1.0) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : fallback
     }
 
-    function clampMusicStrength(v) {
+    function clampMusicStrength(v, fallback = 1.0) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.2, Math.min(2.5, n)) : 1.0
+        return isFinite(n) ? Math.max(0.2, Math.min(2.5, n)) : fallback
     }
 
     function clampMusicSmoothness(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.0
+        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.15
     }
 
     function clampMusicDynamics(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.35
+        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.5
     }
 
     function clampBassBoost(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.35
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 2.2
     }
 
     function clampMotionSpeed(v) {
@@ -255,9 +255,19 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
     }
 
+    function clampSwirlSpeed(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.5
+    }
+
     function clampMotionAmount(v) {
         var n = Number(v)
         return isFinite(n) ? Math.max(0.0, Math.min(2.0, n)) : 1.0
+    }
+
+    function clampSwirlRadial(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.0, Math.min(2.0, n)) : 0.55
     }
 
     function clampMotionBeat(v) {
@@ -270,7 +280,7 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.6, Math.min(1.5, n)) : 1.0
     }
 
-    function splitMusicValue(name, legacy, clamp) {
+    function splitMusicValue(name, legacy, clamp, fallback) {
         var migrated = root.configuration.MusicSplitMigrated === true
                        || String(root.configuration.MusicSplitMigrated) === "true"
         var modern = root.configuration[name]
@@ -278,7 +288,7 @@ WallpaperItem {
         if (!migrated && old !== undefined && old !== null
                 && Number(old) !== 1.0)
             return clamp(old)
-        return clamp(modern)
+        return modern === undefined || modern === null ? fallback : clamp(modern)
     }
 
     function clampHexColor(v, fallback) {
@@ -575,10 +585,10 @@ WallpaperItem {
             root.configEpoch
             return root.clampMusicGradient(root.configuration.MusicGradient)
         }
-        musicColorSensitivity: { root.configEpoch; return root.splitMusicValue("MusicColorSensitivity", "MusicSensitivity", root.clampMusicSensitivity) }
-        musicVibrationSensitivity: { root.configEpoch; return root.splitMusicValue("MusicVibrationSensitivity", "MusicSensitivity", root.clampMusicSensitivity) }
-        musicColorStrength: { root.configEpoch; return root.splitMusicValue("MusicColorStrength", "MusicStrength", root.clampMusicStrength) }
-        musicVibrationStrength: { root.configEpoch; return root.splitMusicValue("MusicVibrationStrength", "MusicStrength", root.clampMusicStrength) }
+        musicColorSensitivity: { root.configEpoch; return root.splitMusicValue("MusicColorSensitivity", "MusicSensitivity", root.clampMusicSensitivity, 1.2) }
+        musicVibrationSensitivity: { root.configEpoch; return root.splitMusicValue("MusicVibrationSensitivity", "MusicSensitivity", root.clampMusicSensitivity, 1.0) }
+        musicColorStrength: { root.configEpoch; return root.splitMusicValue("MusicColorStrength", "MusicStrength", root.clampMusicStrength, 1.5) }
+        musicVibrationStrength: { root.configEpoch; return root.splitMusicValue("MusicVibrationStrength", "MusicStrength", root.clampMusicStrength, 2.0) }
         musicSmoothness: { root.configEpoch; return root.clampMusicSmoothness(root.configuration.MusicSmoothness) }
         musicDynamics: { root.configEpoch; return root.clampMusicDynamics(root.configuration.MusicDynamics) }
         musicBassBoost: { root.configEpoch; return root.clampBassBoost(root.configuration.MusicBassBoost) }
@@ -587,8 +597,8 @@ WallpaperItem {
         musicRepelFalloff: { root.configEpoch; return root.clampRepelFalloff(root.configuration.MusicRepelFalloff) }
         musicRippleSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicRippleSpeed) }
         musicRippleSpacing: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicRippleSpacing) }
-        musicSwirlSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicSwirlSpeed) }
-        musicSwirlRadial: { root.configEpoch; return root.clampMotionAmount(root.configuration.MusicSwirlRadial) }
+        musicSwirlSpeed: { root.configEpoch; return root.clampSwirlSpeed(root.configuration.MusicSwirlSpeed) }
+        musicSwirlRadial: { root.configEpoch; return root.clampSwirlRadial(root.configuration.MusicSwirlRadial) }
         musicShakeSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicShakeSpeed) }
         musicShakeBeat: { root.configEpoch; return root.clampMotionBeat(root.configuration.MusicShakeBeat) }
         musicWaveSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicWaveSpeed) }

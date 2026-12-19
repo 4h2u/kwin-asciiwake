@@ -76,19 +76,19 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Vibrate speed | 0.5–2.5× phase rate | 1.0 |
 | Repel sway / falloff | 0–2× sway, 0.6–1.5× reach | 1.0 each |
 | Ripple speed / spacing | 0.5–2.5× time rate and distance phase | 1.0 each |
-| Swirl speed / radial | 0.5–2.5× phase, 0–2× radial component | 1.5 / 1.0 |
+| Swirl speed / radial | 0.5–2.5× phase, 0–2× radial component | 1.5 / 0.55 |
 | Shake speed / beat | 0.5–2.5× phase rate, 0–1 beat envelope | 1.0 each |
 | Wave speed / spacing | 0.5–2.5× time rate and distance phase | 1.0 each |
-| Mosaic size | 2–8 cells per random-direction block | 4 |
+| Mosaic size | 2–8 cells per random-direction block | 8 |
 | Music colors | Off, Cava gradient, Rainbow, Bands, Dominant, Aurora, Pulse | Bands |
 | Music gradient | 0.25–3.0 color gradient width | 2.0 |
-| Color sensitivity | 0.25–3.0, additive color response only | 1.25 |
-| Vibration sensitivity | 0.25–3.0, selected music motion response only | 1.35 |
+| Color sensitivity | 0.25–3.0, additive color response only | 1.2 |
+| Vibration sensitivity | 0.25–3.0, selected music motion response only | 1.0 |
 | Color strength | 0.2–2.5, additive color light only | 1.5 |
-| Vibration strength | 0.2–2.5, selected music motion only | 1.05 |
-| Music smoothness | 0–1 time-based analog attack/release; 0 is direct | 0.3 |
-| Dynamics | 0–1 loud/quiet contrast, `level^(1+dynamics)`; 0 is identity | 0.35 |
-| Bass boost | 0.5–2.5× low-band visual weight after dynamics | 1.35 |
+| Vibration strength | 0.2–2.5, selected music motion only | 2.0 |
+| Music smoothness | 0–1 time-based analog attack/release; 0 is direct | 0.15 |
+| Dynamics | 0–1 loud/quiet contrast, `level^(1+dynamics)`; 0 is identity | 0.5 |
+| Bass boost | 0.5–2.5× low-band visual weight after dynamics | 2.2 |
 | Gradient colors | four color stops for Cava gradient | #ff3939, #0098ff, #ff4086, #a433ff |
 | On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
@@ -113,6 +113,18 @@ Each effect exposes only its own controls while Music reactive is enabled: speed
 **Music colors** adds additive coloring: `Off`, `Cava gradient`, `Rainbow`, or `Bands`. The music light is added to glyph ink while the black background and black source cells stay black; it does not replace the existing photo/ink color or the image tint. The color follows sound level and beat, is strongest near the selected Beat origin, and falls off with distance. **Music gradient** changes how many color bands span the picture (0.25–3.0). **Color sensitivity** and **Color strength** affect only additive color; **Vibration sensitivity** and **Vibration strength** affect only music motion (all modes), including its conservative search radius. **Music smoothness** (0–1) applies a wall-clock one-pole filter once per audio packet, smoothing analog attack/release without delaying beats; 0 preserves the direct response. **Music dynamics** expands the visual loud/quiet contrast after smoothing, and **Bass boost** raises the low band before the additive color/motion paths; above 0.6 a soft knee keeps headroom so strong and extremely strong signals remain distinguishable instead of clipping to the same value. **Gradient color 1–4** choose the four stops of the Cava gradient individually; Rainbow ignores these stops. The **Gradient preview** row is collapsible, starts collapsed, and shows the selected stops vertically. At the bottom of the Music section is the warning `might fry your pc if you have a lot of rows on!`.
 
 **Dynamics** expands loud/quiet contrast after smoothing with `x^(1+dynamics)` for level, low, mid, and high; 0 is identity. **Bass boost** then scales only the low visual band and clamps it to 1. It does not scale the beat pulse, beat detector, or sensitivity a second time. For bass visibility, the production analyzer uses `0.65*max(lowBars) + 0.35*RMS(lowBars)` while spectral flux continues to use the unmodified bars. Both controls apply once per audio packet, preserve Pulse-only behavior, and leave old configurations working with their defaults.
+
+### Music presets
+
+Both settings UIs offer a compact **Music preset** selector while Music reactive is enabled. Choosing a preset updates the music values immediately but changes nothing on disk until **Apply** is pressed; it does not start a conversion or restart anything. **MusicColor1–4 and MusicReactive are never overwritten**, and subsequent slider edits work normally.
+
+- **Balanced:** Bands + Shake + Center, Gradient 2.0, Color/Vibration sensitivity 1.2/1.0, Color/Vibration strength 1.5/2.0, Smoothness 0.15, Dynamics 0.5, Bass boost 2.2, and the promoted mode defaults (Swirl speed 1.5, Swirl radial 0.55, Mosaic size 8).
+- **Bass Focus:** Bands + Shake + Center, sensitivity 1.1/1.0, strength 1.3/1.8, Smoothness 0.12, Dynamics 0.35, Bass boost 2.1.
+- **EDM Pulse:** Pulse + Ripple + Center, sensitivity 1.15/1.0, strength 1.6/1.8, Smoothness 0.08, Dynamics 0.3, Bass boost 1.5, Ripple speed 1.2.
+- **Ambient:** Aurora + Swirl + Center, Gradient 1.7, sensitivity 1.0/0.8, strength 1.0/1.0, Smoothness 0.45, Dynamics 0.25, Bass boost 1.0, Swirl speed 1.2, Swirl radial 0.6.
+- **Mosaic Labyrinth:** Bands + Mosaic + Center, sensitivity 1.2/1.0, strength 1.4/1.7, Smoothness 0.2, Dynamics 0.4, Bass boost 1.6, Mosaic size 4.
+
+The default table and **Balanced** use the same promoted values, so a fresh configuration has no preset migration. Other presets reset mode-specific controls to the promoted defaults before applying their own exceptions.
 
 **Bands** is an additional additive color mode. `MusicColor1` is the Low/Bass color, `MusicColor2` is Mid, `MusicColor3` is High, and `MusicColor4` is the Beat pulse accent. Their raw band levels are mixed additively, then use the same Beat origin, falloff, Color sensitivity, and Color strength as the other modes. Black background and black source cells remain black. In Bands the four color pickers and optional preview are labeled as band colors, while **Music gradient** is hidden because it is unused. The Off/Cava/Rainbow behavior is unchanged; defaults are listed in the table above.
 

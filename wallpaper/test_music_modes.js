@@ -16,8 +16,8 @@ function mosaicDirection(col, row, size = 4) {
 function modeOffset(mode, origin, col, row, strength = 1, sensitivity = 1, controls = {}) {
     const c = Object.assign({
         vibrateSpeed: 1, repelSway: 1, repelFalloff: 1,
-        rippleSpeed: 1, rippleSpacing: 1, swirlSpeed: 1, swirlRadial: 1,
-        shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1, mosaicSize: 4,
+        rippleSpeed: 1, rippleSpacing: 1, swirlSpeed: 1.5, swirlRadial: 0.55,
+        shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1, mosaicSize: 8,
     }, controls)
     const level = Math.min(1, 0.4 * sensitivity)
     const low = Math.min(1, 0.3 * sensitivity)
@@ -86,7 +86,7 @@ function close(actual, expected) {
 const positions = [[0, 4, 0], [1, 4, 0], [2, 4, 8], [3, 0, 4], [4, 8, 4], [5, 0, 0], [6, 8, 8]]
 const expected = {
     2: [[0.000000, 0.053357], [0.000000, -0.170388], [0.000000, 0.266893], [-0.199190, 0.000000], [0.238439, 0.000000], [-0.106480, 0.106480], [-0.056365, -0.056365]],
-    3: [[0.124237, -0.031532], [-0.791587, 0.200908], [1.125084, 0.111235], [0.173608, 0.835063], [-0.019823, -1.037232], [0.715683, 0.479103], [-0.033846, 0.051929]],
+    3: [[0.137552, 0.014622], [-0.876425, -0.093165], [1.097832, -0.071828], [0.003239, 0.799076], [-0.110323, -1.071069], [0.653469, 0.810137], [-0.057812, 0.046317]],
     4: [[-0.072198, 0.075829], [-0.460020, 0.483150], [-0.255221, -0.425995], [0.517118, -0.554529], [0.577328, 0.293171], [0.527139, 0.115361], [0.042020, 0.020805]],
     5: [[-0.017936, 0.000000], [-0.973326, 0.000000], [0.905720, 0.000000], [0.000000, 0.954443], [0.000000, -0.926944], [0.696978, 0.696978], [0.049815, -0.049815]],
 }
@@ -100,8 +100,8 @@ const normal = modeOffset(2, 6, 8, 8)
 const strong = modeOffset(2, 6, 8, 8, 2, 1)
 assert.ok(Math.abs(strong[0] / normal[0] - 2) < 0.01)
 const identity = { vibrateSpeed: 1, repelSway: 1, repelFalloff: 1,
-    rippleSpeed: 1, rippleSpacing: 1, swirlSpeed: 1, swirlRadial: 1,
-    shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1, mosaicSize: 4 }
+    rippleSpeed: 1, rippleSpacing: 1, swirlSpeed: 1.5, swirlRadial: 0.55,
+    shakeSpeed: 1, shakeBeat: 1, waveSpeed: 1, waveSpacing: 1, mosaicSize: 8 }
 for (let mode = 0; mode <= 6; ++mode) {
     const base = modeOffset(mode, 6, 8, 8)
     const withDefaults = modeOffset(mode, 6, 8, 8, 1, 1, identity)
@@ -169,4 +169,5 @@ assert.strictEqual(context.clampMusicMode(7), 6)
 assert.strictEqual(context.clampMosaicSize(1), 2)
 assert.strictEqual(context.clampMosaicSize(4), 4)
 assert.strictEqual(context.clampMosaicSize(9), 8)
+assert.strictEqual(context.clampMosaicSize("invalid"), 8)
 console.log("All music-mode fixtures plus Mosaic block, falloff, size and clamp checks OK")

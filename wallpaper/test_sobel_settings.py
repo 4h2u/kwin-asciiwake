@@ -47,18 +47,19 @@ def main() -> int:
     assert DEFAULTS["MusicGradient"] == 2.0
     assert DEFAULTS["MusicSensitivity"] == 1.0
     assert DEFAULTS["MusicStrength"] == 1.0
-    assert DEFAULTS["MusicColorSensitivity"] == 1.25
-    assert DEFAULTS["MusicVibrationSensitivity"] == 1.35
+    assert DEFAULTS["MusicColorSensitivity"] == 1.2
+    assert DEFAULTS["MusicVibrationSensitivity"] == 1.0
     assert DEFAULTS["MusicColorStrength"] == 1.5
-    assert DEFAULTS["MusicVibrationStrength"] == 1.05
-    assert DEFAULTS["MusicSmoothness"] == 0.3
+    assert DEFAULTS["MusicVibrationStrength"] == 2.0
+    assert DEFAULTS["MusicSmoothness"] == 0.15
     assert DEFAULTS["MusicSplitMigrated"] is False
-    assert DEFAULTS["MusicDynamics"] == 0.35
-    assert DEFAULTS["MusicBassBoost"] == 1.35
-    assert DEFAULTS["MusicMosaicSize"] == 4.0
+    assert DEFAULTS["MusicDynamics"] == 0.5
+    assert DEFAULTS["MusicBassBoost"] == 2.2
+    assert DEFAULTS["MusicMosaicSize"] == 8.0
+    assert DEFAULTS["MusicSwirlRadial"] == 0.55
     for key in ("MusicVibrateSpeed", "MusicRepelSway", "MusicRepelFalloff",
                 "MusicRippleSpeed", "MusicRippleSpacing",
-                "MusicSwirlRadial", "MusicShakeSpeed", "MusicShakeBeat",
+                "MusicShakeSpeed", "MusicShakeBeat",
                 "MusicWaveSpeed", "MusicWaveSpacing"):
         assert DEFAULTS[key] == 1.0, key
     assert DEFAULTS["MusicSwirlSpeed"] == 1.5
@@ -99,7 +100,7 @@ def main() -> int:
         assert saved["MusicVibrationSensitivity"] == 2.0
         assert saved["MusicColorStrength"] == 1.25
         assert saved["MusicVibrationStrength"] == 1.25
-        assert saved["MusicSmoothness"] == 0.3
+        assert saved["MusicSmoothness"] == 0.15
         assert saved["MusicSplitMigrated"] is False
 
         config.write_text(

@@ -64,6 +64,50 @@ Item {
         settings[key] = value
         commit()
     }
+    property string musicPresetName: ""
+    function musicPresetValues(name) {
+        var values = {
+            MusicColor: 3, MusicMode: 4, MusicOrigin: 6, MusicGradient: 2.0,
+            MusicColorSensitivity: 1.2, MusicVibrationSensitivity: 1.0,
+            MusicColorStrength: 1.5, MusicVibrationStrength: 2.0,
+            MusicSmoothness: 0.15, MusicDynamics: 0.5, MusicBassBoost: 2.2,
+            MusicVibrateSpeed: 1.0, MusicRepelSway: 1.0, MusicRepelFalloff: 1.0,
+            MusicRippleSpeed: 1.0, MusicRippleSpacing: 1.0,
+            MusicSwirlSpeed: 1.5, MusicSwirlRadial: 0.55,
+            MusicShakeSpeed: 1.0, MusicShakeBeat: 1.0,
+            MusicWaveSpeed: 1.0, MusicWaveSpacing: 1.0, MusicMosaicSize: 8.0
+        }
+        if (name === "Bass Focus") {
+            values.MusicColorSensitivity = 1.1; values.MusicColorStrength = 1.3
+            values.MusicVibrationStrength = 1.8; values.MusicSmoothness = 0.12
+            values.MusicDynamics = 0.35; values.MusicBassBoost = 2.1
+        } else if (name === "EDM Pulse") {
+            values.MusicColor = 6; values.MusicMode = 2
+            values.MusicColorSensitivity = 1.15; values.MusicColorStrength = 1.6
+            values.MusicVibrationStrength = 1.8; values.MusicSmoothness = 0.08
+            values.MusicDynamics = 0.3; values.MusicBassBoost = 1.5
+            values.MusicRippleSpeed = 1.2
+        } else if (name === "Ambient") {
+            values.MusicColor = 5; values.MusicMode = 3; values.MusicGradient = 1.7
+            values.MusicColorSensitivity = 1.0; values.MusicVibrationSensitivity = 0.8
+            values.MusicColorStrength = 1.0; values.MusicVibrationStrength = 1.0
+            values.MusicSmoothness = 0.45; values.MusicDynamics = 0.25
+            values.MusicBassBoost = 1.0; values.MusicSwirlSpeed = 1.2
+            values.MusicSwirlRadial = 0.6
+        } else if (name === "Mosaic Labyrinth") {
+            values.MusicMode = 6; values.MusicColorStrength = 1.4
+            values.MusicVibrationStrength = 1.7; values.MusicSmoothness = 0.2
+            values.MusicDynamics = 0.4; values.MusicBassBoost = 1.6
+            values.MusicMosaicSize = 4
+        }
+        return values
+    }
+    function applyMusicPreset(name) {
+        musicPresetName = name
+        var values = musicPresetValues(name)
+        for (var key in values)
+            root.set(key, values[key])
+    }
     function choosePath(file) { return decodeURIComponent(file.toString().replace(/^file:\/\//, "")) }
     function openColorPicker(title, value, target) {
         colorPicker.openValue(title, value, target)
@@ -387,6 +431,50 @@ Item {
         musicReactiveCheck.clicked()
         if (settings.MusicReactive !== true || !musicOriginChoice.visible || !musicModeChoice.visible)
             throw new Error("music reactive activation mismatch")
+        root.set("MusicColor1", "#010203")
+        root.set("MusicColor2", "#040506")
+        root.set("MusicColor3", "#070809")
+        root.set("MusicColor4", "#0a0b0c")
+        var presetNames = ["Balanced", "Bass Focus", "EDM Pulse", "Ambient", "Mosaic Labyrinth"]
+        for (var presetIndex = 0; presetIndex < presetNames.length; ++presetIndex) {
+            var presetName = presetNames[presetIndex]
+            musicPresetChoice.currentIndex = presetIndex + 1
+            musicPresetChoice.activated(presetIndex + 1)
+            var expected = root.musicPresetValues(presetName)
+            for (var key in expected)
+                if (settings[key] !== expected[key])
+                    throw new Error("music preset " + presetName + " mismatch at " + key)
+            if (settings.MusicColor1 !== "#010203" || settings.MusicColor2 !== "#040506"
+                    || settings.MusicColor3 !== "#070809" || settings.MusicColor4 !== "#0a0b0c")
+                throw new Error("music preset changed palette at " + presetName)
+            if (presetName === "Balanced" && (settings.MusicColorSensitivity !== 1.2
+                    || settings.MusicVibrationSensitivity !== 1.0
+                    || settings.MusicColorStrength !== 1.5
+                    || settings.MusicVibrationStrength !== 2.0
+                    || settings.MusicSmoothness !== 0.15 || settings.MusicDynamics !== 0.5
+                    || settings.MusicBassBoost !== 2.2 || settings.MusicSwirlRadial !== 0.55
+                    || settings.MusicMosaicSize !== 8))
+                throw new Error("Balanced preset does not match promoted defaults")
+            if (presetName === "EDM Pulse" && (settings.MusicRippleSpeed !== 1.2
+                    || !musicRippleSpeedField.visible || !musicRippleSpacingField.visible))
+                throw new Error("EDM Pulse controls/visibility mismatch")
+            if (presetName === "Ambient" && (settings.MusicSwirlSpeed !== 1.2
+                    || settings.MusicSwirlRadial !== 0.6 || !musicSwirlSpeedField.visible))
+                throw new Error("Ambient controls/visibility mismatch")
+            if (presetName === "Mosaic Labyrinth" && (settings.MusicMosaicSize !== 4
+                    || !musicMosaicSizeField.visible))
+                throw new Error("Mosaic Labyrinth controls/visibility mismatch")
+            if (!backend.save(JSON.stringify(settings)))
+                throw new Error("music preset save failed at " + presetName)
+            var presetSaved = JSON.parse(backend.readSaved())
+            if (presetSaved.MusicColor !== expected.MusicColor
+                    || presetSaved.MusicMode !== expected.MusicMode
+                    || presetSaved.MusicDynamics !== expected.MusicDynamics
+                    || presetSaved.MusicBassBoost !== expected.MusicBassBoost
+                    || presetSaved.MusicColor1 !== "#010203" || presetSaved.MusicColor2 !== "#040506"
+                    || presetSaved.MusicColor3 !== "#070809" || presetSaved.MusicColor4 !== "#0a0b0c")
+                throw new Error("saved music preset mismatch at " + presetName)
+        }
         musicOriginChoice.currentIndex = 3
         musicOriginChoice.activated(3)
         musicModeChoice.currentIndex = 1
@@ -1629,6 +1717,16 @@ Item {
                     Check { id: musicReactiveCheck; objectName: "MusicReactiveCheck"; text: "Music reactive (system output)"; checked: settings.MusicReactive; onClicked: root.set("MusicReactive", !settings.MusicReactive) }
                     RowLayout {
                         visible: settings.MusicReactive === true
+                        Label { font.family: root.menuFont; text: "Music preset"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice {
+                            id: musicPresetChoice
+                            model: ["Music preset", "Balanced", "Bass Focus", "EDM Pulse", "Ambient", "Mosaic Labyrinth"]
+                            currentIndex: 0
+                            onActivated: if (currentIndex > 0) root.applyMusicPreset(model[currentIndex])
+                        }
+                    }
+                    RowLayout {
+                        visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Beat origin"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Choice { id: musicOriginChoice; objectName: "MusicOriginChoice"; model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal", "Center"]; currentIndex: Number(settings.MusicOrigin); onActivated: root.set("MusicOrigin", currentIndex) }
                     }
@@ -1766,7 +1864,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Color sensitivity"
                         from: 0.25; to: 3.0; stepSize: 0.05
-                        value: Number(settings.MusicColorSensitivity || 1.25)
+                        value: Number(settings.MusicColorSensitivity || 1.2)
                         onModified: root.set("MusicColorSensitivity", value)
                     }
                     RealSlider {
@@ -1774,7 +1872,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Vibration sensitivity"
                         from: 0.25; to: 3.0; stepSize: 0.05
-                        value: Number(settings.MusicVibrationSensitivity || 1.35)
+                        value: Number(settings.MusicVibrationSensitivity || 1.0)
                         onModified: root.set("MusicVibrationSensitivity", value)
                     }
                     RealSlider {
@@ -1790,7 +1888,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Vibration strength"
                         from: 0.2; to: 2.5; stepSize: 0.05
-                        value: Number(settings.MusicVibrationStrength || 1.05)
+                        value: Number(settings.MusicVibrationStrength || 2.0)
                         onModified: root.set("MusicVibrationStrength", value)
                     }
                     RealSlider {
@@ -1798,7 +1896,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Music smoothness"
                         from: 0; to: 1; stepSize: 0.05
-                        value: Number(settings.MusicSmoothness || 0.3)
+                        value: Number(settings.MusicSmoothness || 0.15)
                         onModified: root.set("MusicSmoothness", value)
                     }
                     RealSlider {
@@ -1806,7 +1904,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Dynamics"
                         from: 0; to: 1; stepSize: 0.05
-                        value: settings.MusicDynamics === undefined ? 0.35 : Number(settings.MusicDynamics)
+                        value: settings.MusicDynamics === undefined ? 0.5 : Number(settings.MusicDynamics)
                         onModified: root.set("MusicDynamics", value)
                     }
                     RealSlider {
@@ -1814,7 +1912,7 @@ Item {
                         visible: settings.MusicReactive === true
                         label: "Bass boost"
                         from: 0.5; to: 2.5; stepSize: 0.05
-                        value: Number(settings.MusicBassBoost || 1.35)
+                        value: Number(settings.MusicBassBoost || 2.2)
                         onModified: root.set("MusicBassBoost", value)
                     }
                     RealSlider {
@@ -1870,7 +1968,7 @@ Item {
                         visible: settings.MusicReactive === true && Number(settings.MusicMode) === 3
                         label: "Swirl radial"
                         from: 0; to: 2; stepSize: 0.05
-                        value: settings.MusicSwirlRadial === undefined ? 1.0 : Number(settings.MusicSwirlRadial)
+                        value: settings.MusicSwirlRadial === undefined ? 0.55 : Number(settings.MusicSwirlRadial)
                         onModified: root.set("MusicSwirlRadial", value)
                     }
                     RealSlider {
@@ -1910,7 +2008,7 @@ Item {
                         visible: settings.MusicReactive === true && Number(settings.MusicMode) === 6
                         label: "Mosaic size"
                         from: 2; to: 8; stepSize: 1
-                        value: Number(settings.MusicMosaicSize || 4)
+                        value: Number(settings.MusicMosaicSize || 8)
                         onModified: root.set("MusicMosaicSize", value)
                     }
                     Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "might fry your pc if you have a lot of rows on!"; color: "#7a173a"; wrapMode: Text.WordWrap; Layout.fillWidth: true }

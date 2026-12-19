@@ -28,7 +28,7 @@ assert.ok(field.includes("ctx.fillRect(wc, wr, 1, 1)"))
 assert.ok(!field.includes("putImageData(imageData"))
 
 // Execute the real QML JS function with a minimal property harness.
-const start = field.indexOf("    function applyAudio(audio)")
+const start = field.indexOf("    function softMusicLevel(value)")
 const end = field.indexOf("    function fluidPower()", start)
 assert.ok(start >= 0 && end > start)
 const context = {

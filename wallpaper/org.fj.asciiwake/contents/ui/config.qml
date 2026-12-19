@@ -34,13 +34,13 @@ Kirigami.FormLayout {
     // first Plasma-config Apply overwrites the new sliders with 1.0 defaults.
     property real cfg_MusicSensitivity: 1.0
     property real cfg_MusicStrength: 1.0
-    property real cfg_MusicColorSensitivity: 1.25
-    property real cfg_MusicVibrationSensitivity: 1.35
+    property real cfg_MusicColorSensitivity: 1.2
+    property real cfg_MusicVibrationSensitivity: 1.0
     property real cfg_MusicColorStrength: 1.5
-    property real cfg_MusicVibrationStrength: 1.05
-    property real cfg_MusicSmoothness: 0.3
-    property real cfg_MusicDynamics: 0.35
-    property real cfg_MusicBassBoost: 1.35
+    property real cfg_MusicVibrationStrength: 2.0
+    property real cfg_MusicSmoothness: 0.15
+    property real cfg_MusicDynamics: 0.5
+    property real cfg_MusicBassBoost: 2.2
     property bool cfg_MusicSplitMigrated: false
     property bool showMusicControlsInfo: false
     property real cfg_MusicVibrateSpeed: 1.0
@@ -49,16 +49,50 @@ Kirigami.FormLayout {
     property real cfg_MusicRippleSpeed: 1.0
     property real cfg_MusicRippleSpacing: 1.0
     property real cfg_MusicSwirlSpeed: 1.5
-    property real cfg_MusicSwirlRadial: 1.0
+    property real cfg_MusicSwirlRadial: 0.55
     property real cfg_MusicShakeSpeed: 1.0
     property real cfg_MusicShakeBeat: 1.0
     property real cfg_MusicWaveSpeed: 1.0
     property real cfg_MusicWaveSpacing: 1.0
-    property real cfg_MusicMosaicSize: 4.0
+    property real cfg_MusicMosaicSize: 8.0
     property string cfg_MusicColor1: "#ff3939"
     property string cfg_MusicColor2: "#0098ff"
     property string cfg_MusicColor3: "#ff4086"
     property string cfg_MusicColor4: "#a433ff"
+
+    function applyMusicPreset(name) {
+        cfg_MusicColor = 3; cfg_MusicMode = 4; cfg_MusicOrigin = 6; cfg_MusicGradient = 2.0
+        cfg_MusicColorSensitivity = 1.2; cfg_MusicVibrationSensitivity = 1.0
+        cfg_MusicColorStrength = 1.5; cfg_MusicVibrationStrength = 2.0
+        cfg_MusicSmoothness = 0.15; cfg_MusicDynamics = 0.5; cfg_MusicBassBoost = 2.2
+        cfg_MusicVibrateSpeed = 1.0; cfg_MusicRepelSway = 1.0; cfg_MusicRepelFalloff = 1.0
+        cfg_MusicRippleSpeed = 1.0; cfg_MusicRippleSpacing = 1.0
+        cfg_MusicSwirlSpeed = 1.5; cfg_MusicSwirlRadial = 0.55
+        cfg_MusicShakeSpeed = 1.0; cfg_MusicShakeBeat = 1.0
+        cfg_MusicWaveSpeed = 1.0; cfg_MusicWaveSpacing = 1.0; cfg_MusicMosaicSize = 8.0
+        if (name === "Bass Focus") {
+            cfg_MusicColorSensitivity = 1.1; cfg_MusicColorStrength = 1.3
+            cfg_MusicVibrationStrength = 1.8; cfg_MusicSmoothness = 0.12
+            cfg_MusicDynamics = 0.35; cfg_MusicBassBoost = 2.1
+        } else if (name === "EDM Pulse") {
+            cfg_MusicColor = 6; cfg_MusicMode = 2
+            cfg_MusicColorSensitivity = 1.15; cfg_MusicColorStrength = 1.6
+            cfg_MusicVibrationStrength = 1.8; cfg_MusicSmoothness = 0.08
+            cfg_MusicDynamics = 0.3; cfg_MusicBassBoost = 1.5
+            cfg_MusicRippleSpeed = 1.2
+        } else if (name === "Ambient") {
+            cfg_MusicColor = 5; cfg_MusicMode = 3; cfg_MusicGradient = 1.7
+            cfg_MusicColorSensitivity = 1.0; cfg_MusicVibrationSensitivity = 0.8
+            cfg_MusicColorStrength = 1.0; cfg_MusicVibrationStrength = 1.0
+            cfg_MusicSmoothness = 0.45; cfg_MusicDynamics = 0.25
+            cfg_MusicBassBoost = 1.0; cfg_MusicSwirlSpeed = 1.2; cfg_MusicSwirlRadial = 0.6
+        } else if (name === "Mosaic Labyrinth") {
+            cfg_MusicMode = 6; cfg_MusicColorStrength = 1.4
+            cfg_MusicVibrationStrength = 1.7; cfg_MusicSmoothness = 0.2
+            cfg_MusicDynamics = 0.4; cfg_MusicBassBoost = 1.6; cfg_MusicMosaicSize = 4
+        }
+        cfg_MusicSplitMigrated = true
+    }
 
     Component.onCompleted: {
         if (!cfg_MusicSplitMigrated) {
@@ -535,6 +569,14 @@ Kirigami.FormLayout {
         text: "Music reactive (system output)"
         checked: root.cfg_MusicReactive
         onClicked: root.cfg_MusicReactive = checked
+    }
+    ComboBox {
+        id: musicPresetBox
+        Kirigami.FormData.label: "Music preset:"
+        visible: root.cfg_MusicReactive
+        model: ["Music preset", "Balanced", "Bass Focus", "EDM Pulse", "Ambient", "Mosaic Labyrinth"]
+        currentIndex: 0
+        onActivated: if (currentIndex > 0) root.applyMusicPreset(model[currentIndex])
     }
     ComboBox {
         id: musicOriginBox

@@ -162,13 +162,13 @@
       <label>Music color and vibration strength</label>
       <default>1.0</default>
     </entry>
-    <entry name="MusicColorSensitivity" type="Double"><default>1.25</default></entry>
-    <entry name="MusicVibrationSensitivity" type="Double"><default>1.35</default></entry>
+    <entry name="MusicColorSensitivity" type="Double"><default>1.2</default></entry>
+    <entry name="MusicVibrationSensitivity" type="Double"><default>1.0</default></entry>
     <entry name="MusicColorStrength" type="Double"><default>1.5</default></entry>
-    <entry name="MusicVibrationStrength" type="Double"><default>1.05</default></entry>
-    <entry name="MusicSmoothness" type="Double"><default>0.3</default></entry>
-    <entry name="MusicDynamics" type="Double"><default>0.35</default></entry>
-    <entry name="MusicBassBoost" type="Double"><default>1.35</default></entry>
+    <entry name="MusicVibrationStrength" type="Double"><default>2.0</default></entry>
+    <entry name="MusicSmoothness" type="Double"><default>0.15</default></entry>
+    <entry name="MusicDynamics" type="Double"><default>0.5</default></entry>
+    <entry name="MusicBassBoost" type="Double"><default>2.2</default></entry>
     <entry name="MusicSplitMigrated" type="Bool"><default>false</default></entry>
     <entry name="MusicVibrateSpeed" type="Double"><default>1.0</default></entry>
     <entry name="MusicRepelSway" type="Double"><default>1.0</default></entry>
@@ -176,12 +176,12 @@
     <entry name="MusicRippleSpeed" type="Double"><default>1.0</default></entry>
     <entry name="MusicRippleSpacing" type="Double"><default>1.0</default></entry>
     <entry name="MusicSwirlSpeed" type="Double"><default>1.5</default></entry>
-    <entry name="MusicSwirlRadial" type="Double"><default>1.0</default></entry>
+    <entry name="MusicSwirlRadial" type="Double"><default>0.55</default></entry>
     <entry name="MusicShakeSpeed" type="Double"><default>1.0</default></entry>
     <entry name="MusicShakeBeat" type="Double"><default>1.0</default></entry>
     <entry name="MusicWaveSpeed" type="Double"><default>1.0</default></entry>
     <entry name="MusicWaveSpacing" type="Double"><default>1.0</default></entry>
-    <entry name="MusicMosaicSize" type="Double"><default>4.0</default></entry>
+    <entry name="MusicMosaicSize" type="Double"><default>8.0</default></entry>
     <entry name="MusicColor1" type="String"><default>#ff3939</default></entry>
     <entry name="MusicColor2" type="String"><default>#0098ff</default></entry>
     <entry name="MusicColor3" type="String"><default>#ff4086</default></entry>
