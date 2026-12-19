@@ -147,7 +147,7 @@
       <default>4</default>
     </entry>
     <entry name="MusicColor" type="Int">
-      <label>Music color mode, 0 Off, 1 Cava gradient, 2 Rainbow, 3 Bands</label>
+      <label>Music color mode, 0 Off, 1 Cava gradient, 2 Rainbow, 3 Bands, 4 Dominant, 5 Aurora, 6 Pulse</label>
       <default>3</default>
     </entry>
     <entry name="MusicGradient" type="Double">

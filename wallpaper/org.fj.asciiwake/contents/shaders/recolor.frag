@@ -120,7 +120,7 @@ vec3 cavaGradient(float t) {
     return mix(c2, c3, (t - 0.666) / 0.334);
 }
 vec3 musicColorAt(vec2 cell) {
-    if (musicColorMode > 2.5) {
+    if (musicColorMode > 2.5 && musicColorMode < 3.5) {
         // Bands: raw Bass/Mid/High/Beat palette. Color sensitivity and strength
         // are applied once by the shared additive light path.
         float bandLow = clamp(audioLow, 0.0, 1.0);
@@ -130,18 +130,51 @@ vec3 musicColorAt(vec2 cell) {
         return musicColor1.rgb * bandLow + musicColor2.rgb * bandMid
              + musicColor3.rgb * bandHigh + musicColor4.rgb * bandPulse;
     }
+    if (musicColorMode > 3.5 && musicColorMode < 4.5) {
+        // Dominant: squared, normalized band weights form a convex palette.
+        float low = clamp(audioLow, 0.0, 1.0);
+        float mid = clamp(audioMid, 0.0, 1.0);
+        float high = clamp(audioHigh, 0.0, 1.0);
+        float pulse = clamp(audioPulse, 0.0, 1.0);
+        vec4 weights = vec4(low * low, mid * mid, high * high, pulse * pulse);
+        float total = dot(weights, vec4(1.0));
+        if (total < 0.0001)
+            return vec3(0.0);
+        return (musicColor1.rgb * weights.x + musicColor2.rgb * weights.y
+              + musicColor3.rgb * weights.z + musicColor4.rgb * weights.w) / total;
+    }
     vec2 uv = clamp(cell / max(grid - vec2(1.0), vec2(1.0)), 0.0, 1.0);
     float nx = uv.x;
     float ny = uv.y;
     float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     float colorPulse = clamp(audioPulse * musicColorSensitivity, 0.0, 1.0);
     float colorHigh = clamp(audioHigh * musicColorSensitivity, 0.0, 1.0);
-    if (musicColorMode > 1.5) {
+    if (musicColorMode > 1.5 && musicColorMode < 2.5) {
         float grad = clamp(musicGradient, 0.25, 3.0);
         float hue = 190.0 + (160.0 * nx + 70.0 * ny) * grad
                   + audioTime * 100.0 + colorPulse * 80.0
                   + 18.0 * fastSin(audioTime * 5.0 + h * 6.283);
         return neonHue(mod(hue, 360.0));
+    }
+    if (musicColorMode > 4.5 && musicColorMode < 5.5) {
+        // Aurora: two slow domain-warp waves, with gradient-controlled density.
+        float density = clamp(musicGradient, 0.25, 3.0);
+        float w1 = fastSin((nx * 2.3 + ny * 1.4) * density
+                          + audioTime * 0.70 + audioLow * 1.8);
+        float w2 = fastCos((nx * -1.6 + ny * 2.1) * density
+                          - audioTime * 0.55 + audioMid * 2.0);
+        float field = (nx * 1.2 + ny * 1.4) * density
+                    + 0.22 * (w1 + w2) + audioTime * 0.18
+                    + audioHigh * 0.35 + audioPulse * 0.50;
+        return cavaGradient(fract(field));
+    }
+    if (musicColorMode > 5.5) {
+        // Pulse: spatial palette/shift only. Brightness and activation are
+        // pulse-only in colorActive/musicStrength; no level/low leakage.
+        float grad = clamp(musicGradient, 0.25, 3.0);
+        float g = fract((nx * 1.35 + ny * 0.90) * grad
+                      + colorPulse * 0.45 + 0.035 * h);
+        return cavaGradient(g);
     }
     float grad = clamp(musicGradient, 0.25, 3.0);
     float g = fract((nx * 1.35 + ny * 0.90) * grad
@@ -177,12 +210,17 @@ float musicStrength(vec2 cell) {
     float atten = fastExpNeg(musicDistance(cell) / falloff);
     // x^1.25 = x * fourth-root(x), using the GPU's native sqrt path.
     atten = atten * sqrt(sqrt(atten));
+    float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    if (musicColorMode > 5.5) {
+        float pulseDrive = clamp(audioPulse * musicColorSensitivity, 0.0, 1.0);
+        float pulseFlicker = 0.85 + 0.15 * fastSin(audioTime * 17.0 + h * 17.0);
+        return atten * pulseDrive * pulseFlicker * clamp(musicColorStrength, 0.2, 2.5);
+    }
     float colorLevel = clamp(audioLevel * musicColorSensitivity, 0.0, 1.0);
     float colorLow = clamp(audioLow * musicColorSensitivity, 0.0, 1.0);
     float colorPulse = clamp(audioPulse * musicColorSensitivity, 0.0, 1.0);
     float drive = clamp(0.045 + 0.50 * colorLevel + 0.38 * colorLow
                         + 0.65 * colorPulse, 0.0, 1.10);
-    float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     float flicker = 0.60 + 0.40 * fastSin(audioTime * (5.0 + 5.0 * colorLevel)
                                        + h * 6.283185);
     // A second, faster per-cell shimmer is beat-driven, not a global flash.
@@ -504,10 +542,12 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
+    bool pulseOnly = musicColorMode > 5.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
-        && (audioLevel > 0.01 || audioPulse > 0.01
-            || (musicColorMode > 2.5
-                && (audioLow > 0.01 || audioMid > 0.01 || audioHigh > 0.01)));
+        && (pulseOnly ? audioPulse > 0.01
+            : (audioLevel > 0.01 || audioPulse > 0.01
+                || (musicColorMode > 2.5
+                    && (audioLow > 0.01 || audioMid > 0.01 || audioHigh > 0.01))));
     if (lineArt > 0.5) {
         // Strict two-colour output: existing edge id + solid background only.
         float edge = step(0.5, coverage);

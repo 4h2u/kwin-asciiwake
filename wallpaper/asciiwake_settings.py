@@ -119,8 +119,7 @@ def read_ui_config() -> dict:
 def write_ui_config(updates: dict) -> None:
     data = read_ui_config()
     data.update(updates)
-    UI_CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(UI_CONFIG.parent, 0o700)
+    UI_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     temporary = UI_CONFIG.with_suffix(".tmp")
     temporary.write_text(json.dumps(data), encoding="utf-8")
     os.chmod(temporary, 0o600)

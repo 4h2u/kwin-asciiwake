@@ -2,6 +2,7 @@
 """Isolated Sobel settings defaults and float-parser regression tests."""
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import asciiwake_settings as aw_settings
-from asciiwake_settings import DEFAULTS, accent_matches, read_config
+from asciiwake_settings import DEFAULTS, accent_matches, read_config, write_ui_config
 
 
 def main() -> int:
@@ -170,6 +171,17 @@ def main() -> int:
             aw_settings.UI_CONFIG = old_ui
             aw_settings.write_ui_config = old_write
             aw_settings.apply_kde_accent = old_kde
+    with tempfile.TemporaryDirectory() as tmp:
+        old_ui = aw_settings.UI_CONFIG
+        try:
+            aw_settings.UI_CONFIG = Path(tmp) / "asciiwake-settings.json"
+            parent = aw_settings.UI_CONFIG.parent
+            os.chmod(parent, 0o755)
+            write_ui_config({"accentMode": "off"})
+            assert (parent.stat().st_mode & 0o777) == 0o755, "must not chmod a shared parent"
+            assert (aw_settings.UI_CONFIG.stat().st_mode & 0o777) == 0o600
+        finally:
+            aw_settings.UI_CONFIG = old_ui
     print("Sobel settings defaults, float parsing and accent idempotence OK")
     return 0
 

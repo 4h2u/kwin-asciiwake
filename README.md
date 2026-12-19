@@ -80,7 +80,7 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Shake speed / beat | 0.5–2.5× phase rate, 0–1 beat envelope | 1.0 each |
 | Wave speed / spacing | 0.5–2.5× time rate and distance phase | 1.0 each |
 | Mosaic size | 2–8 cells per random-direction block | 4 |
-| Music colors | Off, Cava gradient, Rainbow, Bands | Bands |
+| Music colors | Off, Cava gradient, Rainbow, Bands, Dominant, Aurora, Pulse | Bands |
 | Music gradient | 0.25–3.0 color gradient width | 2.0 |
 | Color sensitivity | 0.25–3.0, additive color response only | 1.25 |
 | Vibration sensitivity | 0.25–3.0, selected music motion response only | 1.35 |
@@ -111,6 +111,12 @@ Each effect exposes only its own controls while Music reactive is enabled: speed
 **Music colors** adds additive coloring: `Off`, `Cava gradient`, `Rainbow`, or `Bands`. The music light is added to glyph ink while the black background and black source cells stay black; it does not replace the existing photo/ink color or the image tint. The color follows sound level and beat, is strongest near the selected Beat origin, and falls off with distance. **Music gradient** changes how many color bands span the picture (0.25–3.0). **Color sensitivity** and **Color strength** affect only additive color; **Vibration sensitivity** and **Vibration strength** affect only music motion (all modes), including its conservative search radius. **Music smoothness** (0–1) applies a wall-clock one-pole filter once per audio packet, smoothing analog attack/release without delaying beats; 0 preserves the direct response. **Gradient color 1–4** choose the four stops of the Cava gradient individually; Rainbow ignores these stops. The **Gradient preview** row is collapsible, starts collapsed, and shows the selected stops vertically. At the bottom of the Music section is the warning `might fry your pc if you have a lot of rows on!`.
 
 **Bands** is an additional additive color mode. `MusicColor1` is the Low/Bass color, `MusicColor2` is Mid, `MusicColor3` is High, and `MusicColor4` is the Beat pulse accent. Their raw band levels are mixed additively, then use the same Beat origin, falloff, Color sensitivity, and Color strength as the other modes. Black background and black source cells remain black. In Bands the four color pickers and optional preview are labeled as band colors, while **Music gradient** is hidden because it is unused. The Off/Cava/Rainbow behavior is unchanged; defaults are listed in the table above.
+
+**Dominant** uses the same Low/Mid/High/Beat palette, but squares and normalizes the four weights before mixing. The strongest band therefore dominates without adding all colors toward white. Its pickers and preview are visible; **Music gradient** is hidden.
+
+**Aurora** is a liquid analytic field: two slow domain-warped waves flow through normalized space and time, with Low/Mid/High and Beat shifting the result through the four-color Cava palette. **Music gradient** controls field density, and its pickers/preview remain visible.
+
+**Pulse** is beat-only color. The four palette colors provide a spatial gradient and pulse shifts its phase, while activation and brightness come only from `audioPulse` through the shared falloff and Color strength path. Sustained level/bass without a beat produces no music color. **Music gradient**, pickers, and preview are visible. Dominant/Aurora/Pulse remain additive on ink, preserve black backgrounds and source cells, and use the same origin falloff and pause/battery rules as the other modes.
 
 Existing `MusicSensitivity` and `MusicStrength` values are not discarded: when the corresponding new keys are absent, each inherits that legacy value at read time. The new settings then save independently with `MusicSplitMigrated=true`, so subsequent color and vibration changes do not overwrite or reinterpret the old values.
 

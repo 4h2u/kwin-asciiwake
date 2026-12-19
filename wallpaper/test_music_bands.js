@@ -73,6 +73,7 @@ const context = { Math, Number, isFinite }
 vm.createContext(context)
 vm.runInContext(main.slice(start, end), context)
 assert.strictEqual(context.clampMusicColor(3), 3)
-assert.strictEqual(context.clampMusicColor(4), 3)
+assert.strictEqual(context.clampMusicColor(4), 4)
+assert.strictEqual(context.clampMusicColor(7), 6)
 assert.strictEqual(context.clampMusicColor(2), 2)
 console.log("Bands weighting, proximity falloff, silence, single sensitivity and clamp OK")
