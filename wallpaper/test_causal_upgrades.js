@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+/* Focused causal-chain upgrades: real applyAudio + static wiring checks. */
+const assert = require("assert")
+const fs = require("fs")
+const path = require("path")
+const vm = require("vm")
+
+const contents = path.join(__dirname, "org.fj.asciiwake", "contents")
+const field = fs.readFileSync(path.join(contents, "ui", "GlyphField.qml"), "utf8")
+const video = fs.readFileSync(path.join(contents, "ui", "VideoField.qml"), "utf8")
+const shader = fs.readFileSync(path.join(contents, "shaders", "recolor.frag"), "utf8")
+
+assert.ok(video.includes("source: root.playing && !root.lineArt ? root.colorSource : \"\""))
+assert.ok(video.includes("playing: root.playing && !root.lineArt && !root.paused && root.visible"))
+assert.ok(video.includes("lineArt && playing\n        ? glyphIndexLoop.sourceSize.width"))
+assert.ok(shader.includes("if (lineArt < 0.5) {\n        video = texture(videoTexture, cell);"))
+assert.ok(shader.includes("float gradeHueCos;") && shader.includes("float gradeHueSin;"))
+assert.ok(shader.includes("atten = atten * sqrt(sqrt(atten));"))
+assert.ok(!shader.includes("pow(atten, 1.25)"))
+assert.ok(!shader.includes("pow(clamp(movedLuma"))
+assert.ok(field.includes("ctx.putImageData(imageData, 0, 0)"))
+assert.ok(!field.includes("pixels.set(neutral)"))
+assert.ok(field.includes("for (var ni = 0; ni < neutral.length; ++ni)"))
+assert.ok(field.includes("pixels[ni] = neutral[ni]"))
+
+// Execute the real QML JS function with a minimal property harness.
+const start = field.indexOf("    function applyAudio(audio)")
+const end = field.indexOf("    function fluidPower()", start)
+assert.ok(start >= 0 && end > start)
+const context = {
+    Math, Number, isFinite, Date,
+    musicReactive: true, musicSensitivity: 1,
+    musicWritesBlocked: () => false,
+    musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
+    musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
+}
+vm.createContext(context)
+vm.runInContext(field.slice(start, end), context)
+function audio(level, pulse = false, beat = 0) {
+    context.applyAudio({ level, low: level, mid: level, high: level, pulse, beat })
+}
+audio(0.5)
+assert.strictEqual(context.musicLevel, 0.5)
+audio(0.501)
+assert.strictEqual(context.musicLevel, 0.5, "sub-8-bit change must be suppressed")
+audio(0.51)
+assert.ok(Math.abs(context.musicLevel - 0.51) < 1e-9)
+const before = context.musicLevel
+context.musicWritesBlocked = () => true
+audio(0.9)
+assert.strictEqual(context.musicLevel, before, "paused music must not write levels")
+context.musicWritesBlocked = () => false
+context.applyAudio({ level: 0.51, low: 0.51, mid: 0.51, high: 0.51,
+                     pulse: true, beat: 7 })
+assert.strictEqual(context.musicBeatId, 7)
+assert.strictEqual(context.musicPulse, 1, "beat fidelity must bypass deadband")
+
+console.log("Line-art bypass, exact hue math, Canvas batching and real audio deadband OK")

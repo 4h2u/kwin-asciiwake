@@ -7,6 +7,8 @@ layout(std140, binding = 0) uniform buf {
     vec2 grid;
     float contrast;
     float gradeHue;
+    float gradeHueCos;
+    float gradeHueSin;
     float saturation;
     float brightness;
     float mosaicEnabled;
@@ -55,10 +57,10 @@ layout(binding = 6) uniform sampler2D lutTexture;
 layout(binding = 7) uniform sampler2D glyphIndexTexture;
 layout(binding = 8) uniform sampler2D occupancyTexture;
 
-vec3 hueRotate(vec3 c, float deg) {
-    float a = radians(deg);
+vec3 hueRotate(vec3 c) {
     vec3 k = vec3(0.57735026919);
-    return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
+    return c * gradeHueCos + cross(k, c) * gradeHueSin
+           + k * dot(k, c) * (1.0 - gradeHueCos);
 }
 // Fully saturated hue: the neon palette for moved glyphs.
 vec3 neonHue(float deg) {
@@ -122,7 +124,8 @@ float musicAttenuation(vec2 cell) {
 float musicStrength(vec2 cell) {
     float falloff = max(7.0, max(grid.x, grid.y) * 0.22);
     float atten = exp(-musicDistance(cell) / falloff);
-    atten = pow(atten, 1.25);
+    // x^1.25 = x * fourth-root(x), using the GPU's native sqrt path.
+    atten = atten * sqrt(sqrt(atten));
     float drive = clamp(0.045 + 0.50 * audioLevel + 0.38 * audioLow
                         + 0.65 * audioPulse, 0.0, 1.10);
     float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
@@ -138,7 +141,7 @@ vec3 graded(vec3 c) {
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     c = mix(vec3(l), c, 1.0 + saturation / 100.0);
     if (gradeHue != 0.0)
-        c = hueRotate(c, gradeHue);
+        c = hueRotate(c);
     return clamp(c, 0.0, 1.0);
 }
 float bayer4(vec2 p) {
@@ -283,8 +286,12 @@ float cellHole(vec2 src) {
 void main() {
     vec2 cellIndex = floor(qt_TexCoord0 * grid);
     vec2 cell = (cellIndex + 0.5) / grid;
-    vec4 video = texture(videoTexture, cell);
-    vec3 gradedVideo = graded(video.rgb);
+    vec4 video = vec4(0.0);
+    vec3 gradedVideo = vec3(0.0);
+    if (lineArt < 0.5) {
+        video = texture(videoTexture, cell);
+        gradedVideo = graded(video.rgb);
+    }
     float luma = dot(gradedVideo, vec3(0.299, 0.587, 0.114));
     float coverage = 0.0;
     if (atlasMode < 0.5) {
@@ -348,7 +355,8 @@ void main() {
                 // cell has a zero offset, so the glow clears itself.
                 if (moved) {
                     float movedLuma = dot(col, vec3(0.299, 0.587, 0.114));
-                    float core = pow(clamp(movedLuma, 0.0, 1.0), 2.0);
+                    float clampedLuma = clamp(movedLuma, 0.0, 1.0);
+                    float core = clampedLuma * clampedLuma;
                     col = neon * (0.55 + 0.45 * movedLuma) + vec3(0.55) * core;
                 }
                 float inkLuma = dot(col, vec3(0.299, 0.587, 0.114));

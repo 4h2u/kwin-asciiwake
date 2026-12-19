@@ -21,6 +21,8 @@ Item {
     property int effectHue: -1
     property real gradeContrast: 0
     property real gradeHue: 0
+    property real gradeHueCos: Math.cos(gradeHue * Math.PI / 180)
+    property real gradeHueSin: Math.sin(gradeHue * Math.PI / 180)
     property real gradeSaturation: 0
     property real gradeBrightness: 0
     property real edgeBoost: 0.25
@@ -57,8 +59,8 @@ Item {
         ? true
         : (glyphIndexAnimated ? glyphIndexLoop.status === Image.Ready
                                : glyphIndexImage.status === Image.Ready)
-    readonly property bool pictureReady: (playing ? colourLoop.status === Image.Ready
-                                          : stillColour.status === Image.Ready)
+    readonly property bool pictureReady: (playing && !lineArt ? colourLoop.status === Image.Ready
+                                          : playing ? true : stillColour.status === Image.Ready)
                                          && atlas.status === Image.Ready
                                          && glyphIndexReady
     property real musicGradient: 1.0
@@ -81,8 +83,12 @@ Item {
     // The converter honours Detail and uses 16:9 rows by default. Do not make
     // the shader guess a fixed 300x188 grid: that distorts glyphs and samples
     // the wrong source pixels whenever the converted dimensions differ.
-    readonly property int sourceColumns: colourLoop.implicitWidth
-    readonly property int sourceRows: colourLoop.implicitHeight
+    // Line-art video takes its grid from the glyph-index WebP; no colour movie
+    // is decoded merely to learn those dimensions.
+    readonly property int sourceColumns: lineArt && playing
+        ? glyphIndexLoop.sourceSize.width : colourLoop.implicitWidth
+    readonly property int sourceRows: lineArt && playing
+        ? glyphIndexLoop.sourceSize.height : colourLoop.implicitHeight
 
     onVisibleChanged: {
         // Hidden static fields may have finished loading while not rendering.
@@ -117,10 +123,10 @@ Item {
     AnimatedImage {
         id: colourLoop
         anchors.fill: parent
-        source: root.playing ? root.colorSource : ""
+        source: root.playing && !root.lineArt ? root.colorSource : ""
         fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
         smooth: !root.nearestColor
-        playing: root.playing && !root.paused && root.visible
+        playing: root.playing && !root.lineArt && !root.paused && root.visible
         cache: false
         visible: false
         onStatusChanged: if (status === Image.Ready) colourTexture.scheduleUpdate()
@@ -145,7 +151,7 @@ Item {
 
     ShaderEffectSource {
         id: colourTexture
-        sourceItem: root.playing ? colourLoop : stillColour
+        sourceItem: root.playing && !root.lineArt ? colourLoop : stillColour
         anchors.fill: parent
         // Not live. Qt allocates this FBO at textureSize (the cell grid, or a
         // platform minimum if that is larger) and scales the source into it.
@@ -343,6 +349,8 @@ Item {
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
+        property real gradeHueCos: root.gradeHueCos
+        property real gradeHueSin: root.gradeHueSin
         property real saturation: root.gradeSaturation
         property real brightness: root.gradeBrightness
         property real mosaicEnabled: root.mosaicEnabled ? 1.0 : 0.0

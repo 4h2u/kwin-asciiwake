@@ -130,6 +130,7 @@ APPLETS = Path(os.environ.get("AW_APPLETS",
     HOME / ".config/plasma-org.kde.plasma.desktop-appletsrc"))
 COLS, ROWS, LIFT = 300, 101, 0.35
 CLIENTS: set = set()
+MOTION_CLIENTS: set = set()
 PERF_WATCHERS: set = set()
 CONVERT_LOCK = asyncio.Lock()
 VIDEO_LOCK = asyncio.Lock()
@@ -257,9 +258,13 @@ def cursor_due() -> bool:
     return True
 
 
-async def broadcast(payload: dict) -> None:
+async def broadcast(payload: dict, domain: str = "") -> None:
+    targets = (MUSIC_CLIENTS if domain == "music" else
+               MOTION_CLIENTS if domain == "motion" else CLIENTS)
+    if not targets:
+        return
     text = json.dumps(payload)
-    for ws in list(CLIENTS):
+    for ws in list(targets):
         try:
             await ws.send(text)
         except Exception:
@@ -512,7 +517,7 @@ async def audio_loop() -> None:
         while audio_relevant():
             monitor = await default_sink_monitor()
             if not monitor or not shutil.which("cava"):
-                await broadcast({"audio": dict(AUDIO_ZERO)})
+                await broadcast({"audio": dict(AUDIO_ZERO)}, "music")
                 await asyncio.sleep(2)
                 continue
             try:
@@ -545,9 +550,9 @@ async def audio_loop() -> None:
                         AUDIO_BEAT += 1
                     result["beat"] = AUDIO_BEAT
                     result["pulse"] = pulse
-                    await broadcast({"audio": result})
+                    await broadcast({"audio": result}, "music")
             except (OSError, asyncio.TimeoutError, ValueError):
-                await broadcast({"audio": dict(AUDIO_ZERO)})
+                await broadcast({"audio": dict(AUDIO_ZERO)}, "music")
             finally:
                 await stop_audio_process(process)
                 AUDIO_PROCESS = None
@@ -569,7 +574,7 @@ async def audio_loop() -> None:
         await stop_audio_process(process)
         AUDIO_PROCESS = None
         AUDIO_TASK = None
-        await broadcast({"audio": dict(AUDIO_ZERO)})
+        await broadcast({"audio": dict(AUDIO_ZERO)}, "music")
         # A rapid off/on toggle can call refresh_audio() while the cancelled
         # task is still unwinding. Restart once it has actually finished.
         if audio_relevant():
@@ -592,7 +597,7 @@ class Cursor(ServiceInterface):
     def SetCursor(self, x: "i", y: "i") -> "s":
         if cursor_due():
             self.Cursor(int(x), int(y))
-            asyncio.get_running_loop().create_task(broadcast({"x": int(x), "y": int(y)}))
+            asyncio.get_running_loop().create_task(broadcast({"x": int(x), "y": int(y)}, "motion"))
         return ""
 
     @method()
@@ -620,7 +625,7 @@ class Cursor(ServiceInterface):
     def SetClick(self, x: "i", y: "i") -> "s":
         self.Click(int(x), int(y))
         asyncio.get_running_loop().create_task(broadcast({
-            "click": True, "x": int(x), "y": int(y)}))
+            "click": True, "x": int(x), "y": int(y)}, "motion"))
         return ""
 
     @method()
@@ -1213,6 +1218,7 @@ async def ws_handler(ws) -> None:
                 continue
             if "pollMs" in data:
                 note_poll(data.get("pollMs"))
+                MOTION_CLIENTS.add(ws)
             if "musicReactive" in data:
                 changed = apply_music_interest(ws, data.get("musicReactive") is True)
                 # Unchanged interest must not restart a healthy Cava, but a
@@ -1305,6 +1311,7 @@ async def ws_handler(ws) -> None:
                 except Exception:
                     pass
         CLIENTS.discard(ws)
+        MOTION_CLIENTS.discard(ws)
         was_music = ws in MUSIC_CLIENTS
         MUSIC_CLIENTS.discard(ws)
         if was_music:

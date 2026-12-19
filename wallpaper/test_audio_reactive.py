@@ -32,8 +32,8 @@ if importlib.util.find_spec("dbus_next") is None:
 
 from asciiwake_bridge import (
     AudioAnalyzer, apply_music_interest, audio_needs_restart, audio_should_run,
-    client_report, default_sink_monitor, nudge_audio, wallpaper_occluded,
-    MUSIC_CLIENTS,
+    broadcast, client_report, default_sink_monitor, nudge_audio, wallpaper_occluded,
+    CLIENTS, MUSIC_CLIENTS, MOTION_CLIENTS,
 )
 
 
@@ -131,6 +131,39 @@ def test_dead_task_recovers_without_new_client() -> None:
         bridge.AUDIO_TASK = saved_task
 
 
+def test_domain_broadcasts_do_not_wake_settings() -> None:
+    import asciiwake_bridge as bridge
+
+    class FakeSocket:
+        def __init__(self):
+            self.messages = []
+
+        async def send(self, text):
+            self.messages.append(text)
+
+    saved = (set(CLIENTS), set(MUSIC_CLIENTS), set(MOTION_CLIENTS))
+    wallpaper = FakeSocket()
+    settings = FakeSocket()
+    CLIENTS.clear(); CLIENTS.update({wallpaper, settings})
+    MUSIC_CLIENTS.clear(); MUSIC_CLIENTS.add(wallpaper)
+    MOTION_CLIENTS.clear(); MOTION_CLIENTS.add(wallpaper)
+
+    async def run():
+        await broadcast({"audio": {"level": 0.2}}, "music")
+        await broadcast({"x": 1, "y": 2}, "motion")
+        await broadcast({"perf": {"fps": 60}})
+
+    try:
+        asyncio.run(run())
+        assert len(wallpaper.messages) == 3
+        assert len(settings.messages) == 1
+        assert "audio" not in settings.messages[0]
+    finally:
+        CLIENTS.clear(); CLIENTS.update(saved[0])
+        MUSIC_CLIENTS.clear(); MUSIC_CLIENTS.update(saved[1])
+        MOTION_CLIENTS.clear(); MOTION_CLIENTS.update(saved[2])
+
+
 def test_set_covered_does_not_refresh_audio() -> None:
     source = Path(__file__).resolve().parent.joinpath("asciiwake_bridge.py").read_text()
     start = source.index("    def SetCovered")
@@ -143,6 +176,7 @@ def main() -> int:
     test_monitor_selection()
     test_covered_does_not_gate_audio()
     test_dead_task_recovers_without_new_client()
+    test_domain_broadcasts_do_not_wake_settings()
     test_set_covered_does_not_refresh_audio()
     analyzer = AudioAnalyzer()
     silent = analyzer.process(bytes(512 * 2), now=0.0)
