@@ -8,7 +8,8 @@ const path = require("path")
 const qml = fs.readFileSync(path.join(
     __dirname, "org.fj.asciiwake/contents/ui/GlyphField.qml"), "utf8")
 const start = qml.indexOf("    function paintMusicDisplacement(ctx)")
-const end = qml.indexOf("    FrameAnimation {", start)
+const next = /^    (?:FrameAnimation|Timer)\s*\{/m.exec(qml.slice(start))
+const end = next ? start + next.index : -1
 assert.ok(start >= 0 && end > start)
 
 function harness(origin = 2, strength = 1) {

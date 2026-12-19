@@ -27,7 +27,10 @@ Item {
     property real dither: 1
     property bool mosaicEnabled: false
     property var mosaicRects: []
-    onMosaicRectsChanged: mosaicMask.requestPaint()
+    onMosaicRectsChanged: {
+        mosaicMask.requestPaint()
+        mosaicTexture.scheduleUpdate()
+    }
     property url atlasSource: ""
     property real atlasMode: 0
     property real atlasLevels: 10
@@ -61,11 +64,20 @@ Item {
     property var videoTexture: colourTexture
     property var displaceSource: null
     property real displaceScale: 3.0
+    property bool displacementActive: false
     // The converter honours Detail and uses 16:9 rows by default. Do not make
     // the shader guess a fixed 300x188 grid: that distorts glyphs and samples
     // the wrong source pixels whenever the converted dimensions differ.
     readonly property int sourceColumns: colourLoop.implicitWidth
     readonly property int sourceRows: colourLoop.implicitHeight
+
+    onVisibleChanged: {
+        // Hidden static fields may have finished loading while not rendering.
+        colourTexture.scheduleUpdate()
+        atlasTexture.scheduleUpdate()
+        lutTexture.scheduleUpdate()
+        glyphIndexTex.scheduleUpdate()
+    }
 
     Image {
         id: mask
@@ -94,9 +106,11 @@ Item {
         source: root.playing ? root.colorSource : ""
         fillMode: root.fitMode === 1 ? Image.Stretch : Image.PreserveAspectCrop
         smooth: !root.nearestColor
-        playing: root.playing && !root.paused
+        playing: root.playing && !root.paused && root.visible
         cache: false
         visible: false
+        onStatusChanged: if (status === Image.Ready) colourTexture.scheduleUpdate()
+        onSourceChanged: colourTexture.scheduleUpdate()
     }
 
     Image {
@@ -108,13 +122,15 @@ Item {
         asynchronous: false
         cache: false
         visible: false
+        onStatusChanged: if (status === Image.Ready) colourTexture.scheduleUpdate()
+        onSourceChanged: colourTexture.scheduleUpdate()
     }
 
     ShaderEffectSource {
         id: colourTexture
         sourceItem: root.playing ? colourLoop : stillColour
         anchors.fill: parent
-        live: true
+        live: root.playing && !root.paused && root.visible
         hideSource: true
     }
 
@@ -162,6 +178,8 @@ Item {
         cache: true
         visible: true
         opacity: 0
+        onStatusChanged: if (status === Image.Ready) atlasTexture.scheduleUpdate()
+        onSourceChanged: atlasTexture.scheduleUpdate()
     }
 
     ShaderEffectSource {
@@ -171,7 +189,7 @@ Item {
         height: root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.height) : 32
         textureSize: Qt.size(root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.width) : Math.max(32, Math.round(root.atlasLevels) * 32),
                               root.glyphMode > 0.5 ? Math.max(1, atlas.sourceSize.height) : 32)
-        live: true
+        live: false
         smooth: false
         hideSource: true
     }
@@ -188,6 +206,8 @@ Item {
         cache: false
         visible: true
         opacity: 0
+        onStatusChanged: if (status === Image.Ready) lutTexture.scheduleUpdate()
+        onSourceChanged: lutTexture.scheduleUpdate()
     }
 
     ShaderEffectSource {
@@ -196,7 +216,7 @@ Item {
         width: 256
         height: 1
         textureSize: Qt.size(256, 1)
-        live: true
+        live: false
         smooth: false
         hideSource: true
     }
@@ -207,13 +227,15 @@ Item {
         width: Math.max(1, sourceSize.width)
         height: Math.max(1, sourceSize.height)
         source: root.glyphIndexAnimated ? root.glyphIndexSource : ""
-        playing: root.playing && !root.paused
+        playing: root.playing && !root.paused && root.visible
         fillMode: Image.Stretch
         smooth: false
         asynchronous: false
         cache: false
         visible: true
         opacity: 0
+        onStatusChanged: if (status === Image.Ready) glyphIndexTex.scheduleUpdate()
+        onSourceChanged: glyphIndexTex.scheduleUpdate()
     }
     Image {
         id: glyphIndexImage
@@ -227,6 +249,8 @@ Item {
         cache: false
         visible: true
         opacity: 0
+        onStatusChanged: if (status === Image.Ready) glyphIndexTex.scheduleUpdate()
+        onSourceChanged: glyphIndexTex.scheduleUpdate()
     }
 
     ShaderEffectSource {
@@ -239,7 +263,7 @@ Item {
                          ? glyphIndexLoop.sourceSize.height
                          : glyphIndexImage.sourceSize.height)
         textureSize: Qt.size(width, height)
-        live: true
+        live: root.glyphIndexAnimated && root.playing && !root.paused && root.visible
         smooth: false
         hideSource: true
     }
@@ -257,6 +281,7 @@ Item {
                                             ? glyphIndexTex : lutTexture
         property variant displaceTexture: root.displaceSource
         property real displaceScale: root.displaceScale
+        property real displacementActive: root.displacementActive ? 1.0 : 0.0
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue

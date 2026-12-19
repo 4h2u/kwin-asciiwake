@@ -83,4 +83,28 @@ function window(overrides) {
     assert.strictEqual(h.calls.filter(c => c[3] === "SetCovered").length, 8)
 }
 
+{
+    // Fullscreen scanning is cadence-limited independently of cursor/cover.
+    const h = harness()
+    let full = false
+    let fullscreenReads = 0
+    const w = window({})
+    Object.defineProperty(w, "fullScreen", {
+        get() { ++fullscreenReads; return full }
+    })
+    h.windows.push(w)
+    for (let i = 0; i < 31; ++i) h.context.asciiwakePoll()
+    assert.strictEqual(fullscreenReads, 0)
+    h.context.asciiwakePoll()
+    assert.strictEqual(fullscreenReads, 1)
+    full = true
+    for (let i = 0; i < 31; ++i) h.context.asciiwakePoll()
+    assert.strictEqual(h.calls.filter(c => c[3] === "SetPaused" && c[4] === true).length, 0)
+    h.context.asciiwakePoll()
+    assert.strictEqual(h.calls.filter(c => c[3] === "SetPaused" && c[4] === true).length, 1)
+    full = false
+    for (let i = 0; i < 32; ++i) h.context.asciiwakePoll()
+    assert.strictEqual(h.calls.filter(c => c[3] === "SetPaused" && c[4] === false).length, 1)
+}
+
 console.log("KWin coverage: visibility, desktop, debounce, cursor resend and timer OK")

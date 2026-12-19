@@ -91,6 +91,11 @@ Item {
     property int fluidFrame: 0
     property url fluidBackdropSource: ""
     readonly property bool fluidRunning: mouseMode === 8 && ticker.running
+    readonly property bool displacementActive: ticker.running || musicTicker.running || fluidActive
+    onDisplacementActiveChanged: {
+        videoDisplace.requestPaint()
+        videoDisplaceTex.scheduleUpdate()
+    }
     property bool videoMosaic: false
     property var videoMosaicRects: []
     property var asciiRects: []
@@ -1128,8 +1133,12 @@ Item {
         }
     }
 
-    FrameAnimation {
+    Timer {
         id: musicTicker
+        // Cava supplies 30 Hz updates; real elapsed dt below preserves motion
+        // and color timing without repainting/uploading at the display rate.
+        interval: 33
+        repeat: true
         running: root.musicReactive && !root.videoPaused
                  && (root.musicLevel > 0.005 || root.musicPulse > 0.01)
                  && (!root.battery || root.batteryRate > 0)
@@ -1238,7 +1247,7 @@ Item {
         width: Math.max(1, root.columns)
         height: Math.max(1, root.rows)
         textureSize: Qt.size(Math.max(1, root.columns), Math.max(1, root.rows))
-        live: true
+        live: root.displacementActive
         hideSource: true
         smooth: false
     }
@@ -1290,6 +1299,7 @@ Item {
         mosaicRects: root.videoMosaicRects
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
+        displacementActive: root.displacementActive
     }
 
     VideoField {
@@ -1345,6 +1355,7 @@ Item {
         mosaicEnabled: false
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
+        displacementActive: root.displacementActive
     }
 
     function applyCells(p) {
@@ -1472,7 +1483,7 @@ Item {
         width: overlay.width
         height: overlay.height
         visible: overlay.visible
-        live: true
+        live: overlay.visible
         hideSource: true
         smooth: false
     }
@@ -1525,7 +1536,7 @@ Item {
         id: videoOverlayTexture
         sourceItem: videoOverlay
         anchors.fill: parent
-        live: true
+        live: videoOverlay.visible
         hideSource: true
     }
 

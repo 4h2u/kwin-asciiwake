@@ -38,6 +38,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 musicColor2;
     vec4 musicColor3;
     vec4 musicColor4;
+    float displacementActive;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -194,6 +195,8 @@ float atlasInkRandom(vec2 local, float luma, vec2 src) {
     return texture(atlasTexture, auv).r;
 }
 vec2 cellOffset(vec2 src) {
+    if (displacementActive < 0.5)
+        return vec2(0.0);
     vec4 dtex = texture(displaceTexture, (src + 0.5) / grid);
     if (dtex.b < 0.1)
         return vec2(0.0);
@@ -223,8 +226,11 @@ void main() {
         vec3 bestColor = gradedVideo;
         vec3 neon = effectHue >= 0.0 ? neonHue(effectHue) : vec3(0.0);
         float glow = 0.0;
-        for (int j = -3; j <= 3; ++j) {
-            for (int i = -3; i <= 3; ++i) {
+        // Idle uses only the home cell. Active pointer effects keep ±3;
+        // Fluid retains its existing ±2 hole search.
+        int radius = displacementActive < 0.5 ? 0 : (holeMode > 0.5 ? 2 : 3);
+        for (int j = -radius; j <= radius; ++j) {
+            for (int i = -radius; i <= radius; ++i) {
                 if (holeMode > 0.5 && (i < -2 || i > 2 || j < -2 || j > 2))
                     continue;
                 vec2 src = home + vec2(float(i), float(j));
@@ -248,6 +254,11 @@ void main() {
                     float core = pow(clamp(movedLuma, 0.0, 1.0), 2.0);
                     col = neon * (0.55 + 0.45 * movedLuma) + vec3(0.55) * core;
                 }
+                // Black source ink cannot contribute to ASCII or additive
+                // music color. Keep line art and neon-moved black cells intact.
+                if (lineArt < 0.5 && !moved
+                        && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001)
+                    continue;
                 float inkLuma = dot(col, vec3(0.299, 0.587, 0.114));
                 if (i == 0 && j == 0 && edgeBoost > 0.001) {
                     float e = abs(cellLuma(src + vec2(1.0, 0.0)) - cellLuma(src + vec2(-1.0, 0.0)));

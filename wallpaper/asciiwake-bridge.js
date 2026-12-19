@@ -1,6 +1,7 @@
 var lastX = -1, lastY = -1, lastDown = false, probed = false, lastFullscreen = false;
 var lastCovered = false, coverTick = 0, resendTick = 0;
 var coveredCandidate = false, coveredVotes = 0;
+var fullscreenTick = 0;
 
 function windowOnDesktop(w, desktop) {
     try {
@@ -121,10 +122,14 @@ function asciiwakePoll() {
     if (down && !lastDown)
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetClick", p.x, p.y);
     lastDown = down;
-    var full = anyFullscreen();
-    if (full !== lastFullscreen) {
-        lastFullscreen = full;
-        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", full);
+    // Cursor/click polling stays at 8 ms; fullscreen changes are rare and can
+    // pause/resume within 256 ms without scanning the window list every tick.
+    if ((fullscreenTick = (fullscreenTick + 1) % 32) === 0) {
+        var full = anyFullscreen();
+        if (full !== lastFullscreen) {
+            lastFullscreen = full;
+            callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", full);
+        }
     }
     // A restarted bridge or plasmashell starts from its defaults. Resend the
     // current covered/paused state once a second; the bridge drops unchanged
