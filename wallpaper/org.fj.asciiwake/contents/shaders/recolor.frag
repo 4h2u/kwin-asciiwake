@@ -115,8 +115,8 @@ float musicStrength(vec2 cell) {
     float falloff = max(7.0, max(grid.x, grid.y) * 0.22);
     float atten = exp(-musicDistance(cell) / falloff);
     atten = pow(atten, 1.25);
-    float drive = clamp(0.035 + 0.42 * audioLevel + 0.32 * audioLow
-                        + 0.55 * audioPulse, 0.0, 0.90);
+    float drive = clamp(0.045 + 0.50 * audioLevel + 0.38 * audioLow
+                        + 0.65 * audioPulse, 0.0, 1.10);
     float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     float flicker = 0.60 + 0.40 * sin(audioTime * (5.0 + 5.0 * audioLevel)
                                        + h * 6.283185);
@@ -304,10 +304,10 @@ void main() {
         float inkMask = step(0.004, asciiLuma);
         float strength = musicStrength(cellIndex);
         // Additive colour: keep the existing photo/ink colour and add the
-        // music light on top. Black background cells stay black.
-        // Give faint ink enough light to show the gradient; empty black cells
-        // remain masked out and bright source ink retains more of its colour.
-        ascii = clamp(ascii + mc * strength * (0.60 + 0.40 * asciiLuma) * inkMask,
+        // music light on top. Black background cells stay black. After the
+        // old magenta test was removed this needs enough presence to stay
+        // visible against a tinted base without replacing that base colour.
+        ascii = clamp(ascii + mc * strength * (1.00 + 0.45 * asciiLuma) * inkMask,
                       0.0, 1.0);
     }
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
