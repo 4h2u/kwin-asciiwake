@@ -510,85 +510,102 @@ Kirigami.FormLayout {
         currentIndex: root.cfg_MusicColor
         onActivated: root.cfg_MusicColor = currentIndex
     }
-    TextField {
-        id: musicColor1Field
-        Kirigami.FormData.label: "Gradient color 1:"
+    RowLayout {
+        Kirigami.FormData.label: "Gradient colors:"
         visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: root.cfg_MusicColor1
-        onEditingFinished: {
-            root.cfg_MusicColor1 = root.validColor(text, "#00b394")
-            text = root.cfg_MusicColor1
+        spacing: 6
+        RowLayout {
+            spacing: 2
+            TextField {
+                id: musicColor1Field
+                Layout.preferredWidth: 78
+                text: root.cfg_MusicColor1
+                onEditingFinished: {
+                    root.cfg_MusicColor1 = root.validColor(text, "#00b394")
+                    text = root.cfg_MusicColor1
+                }
+            }
+            Button {
+                text: "…"
+                implicitWidth: 30
+                onClicked: musicColor1Dialog.open()
+                ToolTip.text: "Choose gradient color 1"
+            }
+            ColorDialog {
+                id: musicColor1Dialog
+                selectedColor: root.cfg_MusicColor1
+                onAccepted: root.cfg_MusicColor1 = selectedColor.toString().toLowerCase()
+            }
         }
-    }
-    Button {
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: "Choose gradient color 1…"
-        onClicked: musicColor1Dialog.open()
-    }
-    ColorDialog {
-        id: musicColor1Dialog
-        selectedColor: root.cfg_MusicColor1
-        onAccepted: root.cfg_MusicColor1 = selectedColor.toString().toLowerCase()
-    }
-    TextField {
-        id: musicColor2Field
-        Kirigami.FormData.label: "Gradient color 2:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: root.cfg_MusicColor2
-        onEditingFinished: {
-            root.cfg_MusicColor2 = root.validColor(text, "#33ff59")
-            text = root.cfg_MusicColor2
+        RowLayout {
+            spacing: 2
+            TextField {
+                id: musicColor2Field
+                Layout.preferredWidth: 78
+                text: root.cfg_MusicColor2
+                onEditingFinished: {
+                    root.cfg_MusicColor2 = root.validColor(text, "#33ff59")
+                    text = root.cfg_MusicColor2
+                }
+            }
+            Button {
+                text: "…"
+                implicitWidth: 30
+                onClicked: musicColor2Dialog.open()
+                ToolTip.text: "Choose gradient color 2"
+            }
+            ColorDialog {
+                id: musicColor2Dialog
+                selectedColor: root.cfg_MusicColor2
+                onAccepted: root.cfg_MusicColor2 = selectedColor.toString().toLowerCase()
+            }
         }
-    }
-    Button {
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: "Choose gradient color 2…"
-        onClicked: musicColor2Dialog.open()
-    }
-    ColorDialog {
-        id: musicColor2Dialog
-        selectedColor: root.cfg_MusicColor2
-        onAccepted: root.cfg_MusicColor2 = selectedColor.toString().toLowerCase()
-    }
-    TextField {
-        id: musicColor3Field
-        Kirigami.FormData.label: "Gradient color 3:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: root.cfg_MusicColor3
-        onEditingFinished: {
-            root.cfg_MusicColor3 = root.validColor(text, "#4059ff")
-            text = root.cfg_MusicColor3
+        RowLayout {
+            spacing: 2
+            TextField {
+                id: musicColor3Field
+                Layout.preferredWidth: 78
+                text: root.cfg_MusicColor3
+                onEditingFinished: {
+                    root.cfg_MusicColor3 = root.validColor(text, "#4059ff")
+                    text = root.cfg_MusicColor3
+                }
+            }
+            Button {
+                text: "…"
+                implicitWidth: 30
+                onClicked: musicColor3Dialog.open()
+                ToolTip.text: "Choose gradient color 3"
+            }
+            ColorDialog {
+                id: musicColor3Dialog
+                selectedColor: root.cfg_MusicColor3
+                onAccepted: root.cfg_MusicColor3 = selectedColor.toString().toLowerCase()
+            }
         }
-    }
-    Button {
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: "Choose gradient color 3…"
-        onClicked: musicColor3Dialog.open()
-    }
-    ColorDialog {
-        id: musicColor3Dialog
-        selectedColor: root.cfg_MusicColor3
-        onAccepted: root.cfg_MusicColor3 = selectedColor.toString().toLowerCase()
-    }
-    TextField {
-        id: musicColor4Field
-        Kirigami.FormData.label: "Gradient color 4:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: root.cfg_MusicColor4
-        onEditingFinished: {
-            root.cfg_MusicColor4 = root.validColor(text, "#ff337a")
-            text = root.cfg_MusicColor4
+        RowLayout {
+            spacing: 2
+            TextField {
+                id: musicColor4Field
+                Layout.preferredWidth: 78
+                text: root.cfg_MusicColor4
+                onEditingFinished: {
+                    root.cfg_MusicColor4 = root.validColor(text, "#ff337a")
+                    text = root.cfg_MusicColor4
+                }
+            }
+            Button {
+                text: "…"
+                implicitWidth: 30
+                onClicked: musicColor4Dialog.open()
+                ToolTip.text: "Choose gradient color 4"
+            }
+            ColorDialog {
+                id: musicColor4Dialog
+                selectedColor: root.cfg_MusicColor4
+                onAccepted: root.cfg_MusicColor4 = selectedColor.toString().toLowerCase()
+            }
         }
-    }
-    Button {
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
-        text: "Choose gradient color 4…"
-        onClicked: musicColor4Dialog.open()
-    }
-    ColorDialog {
-        id: musicColor4Dialog
-        selectedColor: root.cfg_MusicColor4
-        onAccepted: root.cfg_MusicColor4 = selectedColor.toString().toLowerCase()
     }
     Slider {
         id: musicGradientSlider

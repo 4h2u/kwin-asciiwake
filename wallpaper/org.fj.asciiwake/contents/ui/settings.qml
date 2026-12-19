@@ -1518,67 +1518,67 @@ Item {
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
-                        Label { font.family: root.menuFont; text: "Gradient color 1"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Rectangle {
-                            width: 28; height: 28; radius: 1
-                            color: String(settings.MusicColor1 || "#00b394")
-                            border.color: "#c4a4ae"
-                            MouseArea {
-                                anchors.fill: parent; hoverEnabled: true
-                                onClicked: root.openColorPicker("Gradient color 1", String(settings.MusicColor1 || "#00b394"), "MusicColor1")
-                                ToolTip.visible: containsMouse
-                                ToolTip.text: "Choose gradient color 1"
+                        Label { font.family: root.menuFont; text: "Gradient colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        RowLayout {
+                            spacing: 5
+                            Rectangle {
+                                width: 26; height: 26; radius: 1
+                                color: String(settings.MusicColor1 || "#00b394")
+                                border.color: "#c4a4ae"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.openColorPicker("Gradient color 1", String(settings.MusicColor1 || "#00b394"), "MusicColor1")
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Choose gradient color 1"
+                                }
                             }
+                            InputField { Layout.preferredWidth: 82; text: settings.MusicColor1; onEditingFinished: { root.set("MusicColor1", text) } }
                         }
-                        InputField { Layout.preferredWidth: 96; text: settings.MusicColor1; onEditingFinished: { root.set("MusicColor1", text) } }
-                    }
-                    RowLayout {
-                        visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
-                        Label { font.family: root.menuFont; text: "Gradient color 2"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Rectangle {
-                            width: 28; height: 28; radius: 1
-                            color: String(settings.MusicColor2 || "#33ff59")
-                            border.color: "#c4a4ae"
-                            MouseArea {
-                                anchors.fill: parent; hoverEnabled: true
-                                onClicked: root.openColorPicker("Gradient color 2", String(settings.MusicColor2 || "#33ff59"), "MusicColor2")
-                                ToolTip.visible: containsMouse
-                                ToolTip.text: "Choose gradient color 2"
+                        RowLayout {
+                            spacing: 5
+                            Rectangle {
+                                width: 26; height: 26; radius: 1
+                                color: String(settings.MusicColor2 || "#33ff59")
+                                border.color: "#c4a4ae"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.openColorPicker("Gradient color 2", String(settings.MusicColor2 || "#33ff59"), "MusicColor2")
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Choose gradient color 2"
+                                }
                             }
+                            InputField { Layout.preferredWidth: 82; text: settings.MusicColor2; onEditingFinished: { root.set("MusicColor2", text) } }
                         }
-                        InputField { Layout.preferredWidth: 96; text: settings.MusicColor2; onEditingFinished: { root.set("MusicColor2", text) } }
-                    }
-                    RowLayout {
-                        visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
-                        Label { font.family: root.menuFont; text: "Gradient color 3"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Rectangle {
-                            width: 28; height: 28; radius: 1
-                            color: String(settings.MusicColor3 || "#4059ff")
-                            border.color: "#c4a4ae"
-                            MouseArea {
-                                anchors.fill: parent; hoverEnabled: true
-                                onClicked: root.openColorPicker("Gradient color 3", String(settings.MusicColor3 || "#4059ff"), "MusicColor3")
-                                ToolTip.visible: containsMouse
-                                ToolTip.text: "Choose gradient color 3"
+                        RowLayout {
+                            spacing: 5
+                            Rectangle {
+                                width: 26; height: 26; radius: 1
+                                color: String(settings.MusicColor3 || "#4059ff")
+                                border.color: "#c4a4ae"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.openColorPicker("Gradient color 3", String(settings.MusicColor3 || "#4059ff"), "MusicColor3")
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Choose gradient color 3"
+                                }
                             }
+                            InputField { Layout.preferredWidth: 82; text: settings.MusicColor3; onEditingFinished: { root.set("MusicColor3", text) } }
                         }
-                        InputField { Layout.preferredWidth: 96; text: settings.MusicColor3; onEditingFinished: { root.set("MusicColor3", text) } }
-                    }
-                    RowLayout {
-                        visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
-                        Label { font.family: root.menuFont; text: "Gradient color 4"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Rectangle {
-                            width: 28; height: 28; radius: 1
-                            color: String(settings.MusicColor4 || "#ff337a")
-                            border.color: "#c4a4ae"
-                            MouseArea {
-                                anchors.fill: parent; hoverEnabled: true
-                                onClicked: root.openColorPicker("Gradient color 4", String(settings.MusicColor4 || "#ff337a"), "MusicColor4")
-                                ToolTip.visible: containsMouse
-                                ToolTip.text: "Choose gradient color 4"
+                        RowLayout {
+                            spacing: 5
+                            Rectangle {
+                                width: 26; height: 26; radius: 1
+                                color: String(settings.MusicColor4 || "#ff337a")
+                                border.color: "#c4a4ae"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.openColorPicker("Gradient color 4", String(settings.MusicColor4 || "#ff337a"), "MusicColor4")
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Choose gradient color 4"
+                                }
                             }
+                            InputField { Layout.preferredWidth: 82; text: settings.MusicColor4; onEditingFinished: { root.set("MusicColor4", text) } }
                         }
-                        InputField { Layout.preferredWidth: 96; text: settings.MusicColor4; onEditingFinished: { root.set("MusicColor4", text) } }
                     }
                     RealSlider {
                         id: musicGradientField
