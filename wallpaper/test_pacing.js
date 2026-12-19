@@ -93,4 +93,20 @@ const shader = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake", "content
 assert.ok(shader.includes("if (musicActive < 0.5)"))
 assert.ok(shader.includes("musicActive > 0.5 && musicColorMode > 0.5"))
 
+const musicEnabledStart = main.indexOf("    function musicEnabled()")
+const musicEnabledEnd = main.indexOf("    function clampMusicOrigin", musicEnabledStart)
+const musicEnabledContext = {
+    root: { covering: false, configuration: { MusicReactive: true, MusicPauseUnderWindows: true }
+    }, Number, String,
+}
+vm.createContext(musicEnabledContext)
+vm.runInContext(main.slice(musicEnabledStart, musicEnabledEnd), musicEnabledContext)
+assert.strictEqual(musicEnabledContext.musicEnabled(), true)
+musicEnabledContext.root.covering = true
+assert.strictEqual(musicEnabledContext.musicEnabled(), false, "covering pauses music")
+musicEnabledContext.root.configuration.MusicPauseUnderWindows = false
+assert.strictEqual(musicEnabledContext.musicEnabled(), true, "toggle-off resumes music")
+musicEnabledContext.root.configuration.MusicReactive = false
+assert.strictEqual(musicEnabledContext.musicEnabled(), false)
+
 console.log("Battery interval, pause gate, video frame pacing, letterbox and poll dedup OK")

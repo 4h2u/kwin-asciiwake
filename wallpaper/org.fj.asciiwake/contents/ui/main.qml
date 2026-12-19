@@ -197,7 +197,10 @@ WallpaperItem {
 
     function musicEnabled() {
         var value = root.configuration.MusicReactive
-        return value === true || Number(value) === 1 || String(value).toLowerCase() === "true"
+        var enabled = value === true || Number(value) === 1 || String(value).toLowerCase() === "true"
+        if (root.covering && root.configuration.MusicPauseUnderWindows !== false)
+            return false
+        return enabled
     }
 
     function clampMusicOrigin(v) {
@@ -314,6 +317,8 @@ WallpaperItem {
     property bool videoPaused: false
     property bool onBattery: false
     property bool covered: false
+    property bool covering: false
+    onCoveringChanged: root.pushPoll()
     // Monotonic id per convert request. The bridge echoes it and drops
     // requests overtaken by a newer Apply, so the last state always wins.
     property int convertSeq: 0
@@ -821,6 +826,8 @@ WallpaperItem {
                     root.onBattery = p.battery
                 if (p.paused !== undefined)
                     root.videoPaused = p.paused
+                if (p.covering !== undefined)
+                    root.covering = p.covering
                 if (p.configPush) {
                     root.configEpoch++
                     configPushTimer.restart()

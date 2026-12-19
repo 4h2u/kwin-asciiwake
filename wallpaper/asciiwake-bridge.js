@@ -1,4 +1,5 @@
 var lastX = -1, lastY = -1, lastDown = false, probed = false, lastFullscreen = false;
+var lastCovering = false;
 var lastCovered = false;
 var coveredCandidate = false, coveredVotes = 0;
 var lastActivity = 0, lastCoverCheck = 0, lastFullscreenCheck = 0, lastResend = 0;
@@ -35,6 +36,31 @@ function anyFullscreen() {
         }
     } catch (e) {}
     return false;
+}
+
+function activeWindowCoversOutput() {
+    try {
+        var w = workspace.activeWindow;
+        if (!windowVisible(w) || !w.normalWindow
+                || !windowOnDesktop(w, workspace.currentDesktop)) return false;
+        var output = workspace.activeScreen;
+        if (!output && workspace.screens && workspace.screens.length > 0)
+            output = workspace.screens[0];
+        if (!output) return false;
+        // KWin 6.8: clientArea(option, LogicalOutput, VirtualDesktop).
+        // Do not pass an activity UUID here; the third argument is the desktop.
+        var area = workspace.clientArea(workspace.FullScreenArea, output,
+                                        workspace.currentDesktop);
+        var g = w.frameGeometry;
+        if (!area || !g) return false;
+        // Allow one pixel of rounding at screen edges, not a small window.
+        return g.x <= area.x + 1 && g.y <= area.y + 1
+            && g.x + g.width >= area.x + area.width - 1
+            && g.y + g.height >= area.y + area.height - 1;
+    } catch (e) {
+        // Unsupported geometry APIs fail closed and never spam the KWin log.
+        return false;
+    }
 }
 // Is an ordinary window (not the desktop or a panel) under the pointer?
 // The wallpaper is visible through translucent windows, so the pointer must
@@ -138,6 +164,11 @@ function asciiwakePoll() {
             lastFullscreen = full;
             callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", full);
         }
+        var covering = activeWindowCoversOutput();
+        if (covering !== lastCovering) {
+            lastCovering = covering;
+            callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovering", covering);
+        }
     }
     // A restarted bridge or plasmashell starts from its defaults. Resend the
     // current covered/paused state once a second; the bridge drops unchanged
@@ -146,6 +177,7 @@ function asciiwakePoll() {
         lastResend = now;
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovered", lastCovered);
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", lastFullscreen);
+        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovering", lastCovering);
     }
     // Active pointer/click work stays at 8 ms; an idle mouse needs only 16 ms.
     // Window coverage/fullscreen/recovery above retain time-based cadences.

@@ -252,6 +252,7 @@ COVERED = False
 _LAST_CURSOR = 0.0
 ON_BATTERY: bool | None = None
 PAUSED: bool | None = None
+COVERING: bool = False
 BATTERY_POLL_S = 5.0
 
 
@@ -722,6 +723,17 @@ class Cursor(ServiceInterface):
         # Cursor-over-window only. Do not start or stop Cava from this.
         print(f"asciiwake-bridge: covered={value} occlusion={wallpaper_occluded()}", flush=True)
         asyncio.get_running_loop().create_task(broadcast({"covered": value}))
+        return ""
+
+    @method()
+    def SetCovering(self, covering: "b") -> "s":
+        global COVERING
+        value = bool(covering)
+        if value == COVERING:
+            return ""
+        COVERING = value
+        # Music-only covering pause. Do not touch pointer coverage or video.
+        asyncio.get_running_loop().create_task(broadcast({"covering": value}))
         return ""
 
     @method()
@@ -1320,7 +1332,8 @@ async def ws_handler(ws) -> None:
     # even when the state is false or was skipped while disconnected.
     if ON_BATTERY is not None:
         await ws.send(json.dumps({"battery": ON_BATTERY}))
-    await ws.send(json.dumps({"covered": COVERED, "paused": bool(PAUSED)}))
+    await ws.send(json.dumps({"covered": COVERED, "paused": bool(PAUSED),
+                              "covering": COVERING}))
     try:
         # Only this style-agnostic cache key is persisted; the dialog's legacy
         # config value is not read here. QML sends its current key on Apply.

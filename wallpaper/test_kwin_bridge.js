@@ -19,6 +19,15 @@ function harness() {
         workspace: {
             cursorPos: { x: 100, y: 100 },
             currentDesktop: "desktop-a",
+            activeScreen: { name: "screen-0" },
+            activeWindow: null,
+            FullScreenArea: 4,
+            clientArea: (option, output, desktop) => {
+                assert.strictEqual(option, 4)
+                assert.ok(output)
+                assert.strictEqual(desktop, "desktop-a")
+                return { x: 0, y: 0, width: 1920, height: 1080 }
+            },
             windowList: () => windows,
             mouseButtons: () => false,
         },
@@ -117,6 +126,43 @@ function window(overrides) {
     h.context.workspace.cursorPos = { x: 101, y: 100 }
     h.context.asciiwakePoll()
     assert.strictEqual(h.context.asciiwakeTimer.interval, 8, "mouse activity restores 8 ms")
+}
+
+{
+    const h = harness()
+    h.context.workspace.activeWindow = window({
+        frameGeometry: { x: 0, y: 0, width: 990, height: 707 },
+    })
+    assert.strictEqual(h.context.activeWindowCoversOutput(), false,
+                       "990x707 must not count as screen covering")
+    h.context.workspace.activeWindow.frameGeometry = { x: 0, y: 0, width: 1920, height: 1080 }
+    assert.strictEqual(h.context.activeWindowCoversOutput(), true,
+                       "maximized/borderless geometry must count")
+    h.context.workspace.activeWindow.normalWindow = false
+    assert.strictEqual(h.context.activeWindowCoversOutput(), false, "panels are excluded")
+    h.context.workspace.activeWindow.normalWindow = true
+    h.context.workspace.activeWindow.onCurrentDesktop = false
+    assert.strictEqual(h.context.activeWindowCoversOutput(), false, "other desktop is excluded")
+    h.context.workspace.activeWindow.onCurrentDesktop = true
+    h.context.workspace.clientArea = () => { throw new Error("unsupported") }
+    assert.strictEqual(h.context.activeWindowCoversOutput(), false,
+                       "geometry errors fail closed without recurring exceptions")
+    h.context.workspace.activeWindow = null
+    assert.strictEqual(h.context.activeWindowCoversOutput(), false)
+}
+
+{
+    // Covering and fullscreen remain separate DBus states.
+    const h = harness()
+    h.context.workspace.activeWindow = window({
+        frameGeometry: { x: 0, y: 0, width: 1920, height: 1080 },
+    })
+    for (let i = 0; i < 32; ++i) h.context.asciiwakePoll()
+    assert.strictEqual(h.calls.filter(c => c[3] === "SetCovering" && c[4] === true).length, 1)
+    assert.strictEqual(h.calls.filter(c => c[3] === "SetPaused").length, 0)
+    h.context.workspace.activeWindow.frameGeometry = { x: 0, y: 0, width: 990, height: 707 }
+    for (let i = 0; i < 32; ++i) h.context.asciiwakePoll()
+    assert.strictEqual(h.calls.filter(c => c[3] === "SetCovering" && c[4] === false).length, 1)
 }
 
 console.log("KWin coverage: visibility, desktop, debounce, cursor resend and timer OK")

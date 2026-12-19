@@ -138,6 +138,10 @@
       <label>React to music from the default output monitor</label>
       <default>true</default>
     </entry>
+    <entry name="MusicPauseUnderWindows" type="Bool">
+      <label>Pause music when an active normal window covers the screen</label>
+      <default>true</default>
+    </entry>
     <entry name="MusicOrigin" type="Int">
       <label>Beat origin, 0 Canvas line/center horizontal, 1 Top, 2 Bottom, 3 Left, 4 Right, 5 Diagonal, 6 Center</label>
       <default>6</default>

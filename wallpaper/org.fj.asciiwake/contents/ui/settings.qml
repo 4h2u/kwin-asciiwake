@@ -431,6 +431,18 @@ Item {
         musicReactiveCheck.clicked()
         if (settings.MusicReactive !== true || !musicOriginChoice.visible || !musicModeChoice.visible)
             throw new Error("music reactive activation mismatch")
+        if (settings.MusicPauseUnderWindows !== true || !musicPauseUnderWindowsCheck.visible)
+            throw new Error("music covering pause default/visibility mismatch")
+        root.set("MusicPauseUnderWindows", false)
+        if (settings.MusicPauseUnderWindows !== false)
+            throw new Error("music covering pause did not disable: checked=" + musicPauseUnderWindowsCheck.checked + " value=" + settings.MusicPauseUnderWindows)
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("music covering pause save failed")
+        if (JSON.parse(backend.readSaved()).MusicPauseUnderWindows !== false)
+            throw new Error("saved music covering pause mismatch")
+        root.set("MusicPauseUnderWindows", true)
+        if (settings.MusicPauseUnderWindows !== true)
+            throw new Error("music covering pause did not resume")
         root.set("MusicColor1", "#010203")
         root.set("MusicColor2", "#040506")
         root.set("MusicColor3", "#070809")
@@ -1715,6 +1727,13 @@ Item {
                 Section {
                     title: "Music"
                     Check { id: musicReactiveCheck; objectName: "MusicReactiveCheck"; text: "Music reactive (system output)"; checked: settings.MusicReactive; onClicked: root.set("MusicReactive", !settings.MusicReactive) }
+                    Check {
+                        id: musicPauseUnderWindowsCheck
+                        visible: settings.MusicReactive === true
+                        text: "Pause music under covering windows"
+                        checked: settings.MusicPauseUnderWindows !== false
+                        onClicked: root.set("MusicPauseUnderWindows", !settings.MusicPauseUnderWindows)
+                    }
                     RowLayout {
                         visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Music preset"; color: "#6b4a56"; Layout.preferredWidth: 132 }

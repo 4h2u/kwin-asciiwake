@@ -26,6 +26,7 @@ Kirigami.FormLayout {
     property real cfg_ScrambleSpeed: 1.85
     property real cfg_GlitchStrength: 2.0
     property bool cfg_MusicReactive: true
+    property bool cfg_MusicPauseUnderWindows: true
     property int cfg_MusicOrigin: 6
     property int cfg_MusicMode: 4
     property int cfg_MusicColor: 3
@@ -569,6 +570,13 @@ Kirigami.FormLayout {
         text: "Music reactive (system output)"
         checked: root.cfg_MusicReactive
         onClicked: root.cfg_MusicReactive = checked
+    }
+    CheckBox {
+        id: musicPauseUnderWindowsBox
+        visible: root.cfg_MusicReactive
+        text: "Pause music under covering windows"
+        checked: root.cfg_MusicPauseUnderWindows
+        onClicked: root.cfg_MusicPauseUnderWindows = checked
     }
     ComboBox {
         id: musicPresetBox
