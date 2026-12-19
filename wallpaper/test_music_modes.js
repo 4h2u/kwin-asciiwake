@@ -143,6 +143,14 @@ for (let origin = 0; origin < originPairs.length; ++origin) {
 }
 
 const field = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake/contents/ui/GlyphField.qml"), "utf8")
+for (const prop of ["musicVibrateSpeed", "musicRepelSway", "musicRepelFalloff",
+                    "musicRippleSpeed", "musicRippleSpacing", "musicSwirlSpeed",
+                    "musicSwirlRadial", "musicShakeSpeed", "musicShakeBeat",
+                    "musicWaveSpeed", "musicWaveSpacing", "musicMosaicSize"]) {
+    const pattern = new RegExp("\\b" + prop + ": root\\." + prop + "\\b", "g")
+    assert.strictEqual((field.match(pattern) || []).length, 2,
+                       prop + " must be bound in both stillBase and videoBase")
+}
 const start = field.indexOf("    function musicSearchRadius(")
 const end = field.indexOf("    // Pass the inputs explicitly", start)
 const context = { Math, Number }

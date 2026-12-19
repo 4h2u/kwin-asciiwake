@@ -1356,6 +1356,18 @@ Item {
         musicColorSensitivity: root.musicColorSensitivity
         musicColorStrength: root.musicColorStrength
         musicVibrationStrength: root.musicVibrationStrength
+        musicVibrateSpeed: root.musicVibrateSpeed
+        musicRepelSway: root.musicRepelSway
+        musicRepelFalloff: root.musicRepelFalloff
+        musicRippleSpeed: root.musicRippleSpeed
+        musicRippleSpacing: root.musicRippleSpacing
+        musicSwirlSpeed: root.musicSwirlSpeed
+        musicSwirlRadial: root.musicSwirlRadial
+        musicShakeSpeed: root.musicShakeSpeed
+        musicShakeBeat: root.musicShakeBeat
+        musicWaveSpeed: root.musicWaveSpeed
+        musicWaveSpacing: root.musicWaveSpacing
+        musicMosaicSize: root.musicMosaicSize
         motionLevel: root.musicMotionActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
         motionLow: root.musicMotionActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
         motionPulse: root.musicMotionActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
