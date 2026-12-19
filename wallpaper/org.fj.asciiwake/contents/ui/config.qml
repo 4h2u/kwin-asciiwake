@@ -607,6 +607,22 @@ Kirigami.FormLayout {
             }
         }
     }
+    RowLayout {
+        Kirigami.FormData.label: "Gradient preview:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
+        Rectangle {
+            Layout.preferredWidth: 360
+            height: 20
+            radius: 2
+            border.color: "#d8b8c2"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: root.cfg_MusicColor1 }
+                GradientStop { position: 0.333; color: root.cfg_MusicColor2 }
+                GradientStop { position: 0.666; color: root.cfg_MusicColor3 }
+                GradientStop { position: 1.0; color: root.cfg_MusicColor4 }
+            }
+        }
+    }
     Slider {
         id: musicGradientSlider
         Kirigami.FormData.label: "Music gradient:"

@@ -1580,6 +1580,22 @@ Item {
                             InputField { Layout.preferredWidth: 82; text: settings.MusicColor4; onEditingFinished: { root.set("MusicColor4", text) } }
                         }
                     }
+                    RowLayout {
+                        visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
+                        Label { font.family: root.menuFont; text: "Preview"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 20
+                            radius: 2
+                            border.color: "#d8b8c2"
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: String(settings.MusicColor1 || "#00b394") }
+                                GradientStop { position: 0.333; color: String(settings.MusicColor2 || "#33ff59") }
+                                GradientStop { position: 0.666; color: String(settings.MusicColor3 || "#4059ff") }
+                                GradientStop { position: 1.0; color: String(settings.MusicColor4 || "#ff337a") }
+                            }
+                        }
+                    }
                     RealSlider {
                         id: musicGradientField
                         objectName: "MusicGradientField"
