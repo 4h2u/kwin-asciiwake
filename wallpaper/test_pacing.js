@@ -35,7 +35,8 @@ assert.ok(field.includes("HOOK wallpaperOccluded"))
 assert.ok(field.includes("stageReady"))
 assert.ok(field.includes("pictureReady"))
 assert.ok(field.includes("musicWritesBlocked"))
-assert.ok(field.includes("musicMotionActive: musicTicker.running"))
+assert.ok(field.includes("musicMotionActive: musicDisplacementActive"))
+assert.ok(field.includes("musicDisplacementActive: musicTicker.running && musicSignalActive"))
 assert.ok(field.includes("musicActive: root.musicMotionActive"))
 assert.ok(video.includes("property real musicActive: root.musicActive ? 1.0 : 0.0"))
 assert.ok(!field.includes("anchors.fill: parent\n        // Letterbox bars"))
@@ -69,6 +70,9 @@ function shaderOffset(musicActive, level, pulse) {
 function shaderColor(musicActive, colorMode, level, pulse) {
     return musicActive > 0.5 && colorMode > 0.5 && (level > 0.01 || pulse > 0.01)
 }
+function musicSignalActive(level, low, mid, high, pulse) {
+    return level > 0.005 || low > 0.005 || mid > 0.005 || high > 0.005 || pulse > 0.01
+}
 
 assert.strictEqual(musicWritesBlocked(true, false, 100), true, "fullscreen pause blocks audio writes")
 assert.strictEqual(musicWritesBlocked(false, true, 0), true, "battery rate 0 blocks audio writes")
@@ -78,6 +82,9 @@ assert.strictEqual(shaderOffset(0, 0.8, 0.4), 0, "stopped ticker cannot move the
 assert.strictEqual(shaderColor(0, 1, 0.8, 0.4), false, "stopped ticker cannot tint")
 assert.ok(shaderOffset(1, 0.8, 0.4) > 0)
 assert.strictEqual(shaderColor(1, 1, 0.8, 0), true)
+assert.strictEqual(musicSignalActive(0, 0, 0, 0, 0), false, "silence must disable neighbor music work")
+assert.strictEqual(musicSignalActive(0, 0, 0.02, 0, 0), true, "mid audio must enable Bands")
+assert.strictEqual(musicSignalActive(0, 0, 0, 0, 0.02), true, "beat alone must re-enable motion")
 assert.ok(field.includes("if (!musicReactive || !audio || musicWritesBlocked())"))
 const shader = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake", "contents", "shaders", "recolor.frag"), "utf8")
 assert.ok(shader.includes("if (musicActive < 0.5)"))

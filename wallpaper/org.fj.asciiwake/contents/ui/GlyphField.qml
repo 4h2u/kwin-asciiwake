@@ -140,11 +140,14 @@ Item {
     property url fluidBackdropSource: ""
     readonly property bool fluidRunning: mouseMode === 8 && ticker.running
     readonly property bool canvasDisplacementActive: ticker.running || fluidActive
-    readonly property bool musicDisplacementActive: musicTicker.running
-    // Shader motion and colour follow the ticker, not the last audio packet.
+    readonly property bool musicSignalActive: musicLevel > 0.005 || musicLow > 0.005
+        || musicMid > 0.005 || musicHigh > 0.005 || musicPulse > 0.01
+    readonly property bool musicDisplacementActive: musicTicker.running && musicSignalActive
+    // Silence must not keep the neighbor shader alive. Real audio/beat input
+    // re-enables it immediately; battery/fullscreen still stop the ticker.
     // Battery rate 0 and fullscreen pause stop the ticker; stale uniforms must
     // not keep the home cell vibrating.
-    readonly property bool musicMotionActive: musicTicker.running
+    readonly property bool musicMotionActive: musicDisplacementActive
     function musicSearchRadius(levelValue, lowValue, pulseValue, powerValue, modeValue, sensitivityValue) {
         var sens = Math.max(0.25, Math.min(3.0, Number(sensitivityValue) || 1.0))
         var level = Math.max(0, Math.min(1, (Number(levelValue) || 0) * sens))
