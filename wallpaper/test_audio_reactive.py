@@ -183,7 +183,7 @@ def main() -> int:
     assert isinstance(analyzer.history, deque)
     for i in range(60):
         analyzer.process_bars([0] * 32, now=2.0 + i * 0.033)
-    assert len(analyzer.history) == 48
+    assert len(analyzer.flux_history) == 48
     silent = analyzer.process(bytes(512 * 2), now=0.0)
     assert silent["level"] == 0.0 and silent["beat"] is False
     assert analyzer.process(b"short")["level"] == 0.0
@@ -213,7 +213,35 @@ def main() -> int:
     beat = bars.process_bars([8] * 8 + [1] * 24, now=0.5)
     assert beat["beat"] and beat["low"] > 0.05
     assert bars.process_bars([8] * 8 + [1] * 24, now=0.54)["beat"] is False
-    print("audio PCM/Cava levels, bands, onset beats and refractory period OK")
+
+    flux = AudioAnalyzer()
+    for i in range(8):
+        assert flux.process_bars([0] * 32, now=i * 0.03)["beat"] is False
+    tone_onset = flux.process_bars([4] * 8 + [1] * 24, now=0.30)
+    assert tone_onset["beat"], "first nonzero onset should trigger"
+    for i in range(8):
+        assert flux.process_bars([4] * 8 + [1] * 24, now=0.34 + i * 0.03)["beat"] is False
+    gain = flux.process_bars([8] * 8 + [2] * 24, now=0.70)
+    assert gain["beat"], "one global gain jump is one onset"
+    assert flux.process_bars([8] * 8 + [2] * 24, now=0.74)["beat"] is False
+    first_kick = flux.process_bars([12] * 8 + [3] * 24, now=1.05)
+    assert first_kick["beat"]
+    assert flux.process_bars([16] * 8 + [4] * 24, now=1.19)["beat"] is False, \
+        "140 ms double kick must remain inside the refractory window"
+
+    clipped = AudioAnalyzer()
+    for i in range(12):
+        clipped.process_bars([12] * 8 + [1] * 24, now=0.30 + i * 0.03)
+    clipped_kick = clipped.process_bars([12] * 8 + [6] * 12 + [1] * 12, now=0.90)
+    assert clipped_kick["beat"], "mid-band onset must survive saturated bass"
+    assert clipped.process_bars([12] * 8 + [6] * 12 + [1] * 12, now=0.94)["beat"] is False
+
+    crescendo = AudioAnalyzer()
+    for step in range(10):
+        values = [max(1, step // 2)] * 8 + [1] * 24
+        assert crescendo.process_bars(values, now=0.03 + step * 0.03)["beat"] is False, \
+            "slow bass swell is not a discrete beat"
+    print("audio PCM/Cava levels, spectral-flux onsets, clipped bass and refractory period OK")
     return 0
 
 

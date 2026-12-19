@@ -312,7 +312,7 @@ async def broadcast(payload: dict, domain: str = "") -> None:
 
 
 class AudioAnalyzer:
-    """Small PCM analyser with adaptive low-frequency onset detection."""
+    """Small PCM/Cava analyser with adaptive onset detection."""
 
     def __init__(self, sample_rate: int = 16000) -> None:
         import numpy as np
@@ -323,6 +323,13 @@ class AudioAnalyzer:
         # Bounded ring-like storage avoids shifting 48 floats on every Cava
         # update. NumPy median accepts the deque without a list copy.
         self.history = deque(maxlen=48)
+        self.flux_history = deque(maxlen=48)
+        self.previous_bars = np.zeros(32, dtype=np.float32)
+        self.log_bars = np.zeros(32, dtype=np.float32)
+        self.bar_delta = np.zeros(32, dtype=np.float32)
+        self.previous_flux = 0.0
+        self.have_bars = False
+        self.bar_count = 0
         self.last_beat = 0.0
 
     def process(self, raw: bytes, now: float | None = None) -> dict:
@@ -379,15 +386,30 @@ class AudioAnalyzer:
         mid = rms(bars[low_end:mid_end])
         high = rms(bars[mid_end:])
         now = time.monotonic() if now is None else float(now)
-        baseline = float(np.median(self.history)) if self.history else 0.0
-        onset = low - self.previous_low
-        beat = (now - self.last_beat >= 0.24 and low >= 0.012
-                and low >= max(0.012, baseline * 1.35)
-                and onset >= max(0.004, baseline * 0.25))
+        # Log-compressed half-wave spectral flux catches a kick buried under
+        # sustained bass without treating every RMS wobble as an onset. Reuse
+        # arrays; Cava supplies 32 bars, but tolerate smaller test/legacy data.
+        if self.have_bars and self.bar_count == n:
+            np.log1p(bars, out=self.log_bars[:n])
+            np.subtract(self.log_bars[:n], self.previous_bars[:n], out=self.bar_delta[:n])
+            np.maximum(self.bar_delta[:mid_end], 0.0, out=self.bar_delta[:mid_end])
+            flux = float(np.sum(self.bar_delta[:mid_end]))
+        else:
+            np.log1p(bars, out=self.log_bars[:n])
+            flux = 0.0
+        self.previous_bars[:n] = self.log_bars[:n]
+        self.bar_count = n
+        self.have_bars = True
+        flux_baseline = float(np.median(self.flux_history)) if self.flux_history else 0.0
+        # The conservative absolute floor rejects slow bass swells; the median
+        # adapts to persistent loudness/Cava AGC. Constants still need live A/B.
+        beat = (now - self.last_beat >= 0.24
+                and flux >= max(0.10, flux_baseline * 1.6)
+                and flux > self.previous_flux)
         if beat:
             self.last_beat = now
-        self.previous_low = low
-        self.history.append(low)
+        self.previous_flux = flux
+        self.flux_history.append(flux)
         return {
             "level": min(1.0, rms(bars) * 2.0), "low": low,
             "mid": mid, "high": high, "beat": beat,
