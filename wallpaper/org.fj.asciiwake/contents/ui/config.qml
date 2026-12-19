@@ -22,6 +22,9 @@ Kirigami.FormLayout {
     property int cfg_Fit: 0
     property int cfg_Mouse: 0
     property real cfg_FluidStrength: 1.0
+    property real cfg_WaveStrength: 1.0
+    property real cfg_ScrambleSpeed: 1.0
+    property real cfg_GlitchStrength: 1.0
     property int cfg_Conversion: 0
     property int cfg_Style: 0
     property int cfg_GlyphSet: 0
@@ -66,6 +69,7 @@ Kirigami.FormLayout {
         id: clickBurstBox
         text: "Click shockwave"
         Kirigami.FormData.label: "Click:"
+        visible: root.cfg_Mouse !== 8
     }
 
     CheckBox {
@@ -201,6 +205,7 @@ Kirigami.FormLayout {
     SpinBox {
         id: radiusSpin
         Kirigami.FormData.label: "Effect size:"
+        visible: root.cfg_Mouse !== 7 && root.cfg_Mouse !== 8
         from: 8
         to: 32
         stepSize: 1
@@ -219,6 +224,7 @@ Kirigami.FormLayout {
         onActivated: root.cfg_Smooth = currentIndex
         Kirigami.FormData.label: "Smoothness:"
         model: ["Fewer glyphs", "Thinner stroke"]
+        visible: root.cfg_Mouse !== 7 && root.cfg_Mouse !== 8
     }
     ComboBox {
         id: fitBox
@@ -278,7 +284,7 @@ Kirigami.FormLayout {
         currentIndex: root.cfg_GlyphSet
         onActivated: root.cfg_GlyphSet = currentIndex
         enabled: root.cfg_Style !== 1 && root.cfg_Style !== 3
-        visible: root.cfg_Style !== 3
+        visible: root.cfg_Style !== 1 && root.cfg_Style !== 3
     }
     CheckBox {
         id: randomGlyphsBox
@@ -287,7 +293,7 @@ Kirigami.FormLayout {
         checked: root.cfg_RandomGlyphs
         onClicked: root.cfg_RandomGlyphs = checked
         enabled: root.cfg_Style !== 1 && root.cfg_Style !== 3
-        visible: root.cfg_Style !== 3
+        visible: root.cfg_Style !== 1 && root.cfg_Style !== 3
     }
     Label {
         visible: randomGlyphsBox.checked && root.cfg_Style !== 1 && root.cfg_Style !== 3
@@ -388,13 +394,14 @@ Kirigami.FormLayout {
     }
     SpinBox {
         id: edgeThresholdSpin
-        Kirigami.FormData.label: "Edge threshold:"
+        Kirigami.FormData.label: root.cfg_Style === 3 ? "Contour threshold:" : "Edge threshold:"
         visible: root.cfg_Style === 1 || root.cfg_Style === 2
+                 || (root.cfg_Style === 3 && root.cfg_LineArtEffect === 0)
         from: 1
         to: 12
         stepSize: 1
         value: 3
-        enabled: root.cfg_Style > 0 && root.cfg_Style !== 3
+        enabled: root.cfg_Style > 0 && !(root.cfg_Style === 3 && root.cfg_LineArtEffect === 1)
     }
     SpinBox {
         id: edgeColorsSpin
@@ -469,6 +476,48 @@ Kirigami.FormLayout {
     Label {
         visible: fluidStrengthSlider.visible
         text: Number(fluidStrengthSlider.value).toFixed(2)
+    }
+    Slider {
+        id: waveStrengthSlider
+        Kirigami.FormData.label: "Wave intensity:"
+        visible: root.cfg_Mouse === 7
+        from: 0.5
+        to: 2.5
+        stepSize: 0.05
+        value: root.cfg_WaveStrength
+        onMoved: root.cfg_WaveStrength = value
+    }
+    Label {
+        visible: waveStrengthSlider.visible
+        text: Number(waveStrengthSlider.value).toFixed(2)
+    }
+    Slider {
+        id: scrambleSpeedSlider
+        Kirigami.FormData.label: "Scramble speed:"
+        visible: root.cfg_Mouse === 6
+        from: 0.25
+        to: 3.0
+        stepSize: 0.05
+        value: root.cfg_ScrambleSpeed
+        onMoved: root.cfg_ScrambleSpeed = value
+    }
+    Label {
+        visible: scrambleSpeedSlider.visible
+        text: Number(scrambleSpeedSlider.value).toFixed(2)
+    }
+    Slider {
+        id: glitchStrengthSlider
+        Kirigami.FormData.label: "Glitch strength:"
+        visible: root.cfg_Mouse === 4
+        from: 0.5
+        to: 2.5
+        stepSize: 0.05
+        value: root.cfg_GlitchStrength
+        onMoved: root.cfg_GlitchStrength = value
+    }
+    Label {
+        visible: glitchStrengthSlider.visible
+        text: Number(glitchStrengthSlider.value).toFixed(2)
     }
     Button {
         text: "Reset colors"

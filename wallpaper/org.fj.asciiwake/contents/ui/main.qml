@@ -176,6 +176,21 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
     }
 
+    function clampWaveStrength(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+    }
+
+    function clampScrambleSpeed(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+    }
+
+    function clampGlitchStrength(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -441,6 +456,18 @@ WallpaperItem {
         fluidStrength: {
             root.configEpoch
             return root.clampFluidStrength(root.configuration.FluidStrength)
+        }
+        waveStrength: {
+            root.configEpoch
+            return root.clampWaveStrength(root.configuration.WaveStrength)
+        }
+        scrambleSpeed: {
+            root.configEpoch
+            return root.clampScrambleSpeed(root.configuration.ScrambleSpeed)
+        }
+        glitchStrength: {
+            root.configEpoch
+            return root.clampGlitchStrength(root.configuration.GlitchStrength)
         }
         clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1

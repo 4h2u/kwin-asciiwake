@@ -38,6 +38,7 @@ DEFAULTS = {
     "Contrast": 0, "Hue": 0, "Saturation": 0, "Brightness": 0,
     "ImageTint": False, "ImageTintHue": 200, "EffectHue": -1,
     "ClickBurst": True, "Mouse": 7, "BatteryRate": 50, "FluidStrength": 1.0,
+    "WaveStrength": 1.0, "ScrambleSpeed": 1.0, "GlitchStrength": 1.0,
 }
 
 

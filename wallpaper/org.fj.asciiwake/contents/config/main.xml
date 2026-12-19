@@ -122,6 +122,18 @@
       <label>Fluid mouse-effect strength multiplier</label>
       <default>1.0</default>
     </entry>
+    <entry name="WaveStrength" type="Double">
+      <label>Wave mouse-effect strength multiplier</label>
+      <default>1.0</default>
+    </entry>
+    <entry name="ScrambleSpeed" type="Double">
+      <label>Scramble mouse-effect speed multiplier (1.0 = 50 ms cycle)</label>
+      <default>1.0</default>
+    </entry>
+    <entry name="GlitchStrength" type="Double">
+      <label>Glitch mouse-effect strength multiplier</label>
+      <default>1.0</default>
+    </entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
       <default>false</default>

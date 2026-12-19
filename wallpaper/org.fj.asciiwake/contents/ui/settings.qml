@@ -1266,7 +1266,7 @@ Item {
                         }
                     }
                     RowLayout {
-                        visible: settings.Style !== 3
+                        visible: settings.Style !== 1 && settings.Style !== 3
                         Choice { id: glyphSetChoice; objectName: "GlyphSetChoice"; model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.GlyphSet); onActivated: root.set("GlyphSet", currentIndex); enabled: settings.Style !== 1 && settings.Style !== 3 }
                         Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { root.set("RandomGlyphs", !settings.RandomGlyphs) } enabled: settings.Style === 0 || settings.Style === 2 }
                     }
@@ -1340,8 +1340,9 @@ Item {
                     }
                     RowLayout {
                         visible: settings.Style === 1 || settings.Style === 2
-                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && settings.Style !== 3 }
-                        NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: root.set("EdgeColors", value); enabled: settings.Style > 0 && settings.Style !== 3 }
+                                 || (settings.Style === 3 && Number(settings.LineArtEffect) === 0)
+                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: settings.Style === 3 ? "Contour threshold" : "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && !(settings.Style === 3 && Number(settings.LineArtEffect) === 1) }
+                        NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; visible: settings.Style === 1 || settings.Style === 2; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: root.set("EdgeColors", value); enabled: settings.Style > 0 && settings.Style !== 3 }
                     }
                 }
                 Section {
@@ -1419,17 +1420,17 @@ Item {
                         visible: settings.Conversion === 1 && settings.Style !== 3
                         Choice { model: ["Random mosaic", "Scattered", "Two face", "Top / bottom", "Diagonal split", "Spotlight", "Horizontal bands", "Vertical bands", "Checkerboard", "ASCII frame", "Contour ink", "Texture mosaic", "Heavy strokes", "Shadow cut", "Highlight cut", "Subject spotlight", "Directional hatch", "Chroma pop"]; currentIndex: Number(settings.PartialStyle); onActivated: root.set("PartialStyle", currentIndex )}
                         RowLayout {
-                            NumberField { label: "Partial rectangles"; from: 4; to: 60; value: settings.PartialRects; onModified: root.set("PartialRects", value )}
-                            NumberField { label: "Real photo %"; from: 0; to: 100; value: settings.PartialReal; onModified: root.set("PartialReal", value )}
+                            NumberField { label: "Partial rectangles"; from: 4; to: 60; value: settings.PartialRects; onModified: root.set("PartialRects", value); enabled: [0, 1, 6, 7, 8].indexOf(Number(settings.PartialStyle)) >= 0 || (Number(settings.PartialStyle) >= 10 && Number(settings.PartialStyle) <= 17) }
+                            NumberField { label: "Real photo %"; from: 0; to: 100; value: settings.PartialReal; onModified: root.set("PartialReal", value); enabled: [0, 1, 6, 7].indexOf(Number(settings.PartialStyle)) >= 0 || (Number(settings.PartialStyle) >= 10 && Number(settings.PartialStyle) <= 17) }
                         }
-                        AppButton { text: "New random layout"; onClicked: { root.set("PartialNonce", Number(settings.PartialNonce) + 1) } }
+                        AppButton { text: "New random layout"; enabled: Number(settings.PartialStyle) === 0 || Number(settings.PartialStyle) === 1; onClicked: { root.set("PartialNonce", Number(settings.PartialNonce) + 1) } }
                     }
                 }
                 Section {
                     title: "Motion"
                     Choice { model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave", "Fluid"]; currentIndex: Number(settings.Mouse); onActivated: root.set("Mouse", currentIndex )}
                     RowLayout {
-                        NumberField { label: "Effect size"; from: 8; to: 32; value: settings.Radius; onModified: root.set("Radius", value )}
+                        NumberField { label: "Effect size"; from: 8; to: 32; value: settings.Radius; onModified: root.set("Radius", value ); visible: Number(settings.Mouse) !== 7 && Number(settings.Mouse) !== 8 }
                         NumberField { label: "Sample ms"; from: 16; to: 33; value: settings.PollMs; onModified: root.set("PollMs", value )}
                     }
                     RealSlider {
@@ -1443,11 +1444,44 @@ Item {
                         value: Number(settings.FluidStrength || 1)
                         onModified: root.set("FluidStrength", value)
                     }
+                    RealSlider {
+                        id: waveStrengthField
+                        objectName: "WaveStrengthField"
+                        visible: Number(settings.Mouse) === 7
+                        label: "Wave intensity"
+                        from: 0.5
+                        to: 2.5
+                        stepSize: 0.05
+                        value: Number(settings.WaveStrength || 1)
+                        onModified: root.set("WaveStrength", value)
+                    }
+                    RealSlider {
+                        id: scrambleSpeedField
+                        objectName: "ScrambleSpeedField"
+                        visible: Number(settings.Mouse) === 6
+                        label: "Scramble speed"
+                        from: 0.25
+                        to: 3.0
+                        stepSize: 0.05
+                        value: Number(settings.ScrambleSpeed || 1)
+                        onModified: root.set("ScrambleSpeed", value)
+                    }
+                    RealSlider {
+                        id: glitchStrengthField
+                        objectName: "GlitchStrengthField"
+                        visible: Number(settings.Mouse) === 4
+                        label: "Glitch strength"
+                        from: 0.5
+                        to: 2.5
+                        stepSize: 0.05
+                        value: Number(settings.GlitchStrength || 1)
+                        onModified: root.set("GlitchStrength", value)
+                    }
                     RowLayout {
-                        Choice { model: ["Fewer glyphs", "Thinner stroke"]; currentIndex: Number(settings.Smooth); onActivated: root.set("Smooth", currentIndex )}
+                        Choice { model: ["Fewer glyphs", "Thinner stroke"]; currentIndex: Number(settings.Smooth); onActivated: root.set("Smooth", currentIndex ); visible: Number(settings.Mouse) !== 7 && Number(settings.Mouse) !== 8 }
                         Choice { model: ["Paused", "Half speed", "3/4 speed", "Full speed"]; currentIndex: settings.BatteryRate === 0 ? 0 : settings.BatteryRate === 50 ? 1 : settings.BatteryRate === 75 ? 2 : 3; onActivated: root.set("BatteryRate", [0, 50, 75, 100][currentIndex] )}
                     }
-                    Check { text: "Click shockwave"; checked: settings.ClickBurst; onToggled: root.set("ClickBurst", checked )}
+                    Check { text: "Click shockwave"; checked: settings.ClickBurst; onToggled: root.set("ClickBurst", checked ); visible: Number(settings.Mouse) !== 8 }
                 }
                 Section {
                     title: "Color"

@@ -223,10 +223,10 @@ def note_poll(value) -> int:
 
 
 def cursor_due() -> bool:
-    # 8 ms floor. POLL_MS must not drop samples; the two 16 ms clocks alias.
+    # KWin samples at 8 ms; forward at the configured Sample ms interval.
     global _LAST_CURSOR
     now = time.monotonic()
-    if (now - _LAST_CURSOR) * 1000 < 8:
+    if (now - _LAST_CURSOR) * 1000 < POLL_MS:
         return False
     _LAST_CURSOR = now
     return True

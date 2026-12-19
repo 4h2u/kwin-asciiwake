@@ -558,8 +558,23 @@ Item {
 
     property int mouseMode: 0
     property real fluidStrength: 1.0
+    property real waveStrength: 1.0
+    property real scrambleSpeed: 1.0
+    property real glitchStrength: 1.0
     function fluidPower() {
         var n = Number(fluidStrength)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+    }
+    function wavePower() {
+        var n = Number(waveStrength)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+    }
+    function scramblePower() {
+        var n = Number(scrambleSpeed)
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+    }
+    function glitchPower() {
+        var n = Number(glitchStrength)
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
     }
     onMouseModeChanged: {
@@ -624,7 +639,9 @@ Item {
                 spring = 0.02
                 cap = 30 * fit
             }
-            if (mouseMode === 4 || mouseMode === 6)
+            if (mouseMode === 4)
+                cap = 14 * fit * glitchPower()
+            else if (mouseMode === 6)
                 cap = 14 * fit
             else if (mouseMode === 5)
                 cap = 36 * fit
@@ -654,8 +671,9 @@ Item {
                     b.vy -= ny * 0.6 * fit * step
                     b.ch = ""
                 } else if (mouseMode === 4) {
-                    b.x = (Math.random() * 2 - 1) * 12 * fit
-                    b.y = (Math.random() * 2 - 1) * 4 * fit
+                    var glitch = glitchPower()
+                    b.x = (Math.random() * 2 - 1) * 12 * fit * glitch
+                    b.y = (Math.random() * 2 - 1) * 4 * fit * glitch
                     b.vx = 0
                     b.vy = 0
                     b.ch = ramp.charAt((Math.random() * ramp.length) | 0)
@@ -671,7 +689,8 @@ Item {
                     b.y = 0
                     b.vx = 0
                     b.vy = 0
-                    b.ch = ramp.charAt(((nowMs / 50 + i2) | 0) % ramp.length)
+                    var cycle = 50 / scramblePower()
+                    b.ch = ramp.charAt(((nowMs / cycle + i2) | 0) % ramp.length)
                 } else if (mouseMode !== 7) {
                     b.vx += nx * force
                     b.vy += ny * force
@@ -856,7 +875,7 @@ Item {
             wave[i] = w
             waveLive++
         }
-        w.v += amount
+        w.v += amount * wavePower()
     }
 
     function waveOffset(col, row) {
