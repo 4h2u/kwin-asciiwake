@@ -361,10 +361,44 @@ AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
               "beat": 0, "pulse": False}
 
 
+def audio_should_run(music_clients, paused: bool, covered: bool = False) -> bool:
+    """Whether Cava should be running.
+
+    `covered` is cursor-over-window, not wallpaper occlusion. Music under a
+    window must keep working, so it does not gate audio. True surface
+    occlusion is not available from KWin; wallpaper_occluded() is the hook.
+    """
+    del covered
+    return bool(music_clients) and not bool(paused)
+
+
+def wallpaper_occluded() -> None:
+    """HOOK: no reliable signal that the wallpaper surface is fully hidden.
+
+    Do not substitute COVERED. Return None until KWin reports visibility.
+    """
+    return None
+
+
 def audio_relevant() -> bool:
-    # Audio is not pointer-driven: keep the monitor warm while a window is
-    # under the cursor. Only fullscreen pause stops it.
-    return bool(MUSIC_CLIENTS) and not bool(PAUSED)
+    return audio_should_run(MUSIC_CLIENTS, bool(PAUSED), bool(COVERED))
+
+
+def apply_music_interest(ws, enabled: bool) -> bool:
+    """Add or drop one music client. True only when membership changed."""
+    had = ws in MUSIC_CLIENTS
+    if enabled:
+        MUSIC_CLIENTS.add(ws)
+    else:
+        MUSIC_CLIENTS.discard(ws)
+    return had != (ws in MUSIC_CLIENTS)
+
+
+def client_report() -> dict:
+    return {
+        "musicClients": len(MUSIC_CLIENTS),
+        "occlusion": wallpaper_occluded(),
+    }
 
 
 async def default_sink_monitor() -> str:
@@ -580,9 +614,9 @@ class Cursor(ServiceInterface):
         if value == COVERED:
             return ""
         COVERED = value
-        print(f"asciiwake-bridge: covered={value}", flush=True)
+        # Cursor-over-window only. Do not start or stop Cava from this.
+        print(f"asciiwake-bridge: covered={value} occlusion={wallpaper_occluded()}", flush=True)
         asyncio.get_running_loop().create_task(broadcast({"covered": value}))
-        refresh_audio()
         return ""
 
     @method()
@@ -1164,11 +1198,14 @@ async def ws_handler(ws) -> None:
             if "pollMs" in data:
                 note_poll(data.get("pollMs"))
             if "musicReactive" in data:
-                if data.get("musicReactive") is True:
-                    MUSIC_CLIENTS.add(ws)
-                else:
-                    MUSIC_CLIENTS.discard(ws)
-                refresh_audio()
+                changed = apply_music_interest(ws, data.get("musicReactive") is True)
+                if changed:
+                    refresh_audio()
+                    count = len(MUSIC_CLIENTS)
+                    if count > 1:
+                        print(f"asciiwake-bridge: music_clients={count} "
+                              "(extra screen or hidden instance)", flush=True)
+                    await broadcast(client_report())
             if "perfWatch" in data:
                 if data.get("perfWatch"):
                     PERF_WATCHERS.add(ws)
@@ -1248,8 +1285,14 @@ async def ws_handler(ws) -> None:
                 except Exception:
                     pass
         CLIENTS.discard(ws)
+        was_music = ws in MUSIC_CLIENTS
         MUSIC_CLIENTS.discard(ws)
-        refresh_audio()
+        if was_music:
+            refresh_audio()
+            try:
+                await broadcast(client_report())
+            except Exception:
+                pass
 
 
 

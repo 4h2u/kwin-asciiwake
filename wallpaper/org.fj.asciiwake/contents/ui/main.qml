@@ -708,10 +708,12 @@ WallpaperItem {
                     root.vpaintRequestPending = false
                     bridge.sendTextMessage(JSON.stringify({openVpaint: true}))
                 }
+                root.lastPollPayload = ""
                 root.tryConvert()
                 root.pushPoll()
                 root.maybeVideoConvert()
             } else if (st === WebSocket.Error || st === WebSocket.Closed) {
+                root.lastPollPayload = ""
                 field.resetMusic()
                 bridgeRetry.restart()
             }
@@ -737,8 +739,12 @@ WallpaperItem {
                     root.lastResponseSeq = Math.max(root.lastResponseSeq, p.seq)
                 if (p.converted === false && (p.seq === undefined || p.seq === root.lastSentSeq))
                     root.lastConvertRequest = "\u0000"
+                // HOOK wallpaperOccluded: p.covered is cursor-over-window, not
+                // surface occlusion. Music must keep running under a window.
                 if (p.covered !== undefined)
                     root.covered = p.covered
+                if (p.musicClients !== undefined)
+                    root.musicClients = Number(p.musicClients) || 0
                 if (p.battery !== undefined)
                     root.onBattery = p.battery
                 if (p.paused !== undefined)
@@ -819,13 +825,21 @@ WallpaperItem {
         }
     }
 
+    property string lastPollPayload: ""
+    property int musicClients: 0
     function pushPoll() {
         if (bridge.status !== WebSocket.Open)
             return
-        bridge.sendTextMessage(JSON.stringify({
+        var payload = JSON.stringify({
             pollMs: root.clampPoll(root.configuration.PollMs),
             musicReactive: root.musicEnabled()
-        }))
+        })
+        // Identical steady-state polls must not re-enter the bridge audio
+        // start path. A reconnect clears lastPollPayload and sends once.
+        if (payload === root.lastPollPayload)
+            return
+        root.lastPollPayload = payload
+        bridge.sendTextMessage(payload)
     }
 
 

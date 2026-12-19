@@ -116,6 +116,9 @@ Item {
         visible: false
         onStatusChanged: if (status === Image.Ready) colourTexture.scheduleUpdate()
         onSourceChanged: colourTexture.scheduleUpdate()
+        // Source is 15 fps. A live FBO would repaint the scene at vsync.
+        onFrameChanged: if (playing) colourTexture.scheduleUpdate()
+        onPlayingChanged: if (playing) colourTexture.scheduleUpdate()
     }
 
     Image {
@@ -135,7 +138,12 @@ Item {
         id: colourTexture
         sourceItem: root.playing ? colourLoop : stillColour
         anchors.fill: parent
-        live: root.playing && !root.paused && root.visible
+        // Not live. Qt allocates this FBO at textureSize (the cell grid, or a
+        // platform minimum if that is larger) and scales the source into it.
+        // That is the Qt 6 ShaderEffectSource contract, not a runtime GPU
+        // trace: live:true would also schedule afterAnimating every vsync.
+        // Frame changes call scheduleUpdate, so a 15 fps WebP does not pin 60.
+        live: false
         textureSize: Qt.size(
             Math.max(1, root.playing ? root.sourceColumns : stillColour.implicitWidth),
             Math.max(1, root.playing ? root.sourceRows : stillColour.implicitHeight))
@@ -269,6 +277,8 @@ Item {
         opacity: 0
         onStatusChanged: if (status === Image.Ready) glyphIndexTex.scheduleUpdate()
         onSourceChanged: glyphIndexTex.scheduleUpdate()
+        onFrameChanged: if (playing) glyphIndexTex.scheduleUpdate()
+        onPlayingChanged: if (playing) glyphIndexTex.scheduleUpdate()
     }
     Image {
         id: glyphIndexImage
@@ -296,7 +306,7 @@ Item {
                          ? glyphIndexLoop.sourceSize.height
                          : glyphIndexImage.sourceSize.height)
         textureSize: Qt.size(width, height)
-        live: root.glyphIndexAnimated && root.playing && !root.paused && root.visible
+        live: false
         smooth: false
         hideSource: true
     }

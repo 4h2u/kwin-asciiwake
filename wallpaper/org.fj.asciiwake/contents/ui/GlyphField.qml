@@ -65,6 +65,24 @@ Item {
     // would break fullscreen pause notifications after a loop change.
     // A fullscreen window covers the desktop. Stop the simulation instead of
     // running physics nobody can see.
+    // Base music tick is 33 ms (~30 Hz). On battery the interval itself is
+    // stretched, so a 30% rate wakes at ~9 Hz instead of firing at 33 ms and
+    // discarding most ticks. 0 stops. AC and 100% stay at 33 ms.
+    function musicTickInterval(onBattery, rate) {
+        var base = 33
+        if (!onBattery)
+            return base
+        var n = Math.round(Number(rate))
+        if (!isFinite(n) || n <= 0)
+            return 0
+        if (n >= 100)
+            return base
+        return Math.max(base, Math.round(base * 100 / n))
+    }
+    function syncMusicBattery() {
+        if (battery && batteryRate <= 0)
+            resetMusic()
+    }
     function suspendMotion() {
         ticker.running = false
         body = ({})
@@ -75,8 +93,13 @@ Item {
         clearFluid()
     }
     onVideoPausedChanged: if (videoPaused) { suspendMotion(); resetMusic() }
-    // The pointer is over a window, not the desktop. Stop reacting there.
+    // The pointer is over a window, not the desktop. Stop pointer physics
+    // there. Do not stop music: `covered` is not wallpaper occlusion.
+    // HOOK wallpaperOccluded: KWin does not report true surface visibility.
+    // Leave music running under a window until that signal exists.
     onCoveredChanged: if (covered) suspendMotion()
+    onBatteryChanged: root.syncMusicBattery()
+    onBatteryRateChanged: root.syncMusicBattery()
     property real gradeContrast: 0
     property real gradeHue: 0
     property real gradeSaturation: 0
@@ -1041,28 +1064,23 @@ Item {
 
     Timer {
         id: musicTicker
-        // Cava supplies 30 Hz updates; real elapsed dt below preserves motion
-        // and color timing without repainting/uploading at the display rate.
-        interval: 33
+        // Cava supplies 30 Hz updates. The interval is the cadence: on battery
+        // it lengthens, and dt below follows wall time so pulse decay and
+        // colour phase do not run slow just because ticks are rarer.
+        interval: {
+            var ms = root.musicTickInterval(root.battery, root.batteryRate)
+            return ms > 0 ? ms : 33
+        }
         repeat: true
         running: root.musicReactive && !root.videoPaused
                  && (root.musicLevel > 0.005 || root.musicPulse > 0.01)
-                 && (!root.battery || root.batteryRate > 0)
+                 && root.musicTickInterval(root.battery, root.batteryRate) > 0
         onTriggered: {
-            if (root.battery) {
-                if (root.batteryRate <= 0) {
-                    root.resetMusic()
-                    return
-                }
-                root.musicBatteryAccum += root.batteryRate / 100.0
-                if (root.musicBatteryAccum < 1.0)
-                    return
-                root.musicBatteryAccum -= 1.0
-            }
             var now = Date.now()
+            var cap = Math.max(0.05, interval / 1000)
             var dt = root.musicLastFrame > 0
-                ? Math.max(0.008, Math.min(0.05, (now - root.musicLastFrame) / 1000))
-                : 0.016
+                ? Math.max(0.008, Math.min(cap, (now - root.musicLastFrame) / 1000))
+                : Math.min(cap, interval / 1000)
             root.musicLastFrame = now
             root.musicAge += dt
             root.musicPulse *= Math.exp(-dt * 4.5)
@@ -1081,12 +1099,47 @@ Item {
         }
     }
 
+    // Letterbox only. A stretched picture covers the item, so a fullscreen
+    // fill behind it would be a wasted write. Partial conversion keeps the
+    // photo and draws no stage. Until the content size is known, one fill
+    // hides the desktop.
+    readonly property color stageColor: lineArt ? lineBackground : "#000000"
+    readonly property bool stageReady: !overlayOnly && contentW > 1 && contentH > 1
     Rectangle {
         anchors.fill: parent
-        // Letterbox bars follow the Line-art paper colour; other modes keep
-        // their black stage behind the picture.
-        color: root.lineArt ? root.lineBackground : "#000000"
-        visible: !root.overlayOnly
+        color: root.stageColor
+        visible: !root.overlayOnly && !root.stageReady
+    }
+    Rectangle {
+        x: 0; y: 0
+        width: Math.max(0, root.contentX)
+        height: parent.height
+        color: root.stageColor
+        visible: root.stageReady && root.contentX > 0.5
+    }
+    Rectangle {
+        x: root.contentX + root.contentW
+        y: 0
+        width: Math.max(0, root.width - root.contentX - root.contentW)
+        height: parent.height
+        color: root.stageColor
+        visible: root.stageReady && width > 0.5
+    }
+    Rectangle {
+        x: root.contentX
+        y: 0
+        width: Math.max(0, root.contentW)
+        height: Math.max(0, root.contentY)
+        color: root.stageColor
+        visible: root.stageReady && root.contentY > 0.5
+    }
+    Rectangle {
+        x: root.contentX
+        y: root.contentY + root.contentH
+        width: Math.max(0, root.contentW)
+        height: Math.max(0, root.height - root.contentY - root.contentH)
+        color: root.stageColor
+        visible: root.stageReady && height > 0.5
     }
 
     Canvas {
@@ -1501,7 +1554,8 @@ Item {
         id: ticker
         running: false
         onTriggered: {
-            // On battery run the simulation at the configured share of frames.
+            // Pointer physics only runs while the user is interacting, so this
+            // vsync wake is not the idle music path. Music uses musicTicker.
             if (root.battery) {
                 if (root.batteryRate <= 0) {
                     ticker.running = false

@@ -30,7 +30,10 @@ if importlib.util.find_spec("dbus_next") is None:
     sys.modules["dbus_next.aio"] = aio
     sys.modules["dbus_next.service"] = service
 
-from asciiwake_bridge import AudioAnalyzer, default_sink_monitor
+from asciiwake_bridge import (
+    AudioAnalyzer, apply_music_interest, audio_should_run, client_report,
+    default_sink_monitor, wallpaper_occluded, MUSIC_CLIENTS,
+)
 
 
 def tone(hz: float, amplitude: float) -> bytes:
@@ -57,8 +60,39 @@ def test_monitor_selection() -> None:
     assert calls == [("pactl", "get-default-sink")]
 
 
+def test_covered_does_not_gate_audio() -> None:
+    assert wallpaper_occluded() is None
+    assert audio_should_run({"screen"}, paused=False, covered=True) is True
+    assert audio_should_run({"screen"}, paused=True, covered=False) is False
+    assert audio_should_run(set(), paused=False, covered=False) is False
+    saved = set(MUSIC_CLIENTS)
+    MUSIC_CLIENTS.clear()
+    try:
+        ws = object()
+        assert apply_music_interest(ws, True) is True
+        assert apply_music_interest(ws, True) is False
+        assert client_report()["musicClients"] == 1
+        assert apply_music_interest(ws, False) is True
+        assert apply_music_interest(ws, False) is False
+        assert client_report()["musicClients"] == 0
+        assert client_report()["occlusion"] is None
+    finally:
+        MUSIC_CLIENTS.clear()
+        MUSIC_CLIENTS.update(saved)
+
+
+def test_set_covered_does_not_refresh_audio() -> None:
+    source = Path(__file__).resolve().parent.joinpath("asciiwake_bridge.py").read_text()
+    start = source.index("    def SetCovered")
+    end = source.index("    def Note")
+    body = source[start:end]
+    assert "refresh_audio()" not in body
+
+
 def main() -> int:
     test_monitor_selection()
+    test_covered_does_not_gate_audio()
+    test_set_covered_does_not_refresh_audio()
     analyzer = AudioAnalyzer()
     silent = analyzer.process(bytes(512 * 2), now=0.0)
     assert silent["level"] == 0.0 and silent["beat"] is False
