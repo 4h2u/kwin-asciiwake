@@ -276,7 +276,6 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
-    ascii = mix(ascii, vec3(1.0, 0.0, 1.0), 0.9 * step(0.004, max(ascii.r, max(ascii.g, ascii.b))));
     if (lineArt > 0.5) {
         // Strict two-colour output: existing edge id + solid background only.
         float edge = step(0.5, coverage);
