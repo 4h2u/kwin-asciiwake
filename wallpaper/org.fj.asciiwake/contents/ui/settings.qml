@@ -1214,7 +1214,7 @@ Item {
                 x: 28
                 y: 24
                 Section {
-                    title: "Image"
+                    title: "Image & Video"
                     RowLayout {
                         Layout.fillWidth: true
                         InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { root.set("Image", text) } }
@@ -1393,9 +1393,6 @@ Item {
                         NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: settings.Style === 3 ? "Contour threshold" : "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && !(settings.Style === 3 && Number(settings.LineArtEffect) === 1) }
                         NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; visible: settings.Style === 1 || settings.Style === 2; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: root.set("EdgeColors", value); enabled: settings.Style > 0 && settings.Style !== 3 }
                     }
-                }
-                Section {
-                    title: "Video"
                     Check { text: "Use video colour loop"; checked: settings.VideoEnabled; onToggled: root.set("VideoEnabled", checked )}
                     RowLayout {
                         Layout.fillWidth: true
