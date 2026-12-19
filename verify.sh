@@ -17,7 +17,7 @@ echo "verify KWin $VER prefix $PREFIX"
 mark="$(cat "$PREFIX/share/kwin-alpha/version" 2>/dev/null || true)"
 lib="$PREFIX/lib/kwin-alpha/libkwin.so.$VER"
 hashf="$PREFIX/share/kwin-alpha/lib.sha256"
-plugin="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so"
+plugin="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwakeclick.so"
 dropin="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf"
 leak="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/60-asciiwake-plugin.conf"
 launch="$PREFIX/bin/kwin-alpha-launch"
@@ -32,10 +32,10 @@ else
   bad "hash marker missing"
 fi
 if [[ -f "$plugin" ]]; then
-  if grep -q -a -F 'asciiwake2' "$plugin"; then
-    ok "plugin asciiwake2"
+  if grep -q -a -F 'ASCII Wake Click' "$plugin"; then
+    ok "plugin asciiwakeclick"
   else
-    bad "plugin has no embedded id asciiwake2"
+    bad "plugin has no embedded click-effect metadata"
   fi
 else
   bad "plugin missing: $plugin"
@@ -96,6 +96,12 @@ if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]]; then
   ok "Bridge"
 else
   bad "bridge missing"
+fi
+if [[ -x "$PREFIX/share/kwin-alpha/venv/bin/python" ]] && \
+   "$PREFIX/share/kwin-alpha/venv/bin/python" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
+  ok "Python bridge env"
+else
+  bad "Python bridge env missing dependencies"
 fi
 if [[ -f "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js" ]]; then
   ok "KWin script"

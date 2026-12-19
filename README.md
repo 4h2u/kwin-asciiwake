@@ -179,11 +179,10 @@ The KWin headers come with the `kwin` package. `vulkan-headers` is required by t
 Runtime, for the wallpaper and the pointer bridge:
 
 ```bash
-sudo pacman -S --needed qt6-websockets qt6-tools \
-  python-dbus-next python-websockets python-pillow imagemagick
+sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick
 ```
 
-`qt6-websockets` is the QML `WebSocket` the wallpaper uses. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick.
+`qt6-websockets` is the QML `WebSocket` the wallpaper uses. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs `dbus-next`, `websockets`, `pillow`, and `numpy` there with pip; it does not install Python packages into `/usr`. This needs network access on the first install (like the KWin source build).
 
 ## 🌸 Install
 
@@ -204,7 +203,7 @@ Log out and back in so the patched KWin loads. Restart plasmashell once if **ASC
 | Path | What |
 |---|---|
 | `~/.local/lib/kwin-alpha/libkwin.so.<ver>` | patched library |
-| `~/.local/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so` | effect |
+| `~/.local/lib/qt6/plugins/kwin/effects/plugins/asciiwakeclick.so` | click-forwarding effect |
 | `~/.local/share/plasma/wallpapers/org.fj.asciiwake/` | wallpaper plugin |
 | `~/.local/share/kwin-alpha/bridge/` | cursor bridge |
 | `~/.local/bin/kwin-alpha-launch` | version-checked launcher |

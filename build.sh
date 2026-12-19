@@ -29,7 +29,7 @@ PLUGIN_DIR="$PREFIX/lib/qt6/plugins/kwin/effects/plugins"
 echo "KWin $VER"
 
 refuse_dest "$LIBDIR/libkwin.so.$VER"
-refuse_dest "$PLUGIN_DIR/asciiwake2.so"
+refuse_dest "$PLUGIN_DIR/asciiwakeclick.so"
 
 if [[ "$EFFECT_ONLY" -eq 0 ]]; then
   if [[ ! -d "$SRC" ]]; then
@@ -68,14 +68,12 @@ rm -rf "$EFFECT_BUILD"
 cmake -S "$ROOT/effect" -B "$EFFECT_BUILD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" >/dev/null
 ninja -C "$EFFECT_BUILD"
-install -Dm644 "$EFFECT_BUILD/asciiwake2.so" "$PLUGIN_DIR/asciiwake2.so"
-if ! grep -q -a -F 'asciiwake2' "$PLUGIN_DIR/asciiwake2.so"; then
-  echo "embedded plugin id asciiwake2 missing" >&2
+install -Dm644 "$EFFECT_BUILD/asciiwakeclick.so" "$PLUGIN_DIR/asciiwakeclick.so"
+if ! grep -q -a -F 'ASCII Wake Click' "$PLUGIN_DIR/asciiwakeclick.so"; then
+  echo "embedded click-effect metadata missing" >&2
   exit 1
 fi
-mkdir -p "$PREFIX/share/kwin/effects/asciiwake/contents/ui"
-cp "$ROOT/effect/package/contents/ui/Main.qml" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/Main.qml"
-cp "$ROOT/effect/package/contents/ui/glyphcells.js" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/glyphcells.js"
+# The click effect is a native plugin now; its old QML package is not used.
 sha256sum "$LIBDIR/libkwin.so.$VER" | awk '{print $1}' > "$PREFIX/share/kwin-alpha/lib.sha256"
 
 echo "OK: libkwin $VER + effect installed"

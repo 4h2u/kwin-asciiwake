@@ -47,6 +47,7 @@ paths=(
 if [[ "$DROPIN_ONLY" -eq 0 ]]; then
   paths+=(
     "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so"
+    "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwakeclick.so"
     "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so"
     "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so"
     "$PREFIX/share/kwin/effects/asciiwake"
@@ -101,6 +102,7 @@ for p in "${paths[@]}"; do
 done
 
 if [[ "$DROPIN_ONLY" -eq 0 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
+  kwriteconfig6 --file kwinrc --group Plugins --key asciiwakeclickEnabled false
   kwriteconfig6 --file kwinrc --group Plugins --key asciiwake2Enabled false
   kwriteconfig6 --file kwinrc --group Plugins --key asciiwakeEnabled false
 fi

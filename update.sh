@@ -210,9 +210,7 @@ rm -rf "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 mkdir -p "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 cp -a "$SOURCE/wallpaper/org.fj.asciiwake/." "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-settings-icon.png" "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/asciiwake-settings-icon.png"
-mkdir -p "$PREFIX/share/kwin/effects/asciiwake/contents/ui"
-cp "$SOURCE/effect/package/contents/ui/Main.qml" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/Main.qml"
-cp "$SOURCE/effect/package/contents/ui/glyphcells.js" "$PREFIX/share/kwin/effects/asciiwake/contents/ui/glyphcells.js"
+# The click effect is a native plugin now; its old QML package is not used.
 if [[ "$need_outline" -eq 1 || ! -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so" ]]; then
   "$SOURCE/outline/build.sh"
 fi
@@ -226,8 +224,8 @@ if [[ "$need_bridge" -eq 1 ]]; then
   systemctl --user restart asciiwake-bridge.service 2>/dev/null || true
 fi
 if [[ "$need_effect" -eq 1 ]]; then
-  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect asciiwake2 >/dev/null 2>&1 || true
-  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect asciiwake2 >/dev/null 2>&1 || true
+  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect asciiwakeclick >/dev/null 2>&1 || true
+  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect asciiwakeclick >/dev/null 2>&1 || true
 fi
 if [[ "$need_script" -eq 1 ]]; then
   qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript asciiwake-bridge >/dev/null 2>&1 || true

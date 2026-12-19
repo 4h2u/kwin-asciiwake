@@ -12,7 +12,7 @@ usage() {
   cat <<'EOF'
 usage: install.sh [--dry-run] [--rebuild] [--no-enable]
 
-Builds the patched libkwin and asciiwake2 under ~/.local only, and installs
+Builds the patched libkwin and asciiwakeclick under ~/.local only, and installs
 the launcher, the systemd drop-in, and the hash marker. It does not restart
 KWin. Log out and back in afterwards.
 
@@ -44,7 +44,7 @@ refuse_prefix "$PREFIX"
 VER="$(kwin_version)"
 LIB="$PREFIX/lib/kwin-alpha/libkwin.so.$VER"
 HASHF="$PREFIX/share/kwin-alpha/lib.sha256"
-PLUGIN="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so"
+PLUGIN="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwakeclick.so"
 DROPIN="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.conf"
 LEAK="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/60-asciiwake-plugin.conf"
 UNIT_D="$HOME/.config/systemd/user"
@@ -76,18 +76,14 @@ if [[ "$DRY" -eq 1 ]]; then
   exit 0
 fi
 
-for cmd in cmake ninja git patchelf; do
+for cmd in cmake ninja git patchelf python3; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "missing: $cmd" >&2
-    echo "pacman -S --needed cmake ninja extra-cmake-modules git patchelf plasma-wayland-protocols wayland-protocols vulkan-headers" >&2
+    echo "pacman -S --needed cmake ninja extra-cmake-modules git patchelf python plasma-wayland-protocols wayland-protocols vulkan-headers" >&2
     exit 1
   fi
 done
 missing=0
-if ! python3 -c 'import dbus_next, websockets, PIL' >/dev/null 2>&1; then
-  echo "missing: python-dbus-next python-websockets python-pillow" >&2
-  missing=1
-fi
 if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
   echo "missing: imagemagick" >&2
   missing=1
@@ -101,9 +97,36 @@ if ! command -v qdbus6 >/dev/null 2>&1; then
   missing=1
 fi
 if [[ "$missing" -eq 1 ]]; then
-  echo "sudo pacman -S --needed qt6-websockets qt6-tools python-dbus-next python-websockets python-pillow imagemagick" >&2
+  echo "sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick" >&2
   exit 1
 fi
+# Keep Python dependencies user-local. The bridge and the image/video
+# converters share this venv; no packages are installed into /usr.
+PYENV="$PREFIX/share/kwin-alpha/venv"
+VPY="$PYENV/bin/python"
+ensure_python_env() {
+  if [[ -x "$VPY" ]] && "$VPY" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ ! -x "$VPY" ]]; then
+    echo "Creating user-local Python environment: $PYENV" >&2
+    if ! python3 -m venv --system-site-packages "$PYENV"; then
+      echo "cannot create venv; install python (with venv/ensurepip)" >&2
+      exit 1
+    fi
+  fi
+  echo "Installing Python dependencies into $PYENV (pip)" >&2
+  if ! "$VPY" -m pip install --disable-pip-version-check --quiet \
+      dbus-next websockets pillow numpy; then
+    echo "could not install dbus-next websockets pillow numpy into $PYENV" >&2
+    exit 1
+  fi
+  if ! "$VPY" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
+    echo "Python environment is still missing dbus_next, websockets, PIL, or numpy" >&2
+    exit 1
+  fi
+}
+ensure_python_env
 if [[ "$lib_ok" -eq 0 ]]; then
   echo "First install compiles KWin $VER from the matching tag. That takes several minutes and needs a network. KWin is not restarted."
 fi
@@ -197,7 +220,8 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=$BRIDGE/asciiwake_bridge.py
+ExecStart=$VPY $BRIDGE/asciiwake_bridge.py
+Environment=AW_VENV=$VPY
 Restart=on-failure
 RestartSec=3
 
@@ -228,31 +252,34 @@ X-KDE-autostart-after=panel
 X-KDE-StartupNotify=false
 NoDisplay=true
 EOF
-if ! python3 -c 'import dbus_next, websockets, PIL' >/dev/null 2>&1; then
-  echo "WARN: the bridge needs python-dbus-next, python-websockets, python-pillow, and imagemagick." >&2
-  echo "      sudo pacman -S --needed python-dbus-next python-websockets python-pillow imagemagick" >&2
+if ! "$VPY" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
+  echo "WARN: the bridge env is missing Python dependencies; re-run install.sh." >&2
 fi
-if systemctl --user enable --now asciiwake-bridge.service; then
+systemctl --user daemon-reload || true
+if systemctl --user enable asciiwake-bridge.service && systemctl --user restart asciiwake-bridge.service; then
   true
 else
   echo "WARN: the bridge service starts after the next login." >&2
 fi
-if systemctl --user enable --now asciiwake-kwin-watch.service; then
+if systemctl --user enable asciiwake-kwin-watch.service && systemctl --user restart asciiwake-kwin-watch.service; then
   true
 else
   echo "WARN: the KWin script watcher starts after the next login." >&2
 fi
 
 if [[ "$ENABLE" -eq 1 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
-  kwriteconfig6 --file kwinrc --group Plugins --key asciiwake2Enabled true
+  kwriteconfig6 --file kwinrc --group Plugins --key asciiwakeclickEnabled true
+  kwriteconfig6 --file kwinrc --group Plugins --key asciiwake2Enabled false
   kwriteconfig6 --file kwinrc --group Plugins --key asciiwakeEnabled false
 fi
 
-# Alte Plugin-Id. Nicht laden, sonst zwei Effekte oder die falsche Id.
-old="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so"
-if [[ -f "$old" ]]; then
-  mv -f "$old" "$old.disabled-$(date +%Y%m%d)"
-fi
+# Alte Plugin-Ids. Nicht laden, sonst zwei Effekte oder die falsche Id.
+for old in "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so" \
+           "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so"; do
+  if [[ -f "$old" ]]; then
+    mv -f "$old" "$old.disabled-$(date +%Y%m%d)"
+  fi
+done
 
 if systemctl --user daemon-reload; then
   systemctl --user enable --now kwin-alpha-check.timer
