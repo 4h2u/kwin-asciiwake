@@ -1607,20 +1607,45 @@ Item {
                         }
                     }
                     ColumnLayout {
+                        id: gradientPreview
+                        property bool expanded: false
                         visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
                         Layout.fillWidth: true
                         spacing: 4
-                        Rectangle {
+                        RowLayout {
                             Layout.fillWidth: true
-                            height: 40
-                            radius: 2
-                            border.color: "#d8b8c2"
-                            gradient: Gradient {
-                                orientation: Gradient.Vertical
-                                GradientStop { position: 0.0; color: String(settings.MusicColor1 || "#00b394") }
-                                GradientStop { position: 0.333; color: String(settings.MusicColor2 || "#33ff59") }
-                                GradientStop { position: 0.666; color: String(settings.MusicColor3 || "#4059ff") }
-                                GradientStop { position: 1.0; color: String(settings.MusicColor4 || "#ff337a") }
+                            spacing: 6
+                            Text { font.family: root.menuFont; text: "Gradient preview"; color: "#7a173a"; font.bold: true; font.letterSpacing: 0.6; font.pixelSize: 12 }
+                            Item { Layout.fillWidth: true }
+                            Text { text: gradientPreview.expanded ? "▾" : "▸"; color: "#7a173a"; font.family: root.menuFont; font.pixelSize: 12 }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: gradientPreview.expanded = !gradientPreview.expanded
+                            }
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: gradientPreview.expanded ? 40 : 0
+                            Layout.minimumHeight: 0
+                            clip: true
+                            Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+                            Rectangle {
+                                width: parent.width
+                                height: 40
+                                radius: 2
+                                border.color: "#d8b8c2"
+                                y: gradientPreview.expanded ? 0 : -height
+                                opacity: gradientPreview.expanded ? 1 : 0
+                                Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+                                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                                gradient: Gradient {
+                                    orientation: Gradient.Vertical
+                                    GradientStop { position: 0.0; color: String(settings.MusicColor1 || "#00b394") }
+                                    GradientStop { position: 0.333; color: String(settings.MusicColor2 || "#33ff59") }
+                                    GradientStop { position: 0.666; color: String(settings.MusicColor3 || "#4059ff") }
+                                    GradientStop { position: 1.0; color: String(settings.MusicColor4 || "#ff337a") }
+                                }
                             }
                         }
                     }

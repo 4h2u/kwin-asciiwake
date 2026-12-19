@@ -608,19 +608,45 @@ Kirigami.FormLayout {
         }
     }
     ColumnLayout {
+        id: gradientPreviewConfig
+        property bool expanded: false
         visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
         Layout.fillWidth: true
-        Rectangle {
-            Layout.preferredWidth: 480
-            height: 40
-            radius: 2
-            border.color: "#d8b8c2"
-            gradient: Gradient {
-                orientation: Gradient.Vertical
-                GradientStop { position: 0.0; color: root.cfg_MusicColor1 }
-                GradientStop { position: 0.333; color: root.cfg_MusicColor2 }
-                GradientStop { position: 0.666; color: root.cfg_MusicColor3 }
-                GradientStop { position: 1.0; color: root.cfg_MusicColor4 }
+        spacing: 4
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Label { text: "Gradient preview"; color: "#7a173a" }
+            Item { Layout.fillWidth: true }
+            Label { text: gradientPreviewConfig.expanded ? "▾" : "▸"; color: "#7a173a" }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: gradientPreviewConfig.expanded = !gradientPreviewConfig.expanded
+            }
+        }
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: gradientPreviewConfig.expanded ? 40 : 0
+            Layout.minimumHeight: 0
+            clip: true
+            Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+            Rectangle {
+                width: parent.width
+                height: 40
+                radius: 2
+                border.color: "#d8b8c2"
+                y: gradientPreviewConfig.expanded ? 0 : -height
+                opacity: gradientPreviewConfig.expanded ? 1 : 0
+                Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop { position: 0.0; color: root.cfg_MusicColor1 }
+                    GradientStop { position: 0.333; color: root.cfg_MusicColor2 }
+                    GradientStop { position: 0.666; color: root.cfg_MusicColor3 }
+                    GradientStop { position: 1.0; color: root.cfg_MusicColor4 }
+                }
             }
         }
     }
