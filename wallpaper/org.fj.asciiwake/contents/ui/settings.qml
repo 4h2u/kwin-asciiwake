@@ -1824,11 +1824,6 @@ Item {
                         Rectangle { width: 28; height: 28; radius: 1; color: String(root.accentPreview.hex || "#7a173a"); border.color: "#c4a4ae" }
                         Label { font.family: root.menuFont; Layout.fillWidth: true; elide: Text.ElideRight; color: "#3d2730"; text: String(root.accentPreview.hex || "#7a173a") + (root.accentPreview.source ? " · " + root.accentPreview.source : "") }
                     }
-                    Text {
-                        font.family: root.menuFont
-                        text: "Off leaves the system accent unchanged. Wallpaper accent derives it from the current wallpaper image; Manual uses the chosen color. Apply also recolors the optional accent surfaces (Plasma, Kitty, Konsole, Starship, fastfetch, cava, visualizer, Firefox, cursors, Aurorae, folder icons, panel bars, hexagon glow); missing targets are skipped."
-                        color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
-                    }
                 }
                 Section {
                     title: "Desk Clear"
