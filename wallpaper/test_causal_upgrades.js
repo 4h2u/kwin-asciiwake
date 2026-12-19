@@ -18,10 +18,9 @@ assert.ok(shader.includes("float gradeHueCos;") && shader.includes("float gradeH
 assert.ok(shader.includes("atten = atten * sqrt(sqrt(atten));"))
 assert.ok(!shader.includes("pow(atten, 1.25)"))
 assert.ok(!shader.includes("pow(clamp(movedLuma"))
-assert.ok(field.includes("ctx.putImageData(imageData, 0, 0)"))
-assert.ok(!field.includes("pixels.set(neutral)"))
-assert.ok(field.includes("for (var ni = 0; ni < neutral.length; ++ni)"))
-assert.ok(field.includes("pixels[ni] = neutral[ni]"))
+assert.ok(field.includes('ctx.fillStyle = "rgb(" + wrv + "," + wgv + ",255)"'))
+assert.ok(field.includes("ctx.fillRect(wc, wr, 1, 1)"))
+assert.ok(!field.includes("putImageData(imageData"))
 
 // Execute the real QML JS function with a minimal property harness.
 const start = field.indexOf("    function applyAudio(audio)")

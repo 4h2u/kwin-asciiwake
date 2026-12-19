@@ -1171,11 +1171,6 @@ Item {
 
     Canvas {
         id: videoDisplace
-        property var imageData: null
-        property var pixels: null
-        property var neutral: null
-        property int bufferW: 0
-        property int bufferH: 0
         x: -4096
         width: Math.max(1, root.columns)
         height: Math.max(1, root.rows)
@@ -1192,21 +1187,6 @@ Item {
                 root.paintFluidDisplacement(ctx)
                 return
             }
-            if (bufferW !== width || bufferH !== height) {
-                bufferW = width; bufferH = height
-                imageData = ctx.createImageData(width, height)
-                pixels = imageData.data
-                neutral = new Uint8ClampedArray(width * height * 4)
-                for (var n = 0; n < neutral.length; n += 4) {
-                    neutral[n] = 128; neutral[n + 1] = 128
-                    neutral[n + 2] = 128; neutral[n + 3] = 255
-                }
-            }
-            // Qt's Canvas ImageData.data is array-like but does not provide
-            // TypedArray.set() in every Qt build; copy the neutral template
-            // explicitly.
-            for (var ni = 0; ni < neutral.length; ++ni)
-                pixels[ni] = neutral[ni]
             var scale = 3.0
             var pcw = root.videoMode ? root.width / Math.max(1, root.columns) : Math.max(0.001, root.cw)
             var pch = root.videoMode ? root.height / Math.max(1, root.rows) : Math.max(0.001, root.ch)
@@ -1221,9 +1201,8 @@ Item {
                 var oy = Math.max(-scale, Math.min(scale, b.y / pch))
                 var rv = Math.round(128 + ox / scale * 127)
                 var gv = Math.round(128 + oy / scale * 127)
-                var offset = (row * width + col) * 4
-                pixels[offset] = rv; pixels[offset + 1] = gv
-                pixels[offset + 2] = 255; pixels[offset + 3] = 255
+                ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
+                ctx.fillRect(col, row, 1, 1)
             }
             for (var wkey in root.wave) {
                 var wi = +wkey
@@ -1239,11 +1218,9 @@ Item {
                 var woy = Math.max(-scale, Math.min(scale, by + off.y))
                 var wrv = Math.round(128 + wox / scale * 127)
                 var wgv = Math.round(128 + woy / scale * 127)
-                var waveOffset = (wr * width + wc) * 4
-                pixels[waveOffset] = wrv; pixels[waveOffset + 1] = wgv
-                pixels[waveOffset + 2] = 255; pixels[waveOffset + 3] = 255
+                ctx.fillStyle = "rgb(" + wrv + "," + wgv + ",255)"
+                ctx.fillRect(wc, wr, 1, 1)
             }
-            ctx.putImageData(imageData, 0, 0)
         }
     }
     ShaderEffectSource {
