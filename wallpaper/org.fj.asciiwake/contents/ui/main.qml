@@ -171,6 +171,11 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.12
     }
 
+    function clampFluidStrength(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -433,6 +438,10 @@ WallpaperItem {
         gradeHue: { root.configEpoch; return Number(root.configuration.Hue || 0) }
         gradeSaturation: { root.configEpoch; return Number(root.configuration.Saturation || 0) }
         gradeBrightness: { root.configEpoch; return Number(root.configuration.Brightness || 0) }
+        fluidStrength: {
+            root.configEpoch
+            return root.clampFluidStrength(root.configuration.FluidStrength)
+        }
         clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []

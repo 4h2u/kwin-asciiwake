@@ -118,6 +118,10 @@
       <label>Pointer effect</label>
       <default>7</default>
     </entry>
+    <entry name="FluidStrength" type="Double">
+      <label>Fluid mouse-effect strength multiplier</label>
+      <default>1.0</default>
+    </entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
       <default>false</default>

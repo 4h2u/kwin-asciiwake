@@ -21,6 +21,7 @@ Kirigami.FormLayout {
     property int cfg_Smooth: 0
     property int cfg_Fit: 0
     property int cfg_Mouse: 0
+    property real cfg_FluidStrength: 1.0
     property int cfg_Conversion: 0
     property int cfg_Style: 0
     property int cfg_GlyphSet: 0
@@ -454,6 +455,20 @@ Kirigami.FormLayout {
         onActivated: root.cfg_Mouse = currentIndex
         Kirigami.FormData.label: "Mouse:"
         model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave", "Fluid"]
+    }
+    Slider {
+        id: fluidStrengthSlider
+        Kirigami.FormData.label: "Fluid strength:"
+        visible: root.cfg_Mouse === 8
+        from: 0.5
+        to: 2.5
+        stepSize: 0.05
+        value: root.cfg_FluidStrength
+        onMoved: root.cfg_FluidStrength = value
+    }
+    Label {
+        visible: fluidStrengthSlider.visible
+        text: Number(fluidStrengthSlider.value).toFixed(2)
     }
     Button {
         text: "Reset colors"

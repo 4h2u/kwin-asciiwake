@@ -37,7 +37,7 @@ DEFAULTS = {
     "LineArtGlyphSet": 0,
     "Contrast": 0, "Hue": 0, "Saturation": 0, "Brightness": 0,
     "ImageTint": False, "ImageTintHue": 200, "EffectHue": -1,
-    "ClickBurst": True, "Mouse": 7, "BatteryRate": 50,
+    "ClickBurst": True, "Mouse": 7, "BatteryRate": 50, "FluidStrength": 1.0,
 }
 
 

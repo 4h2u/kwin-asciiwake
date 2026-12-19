@@ -266,14 +266,17 @@ Item {
         vx = Math.max(-180, Math.min(180, vx))
         vy = Math.max(-180, Math.min(180, vy))
         var speed = Math.sqrt(vx * vx + vy * vy)
-        fluidSolver.splat(gx, gy, vx, vy, 0.70 + Math.min(0.50, speed / 140))
+        var power = fluidPower()
+        fluidSolver.splat(gx, gy, vx * power, vy * power,
+                          (0.70 + Math.min(0.50, speed / 140)) * power)
         if (now - fluidLastImpact > 80) {
             var normalX = speed > 1 ? -vx / speed : 0
             var normalY = speed > 1 ? -vy / speed : -1
-            var impulse = Math.min(2.8, 0.28 + speed / 55)
+            var impulse = Math.min(2.8, 0.28 + speed / 55) * power
             var h = fluidSolver.hash01((gx * 13) | 0, (gy * 17) | 0,
                                        fluidSolver.steps + (now / 80 | 0))
-            jellySolver.impact(gx, gy, normalX, normalY, vx, vy, impulse, h)
+            jellySolver.impact(gx, gy, normalX, normalY,
+                               vx * power, vy * power, impulse, h)
             fluidLastImpact = now
         }
         fluidLastX = gx
@@ -554,6 +557,11 @@ Item {
     }
 
     property int mouseMode: 0
+    property real fluidStrength: 1.0
+    function fluidPower() {
+        var n = Number(fluidStrength)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+    }
     onMouseModeChanged: {
         body = ({})
         live = 0
@@ -751,8 +759,10 @@ Item {
             var gy = (y - contentY) / Math.max(0.001, ch) + 0.5
             var k = Math.max(1, Math.min(columns, Math.floor(gx)))
                     + Math.max(1, Math.min(rows, Math.floor(gy))) * jellySolver.stride
-            if (jellySolver.mask[k] > 0.03)
-                jellySolver.impact(gx, gy, 0, -1, 0, -15, 1.7, 0)
+            if (jellySolver.mask[k] > 0.03) {
+                var power = fluidPower()
+                jellySolver.impact(gx, gy, 0, -1, 0, -15 * power, 1.7 * power, 0)
+            }
         }
         if (clickBurst && mouseMode !== 8)
             burst(x, y)

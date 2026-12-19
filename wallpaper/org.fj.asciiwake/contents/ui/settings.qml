@@ -1428,6 +1428,17 @@ Item {
                         NumberField { label: "Effect size"; from: 8; to: 32; value: settings.Radius; onModified: root.set("Radius", value )}
                         NumberField { label: "Sample ms"; from: 16; to: 33; value: settings.PollMs; onModified: root.set("PollMs", value )}
                     }
+                    RealSlider {
+                        id: fluidStrengthField
+                        objectName: "FluidStrengthField"
+                        visible: Number(settings.Mouse) === 8
+                        label: "Fluid strength"
+                        from: 0.5
+                        to: 2.5
+                        stepSize: 0.05
+                        value: Number(settings.FluidStrength || 1)
+                        onModified: root.set("FluidStrength", value)
+                    }
                     RowLayout {
                         Choice { model: ["Fewer glyphs", "Thinner stroke"]; currentIndex: Number(settings.Smooth); onActivated: root.set("Smooth", currentIndex )}
                         Choice { model: ["Paused", "Half speed", "3/4 speed", "Full speed"]; currentIndex: settings.BatteryRate === 0 ? 0 : settings.BatteryRate === 50 ? 1 : settings.BatteryRate === 75 ? 2 : 3; onActivated: root.set("BatteryRate", [0, 50, 75, 100][currentIndex] )}
