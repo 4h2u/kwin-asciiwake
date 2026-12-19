@@ -167,6 +167,8 @@
     <entry name="MusicColorStrength" type="Double"><default>1.5</default></entry>
     <entry name="MusicVibrationStrength" type="Double"><default>1.05</default></entry>
     <entry name="MusicSmoothness" type="Double"><default>0.3</default></entry>
+    <entry name="MusicDynamics" type="Double"><default>0.35</default></entry>
+    <entry name="MusicBassBoost" type="Double"><default>1.35</default></entry>
     <entry name="MusicSplitMigrated" type="Bool"><default>false</default></entry>
     <entry name="MusicVibrateSpeed" type="Double"><default>1.0</default></entry>
     <entry name="MusicRepelSway" type="Double"><default>1.0</default></entry>

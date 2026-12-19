@@ -39,6 +39,7 @@ DEFAULTS = {
     'MusicGradient': 2.0, 'MusicSensitivity': 1.0, 'MusicStrength': 1.0,
     'MusicColorSensitivity': 1.25, 'MusicVibrationSensitivity': 1.35,
     'MusicColorStrength': 1.5, 'MusicVibrationStrength': 1.05, 'MusicSmoothness': 0.3,
+    'MusicDynamics': 0.35, 'MusicBassBoost': 1.35,
     'MusicSplitMigrated': False,
     'MusicVibrateSpeed': 1.0, 'MusicRepelSway': 1.0, 'MusicRepelFalloff': 1.0,
     'MusicRippleSpeed': 1.0, 'MusicRippleSpacing': 1.0,

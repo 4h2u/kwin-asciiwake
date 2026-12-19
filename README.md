@@ -87,6 +87,8 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Color strength | 0.2–2.5, additive color light only | 1.5 |
 | Vibration strength | 0.2–2.5, selected music motion only | 1.05 |
 | Music smoothness | 0–1 time-based analog attack/release; 0 is direct | 0.3 |
+| Dynamics | 0–1 loud/quiet contrast, `level^(1+dynamics)`; 0 is identity | 0.35 |
+| Bass boost | 0.5–2.5× low-band visual weight after dynamics | 1.35 |
 | Gradient colors | four color stops for Cava gradient | #ff3939, #0098ff, #ff4086, #a433ff |
 | On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
@@ -109,6 +111,8 @@ Enable **Music reactive (system output)** in the Music section. The bridge reads
 Each effect exposes only its own controls while Music reactive is enabled: speed changes that mode's time rate; Ripple/Wave spacing changes the distance phase; Repel falloff changes reach and sway changes its lateral component; Swirl radial changes the radial part of its orbit; Shake beat scales the pulse envelope. Defaults are 1.0 unless the table lists another value (Swirl speed defaults to 1.5). Global Color/Vibration sensitivity and strength and Music smoothness remain available for every mode.
 
 **Music colors** adds additive coloring: `Off`, `Cava gradient`, `Rainbow`, or `Bands`. The music light is added to glyph ink while the black background and black source cells stay black; it does not replace the existing photo/ink color or the image tint. The color follows sound level and beat, is strongest near the selected Beat origin, and falls off with distance. **Music gradient** changes how many color bands span the picture (0.25–3.0). **Color sensitivity** and **Color strength** affect only additive color; **Vibration sensitivity** and **Vibration strength** affect only music motion (all modes), including its conservative search radius. **Music smoothness** (0–1) applies a wall-clock one-pole filter once per audio packet, smoothing analog attack/release without delaying beats; 0 preserves the direct response. **Gradient color 1–4** choose the four stops of the Cava gradient individually; Rainbow ignores these stops. The **Gradient preview** row is collapsible, starts collapsed, and shows the selected stops vertically. At the bottom of the Music section is the warning `might fry your pc if you have a lot of rows on!`.
+
+**Dynamics** expands loud/quiet contrast after smoothing with `x^(1+dynamics)` for level, low, mid, and high; 0 is identity. **Bass boost** then scales only the low visual band and clamps it to 1. It does not scale the beat pulse, beat detector, or sensitivity a second time. For bass visibility, the production analyzer uses `0.65*max(lowBars) + 0.35*RMS(lowBars)` while spectral flux continues to use the unmodified bars. Both controls apply once per audio packet, preserve Pulse-only behavior, and leave old configurations working with their defaults.
 
 **Bands** is an additional additive color mode. `MusicColor1` is the Low/Bass color, `MusicColor2` is Mid, `MusicColor3` is High, and `MusicColor4` is the Beat pulse accent. Their raw band levels are mixed additively, then use the same Beat origin, falloff, Color sensitivity, and Color strength as the other modes. Black background and black source cells remain black. In Bands the four color pickers and optional preview are labeled as band colors, while **Music gradient** is hidden because it is unused. The Off/Cava/Rainbow behavior is unchanged; defaults are listed in the table above.
 

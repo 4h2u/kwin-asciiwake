@@ -25,6 +25,7 @@ const context = {
     musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
     musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
     musicVibrationStrength: 1,
+    musicDynamics: 0, musicBassBoost: 1,
 }
 vm.createContext(context)
 vm.runInContext(field.slice(start, end) + field.slice(radiusStart, radiusEnd), context)
@@ -45,6 +46,23 @@ context.musicLastAudio = 0
 context.applyAudio({level: 0.6, low: 0.6, mid: 0.6, high: 0.6, pulse: false, beat: 1})
 assert.ok(Math.abs(context.musicLevel - 0.6) < 1e-12)
 
+// Real QML dynamics increases contrast; bass boost affects low only.
+context.musicDynamics = 0.5
+context.musicBassBoost = 1.5
+context.musicLastAudio = 0
+context.applyAudio({level: 0.2, low: 0.2, mid: 0.2, high: 0.2, pulse: false, beat: 1})
+const quiet = context.musicLevel
+assert.ok(Math.abs(quiet - Math.pow(0.2, 1.5)) < 1e-12)
+assert.ok(Math.abs(context.musicLow - Math.min(1, Math.pow(0.2, 1.5) * 1.5)) < 1e-12)
+context.musicLastAudio = 0
+context.applyAudio({level: 0.8, low: 0.8, mid: 0.8, high: 0.8, pulse: false, beat: 1})
+const loud = context.musicLevel
+assert.ok(loud / quiet > 4, "dynamics must expand rather than flatten contrast")
+assert.strictEqual(context.musicLow, 1, "bass boost must clamp low to 1")
+context.musicLastAudio = 0
+context.applyAudio({level: 0.8, low: 0.8, mid: 0.8, high: 0.8, pulse: true, beat: 2})
+assert.strictEqual(context.musicPulse, 1, "beat pulse must not be shaped by dynamics")
+
 // The real radius function consumes vibration sensitivity, not color settings.
 context.musicVibrationSensitivity = 0.5
 const low = context.musicSearchRadius(1, 0.5, 0.2, 1, 0, 0.5)
@@ -62,4 +80,4 @@ assert.ok(shader.includes("float power = clamp(musicVibrationStrength, 0.2, 2.5)
 assert.ok(shader.includes("clamp(musicColorStrength, 0.2, 2.5)"))
 assert.ok(main.includes("musicSmoothness") && main.includes("musicVibrationSensitivity"))
 assert.ok(field.includes("musicVibrationStrength, musicMode, musicVibrationSensitivity"))
-console.log("Music split sensitivity/strength, smoothing attack/release, sharp beats and radius tracking OK")
+console.log("Music split, smoothing, dynamics contrast, bass boost, sharp beats and radius OK")

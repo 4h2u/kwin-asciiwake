@@ -53,6 +53,8 @@ def main() -> int:
     assert DEFAULTS["MusicVibrationStrength"] == 1.05
     assert DEFAULTS["MusicSmoothness"] == 0.3
     assert DEFAULTS["MusicSplitMigrated"] is False
+    assert DEFAULTS["MusicDynamics"] == 0.35
+    assert DEFAULTS["MusicBassBoost"] == 1.35
     assert DEFAULTS["MusicMosaicSize"] == 4.0
     for key in ("MusicVibrateSpeed", "MusicRepelSway", "MusicRepelFalloff",
                 "MusicRippleSpeed", "MusicRippleSpacing",

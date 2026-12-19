@@ -240,6 +240,16 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.0
     }
 
+    function clampMusicDynamics(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.35
+    }
+
+    function clampBassBoost(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.35
+    }
+
     function clampMotionSpeed(v) {
         var n = Number(v)
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
@@ -570,6 +580,8 @@ WallpaperItem {
         musicColorStrength: { root.configEpoch; return root.splitMusicValue("MusicColorStrength", "MusicStrength", root.clampMusicStrength) }
         musicVibrationStrength: { root.configEpoch; return root.splitMusicValue("MusicVibrationStrength", "MusicStrength", root.clampMusicStrength) }
         musicSmoothness: { root.configEpoch; return root.clampMusicSmoothness(root.configuration.MusicSmoothness) }
+        musicDynamics: { root.configEpoch; return root.clampMusicDynamics(root.configuration.MusicDynamics) }
+        musicBassBoost: { root.configEpoch; return root.clampBassBoost(root.configuration.MusicBassBoost) }
         musicVibrateSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicVibrateSpeed) }
         musicRepelSway: { root.configEpoch; return root.clampMotionAmount(root.configuration.MusicRepelSway) }
         musicRepelFalloff: { root.configEpoch; return root.clampRepelFalloff(root.configuration.MusicRepelFalloff) }

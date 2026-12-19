@@ -28,6 +28,8 @@ assert.ok(interval(true, 30) > 33, "30% must not wake at the 33 ms rate")
 
 const ticker = field.slice(field.indexOf("id: musicTicker"), field.indexOf("Rectangle {", field.indexOf("id: musicTicker")))
 assert.ok(ticker.includes("musicTickInterval(root.battery, root.batteryRate)"))
+assert.ok(ticker.includes("root.musicSignalActive"))
+assert.ok(ticker.includes("if (!root.musicSignalActive)"))
 assert.ok(!ticker.includes("musicBatteryAccum"))
 assert.ok(ticker.includes("Math.max(0.05, interval / 1000)"), "decay must follow the stretched interval")
 assert.ok(field.includes("Do not stop music"))

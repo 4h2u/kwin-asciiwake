@@ -678,6 +678,8 @@ Item {
     property real musicWaveSpeed: 1.0
     property real musicWaveSpacing: 1.0
     property real musicMosaicSize: 4.0
+    property real musicDynamics: 0.35
+    property real musicBassBoost: 1.35
     property color musicColor1: "#ff3939"
     property color musicColor2: "#0098ff"
     property color musicColor3: "#ff4086"
@@ -736,16 +738,23 @@ Item {
         musicSmoothLow += (nextLow - musicSmoothLow) * alpha
         musicSmoothMid += (nextMid - musicSmoothMid) * alpha
         musicSmoothHigh += (nextHigh - musicSmoothHigh) * alpha
+        var dynamics = Math.max(0, Math.min(1, Number(musicDynamics)))
+        var exponent = 1 + dynamics
+        var bassBoost = Math.max(0.5, Math.min(2.5, Number(musicBassBoost)))
+        var shapedLevel = Math.pow(Math.max(0, Math.min(1, musicSmoothLevel)), exponent)
+        var shapedLow = Math.min(1, Math.pow(Math.max(0, Math.min(1, musicSmoothLow)), exponent) * bassBoost)
+        var shapedMid = Math.pow(Math.max(0, Math.min(1, musicSmoothMid)), exponent)
+        var shapedHigh = Math.pow(Math.max(0, Math.min(1, musicSmoothHigh)), exponent)
         // One 8-bit level of deadband avoids redundant QML/uniform churn from
         // steady Cava values. Beat handling below is deliberately not gated.
-        if (Math.abs(musicSmoothLevel - musicLevel) > 1 / 255)
-            musicLevel = musicSmoothLevel
-        if (Math.abs(musicSmoothLow - musicLow) > 1 / 255)
-            musicLow = musicSmoothLow
-        if (Math.abs(musicSmoothMid - musicMid) > 1 / 255)
-            musicMid = musicSmoothMid
-        if (Math.abs(musicSmoothHigh - musicHigh) > 1 / 255)
-            musicHigh = musicSmoothHigh
+        if (Math.abs(shapedLevel - musicLevel) > 1 / 255)
+            musicLevel = shapedLevel
+        if (Math.abs(shapedLow - musicLow) > 1 / 255)
+            musicLow = shapedLow
+        if (Math.abs(shapedMid - musicMid) > 1 / 255)
+            musicMid = shapedMid
+        if (Math.abs(shapedHigh - musicHigh) > 1 / 255)
+            musicHigh = shapedHigh
         musicLastAudio = now
         var beat = Number(audio.beat) || 0
         if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
@@ -1118,7 +1127,7 @@ Item {
             }
             if (root.musicPulse < 0.01)
                 root.musicPulse = 0
-            if (root.musicLevel <= 0.005 && root.musicPulse <= 0.01) {
+            if (!root.musicSignalActive) {
                 root.musicAge = 0
                 root.musicLastFrame = 0
             }

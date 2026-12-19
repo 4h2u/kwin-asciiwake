@@ -431,6 +431,8 @@ Item {
         musicColorStrengthField.value = 0.8
         musicVibrationStrengthField.value = 1.8
         musicSmoothnessField.value = 0.65
+        musicDynamicsField.value = 0.55
+        musicBassBoostField.value = 1.6
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("music settings save failed")
         saved = JSON.parse(backend.readSaved())
@@ -441,6 +443,8 @@ Item {
                 || Math.abs(saved.MusicColorStrength - 0.8) > 0.001
                 || Math.abs(saved.MusicVibrationStrength - 1.8) > 0.001
                 || Math.abs(saved.MusicSmoothness - 0.65) > 0.001
+                || Math.abs(saved.MusicDynamics - 0.55) > 0.001
+                || Math.abs(saved.MusicBassBoost - 1.6) > 0.001
                 || saved.MusicSplitMigrated !== true)
             throw new Error("saved music settings mismatch")
         musicVibrateSpeedField.value = 1.2
@@ -1796,6 +1800,22 @@ Item {
                         from: 0; to: 1; stepSize: 0.05
                         value: Number(settings.MusicSmoothness || 0.3)
                         onModified: root.set("MusicSmoothness", value)
+                    }
+                    RealSlider {
+                        id: musicDynamicsField
+                        visible: settings.MusicReactive === true
+                        label: "Dynamics"
+                        from: 0; to: 1; stepSize: 0.05
+                        value: settings.MusicDynamics === undefined ? 0.35 : Number(settings.MusicDynamics)
+                        onModified: root.set("MusicDynamics", value)
+                    }
+                    RealSlider {
+                        id: musicBassBoostField
+                        visible: settings.MusicReactive === true
+                        label: "Bass boost"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicBassBoost || 1.35)
+                        onModified: root.set("MusicBassBoost", value)
                     }
                     RealSlider {
                         id: musicVibrateSpeedField

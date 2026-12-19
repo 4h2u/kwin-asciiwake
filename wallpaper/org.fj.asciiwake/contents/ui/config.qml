@@ -39,6 +39,8 @@ Kirigami.FormLayout {
     property real cfg_MusicColorStrength: 1.5
     property real cfg_MusicVibrationStrength: 1.05
     property real cfg_MusicSmoothness: 0.3
+    property real cfg_MusicDynamics: 0.35
+    property real cfg_MusicBassBoost: 1.35
     property bool cfg_MusicSplitMigrated: false
     property bool showMusicControlsInfo: false
     property real cfg_MusicVibrateSpeed: 1.0
@@ -757,6 +759,24 @@ Kirigami.FormLayout {
         onMoved: { root.cfg_MusicSmoothness = value; root.cfg_MusicSplitMigrated = true }
     }
     Label { visible: musicSmoothnessSlider.visible; text: Number(musicSmoothnessSlider.value).toFixed(2) }
+    Slider {
+        id: musicDynamicsSlider
+        Kirigami.FormData.label: "Dynamics:"
+        visible: root.cfg_MusicReactive
+        from: 0; to: 1; stepSize: 0.05
+        value: root.cfg_MusicDynamics
+        onMoved: root.cfg_MusicDynamics = value
+    }
+    Label { visible: musicDynamicsSlider.visible; text: Number(musicDynamicsSlider.value).toFixed(2) }
+    Slider {
+        id: musicBassBoostSlider
+        Kirigami.FormData.label: "Bass boost:"
+        visible: root.cfg_MusicReactive
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicBassBoost
+        onMoved: root.cfg_MusicBassBoost = value
+    }
+    Label { visible: musicBassBoostSlider.visible; text: Number(musicBassBoostSlider.value).toFixed(2) }
     Slider {
         id: musicVibrateSpeedSlider
         Kirigami.FormData.label: "Vibrate speed:"
