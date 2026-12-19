@@ -1585,10 +1585,11 @@ Item {
                         Label { font.family: root.menuFont; text: "Gradient preview"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Rectangle {
                             Layout.fillWidth: true
-                            height: 110
+                            height: 64
                             radius: 2
                             border.color: "#d8b8c2"
                             gradient: Gradient {
+                                orientation: Gradient.Vertical
                                 GradientStop { position: 0.0; color: String(settings.MusicColor1 || "#00b394") }
                                 GradientStop { position: 0.333; color: String(settings.MusicColor2 || "#33ff59") }
                                 GradientStop { position: 0.666; color: String(settings.MusicColor3 || "#4059ff") }
