@@ -53,17 +53,21 @@ vec3 neonHue(float deg) {
 }
 vec3 cavaGradient(float t) {
     t = fract(t);
-    vec3 c0 = vec3(0.02, 0.65, 0.58);
-    vec3 c1 = vec3(0.38, 1.00, 0.90);
-    vec3 c2 = vec3(0.80, 0.55, 1.00);
-    vec3 c3 = vec3(1.00, 0.35, 0.65);
+    // Deliberately separated teal/green/blue/pink stops. The old cyan-heavy
+    // middle made additive ink collapse into one apparent tint over cyan or
+    // other already-bright source colours.
+    vec3 c0 = vec3(0.00, 0.70, 0.58);
+    vec3 c1 = vec3(0.20, 1.00, 0.35);
+    vec3 c2 = vec3(0.25, 0.35, 1.00);
+    vec3 c3 = vec3(1.00, 0.20, 0.48);
     if (t < 0.333) return mix(c0, c1, t / 0.333);
     if (t < 0.666) return mix(c1, c2, (t - 0.333) / 0.333);
     return mix(c2, c3, (t - 0.666) / 0.334);
 }
 vec3 musicColorAt(vec2 cell) {
-    float nx = clamp(cell.x / max(grid.x, 1.0), 0.0, 1.0);
-    float ny = clamp(cell.y / max(grid.y, 1.0), 0.0, 1.0);
+    vec2 uv = clamp(cell / max(grid - vec2(1.0), vec2(1.0)), 0.0, 1.0);
+    float nx = uv.x;
+    float ny = uv.y;
     float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     if (musicColorMode > 1.5) {
         float hue = 190.0 + 160.0 * nx + 70.0 * ny
@@ -71,9 +75,9 @@ vec3 musicColorAt(vec2 cell) {
                   + 18.0 * sin(audioTime * 5.0 + h * 6.283);
         return neonHue(mod(hue, 360.0));
     }
-    float g = fract(nx * 1.15 + ny * 0.55
-                  + 0.10 * sin(audioTime * 1.6) + audioPulse * 0.35
-                  + 0.06 * h + audioHigh * 0.15);
+    float g = fract(nx * 1.35 + ny * 0.90
+                  + 0.08 * sin(audioTime * 1.6) + audioPulse * 0.22
+                  + 0.035 * h + audioHigh * 0.12);
     return cavaGradient(g);
 }
 float musicDistance(vec2 cell) {
@@ -100,14 +104,17 @@ float musicAttenuation(vec2 cell) {
     return exp(-musicDistance(cell) / falloff);
 }
 float musicStrength(vec2 cell) {
-    float falloff = max(7.0, max(grid.x, grid.y) * 0.24);
+    float falloff = max(7.0, max(grid.x, grid.y) * 0.22);
     float atten = exp(-musicDistance(cell) / falloff);
     atten = pow(atten, 1.25);
-    float drive = clamp(0.06 + 0.26 * audioLevel + 0.22 * audioLow
-                        + 0.40 * audioPulse, 0.0, 0.90);
+    float drive = clamp(0.035 + 0.42 * audioLevel + 0.32 * audioLow
+                        + 0.55 * audioPulse, 0.0, 0.90);
     float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-    float flicker = 0.72 + 0.28 * sin(audioTime * (5.0 + 5.0 * audioLevel)
-                                      + h * 6.283185);
+    float flicker = 0.60 + 0.40 * sin(audioTime * (5.0 + 5.0 * audioLevel)
+                                       + h * 6.283185);
+    // A second, faster per-cell shimmer is beat-driven, not a global flash.
+    flicker += 0.12 * audioPulse * sin(audioTime * 17.0 + h * 17.0);
+    flicker = clamp(flicker, 0.15, 1.15);
     return atten * drive * flicker;
 }
 vec3 graded(vec3 c) {
@@ -192,7 +199,8 @@ float cellHole(vec2 src) {
     return clamp((0.5 - b) * 2.0, 0.0, 1.0);
 }
 void main() {
-    vec2 cell = (floor(qt_TexCoord0 * grid) + 0.5) / grid;
+    vec2 cellIndex = floor(qt_TexCoord0 * grid);
+    vec2 cell = (cellIndex + 0.5) / grid;
     vec4 mask = texture(maskTexture, qt_TexCoord0);
     vec4 video = texture(videoTexture, cell);
     vec3 gradedVideo = graded(video.rgb);
@@ -266,8 +274,8 @@ void main() {
         float edge = step(0.5, coverage);
         vec3 edgeColor = lineEdge.rgb;
         if (musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
-            float strength = musicStrength(cell);
-            edgeColor = clamp(edgeColor + musicColorAt(cell) * strength, 0.0, 1.0);
+            float strength = musicStrength(cellIndex);
+            edgeColor = clamp(edgeColor + musicColorAt(cellIndex) * strength, 0.0, 1.0);
         }
         fragColor = vec4(mix(lineBackground.rgb, edgeColor, edge), 1.0) * qt_Opacity;
         return;
@@ -284,13 +292,15 @@ void main() {
         ascii = clamp(ascii, 0.0, 1.0);
     }
     if (musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
-        vec3 mc = musicColorAt(cell);
+        vec3 mc = musicColorAt(cellIndex);
         float asciiLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         float inkMask = step(0.004, asciiLuma);
-        float strength = musicStrength(cell);
+        float strength = musicStrength(cellIndex);
         // Additive colour: keep the existing photo/ink colour and add the
         // music light on top. Black background cells stay black.
-        ascii = clamp(ascii + mc * strength * (0.45 + 0.55 * asciiLuma) * inkMask,
+        // Give faint ink enough light to show the gradient; empty black cells
+        // remain masked out and bright source ink retains more of its colour.
+        ascii = clamp(ascii + mc * strength * (0.60 + 0.40 * asciiLuma) * inkMask,
                       0.0, 1.0);
     }
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
