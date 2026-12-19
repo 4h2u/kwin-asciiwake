@@ -41,6 +41,7 @@ def read_cells(path: Path) -> dict:
         "randomGlyphs": False, "randomSeed": 0,
         "lineBackground": "#ffffff", "lineEdge": "#000000",
         "occupancyUseful": False,
+        "tileUseful": False,
     }
     style = re.search(r"^var style = (\d+);", text, re.M)
     count = re.search(r"^var glyphCount = (\d+);", text, re.M)
@@ -56,6 +57,7 @@ def read_cells(path: Path) -> dict:
     random_seed = re.search(r"^var randomSeed = (\d+);", text, re.M)
     out["randomGlyphs"] = bool(random_glyphs)
     out["occupancyUseful"] = re.search(r"^var occupancyUseful = true;", text, re.M) is not None
+    out["tileUseful"] = re.search(r"^var tileUseful = true;", text, re.M) is not None
     # Older conversion caches predate cell-occupancy.png. Regenerate the tiny
     # static mask from cell-color.png once so music/static culling works
     # without a full image rebuild.

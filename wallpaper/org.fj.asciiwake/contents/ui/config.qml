@@ -40,6 +40,7 @@ Kirigami.FormLayout {
     property real cfg_MusicVibrationStrength: 1.0
     property real cfg_MusicSmoothness: 0.0
     property bool cfg_MusicSplitMigrated: false
+    property bool showMusicInfo: false
     property string cfg_MusicColor1: "#00b394"
     property string cfg_MusicColor2: "#33ff59"
     property string cfg_MusicColor3: "#4059ff"
@@ -746,6 +747,18 @@ Kirigami.FormLayout {
         visible: root.cfg_MusicReactive
         text: "might fry your pc if you have a lot of rows on!"
         color: "#7a173a"
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+    CheckBox {
+        visible: root.cfg_MusicReactive
+        text: "About music controls"
+        checked: root.showMusicInfo
+        onToggled: root.showMusicInfo = checked
+    }
+    Label {
+        visible: root.cfg_MusicReactive && root.showMusicInfo
+        text: "Beat origin chooses the pulse source; Music effect selects Vibrate/Repel. Color sensitivity/strength affect only additive colors; Vibration sensitivity/strength affect only motion. Smoothness softens analog attack/release without delaying beats. Gradient sets the Cava band width and Gradient colors set its stops."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

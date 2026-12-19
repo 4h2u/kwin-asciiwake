@@ -20,6 +20,11 @@ from glyph_sets import GlyphSetError, get_glyph_set, normalize_color
 RAMP = " .:-=+*#%@"
 
 
+def tile_useful(tiles: bytes | bytearray) -> bool:
+    """Use conservative tile culling only when at least 15% of tiles are empty."""
+    return bool(tiles) and tiles.count(0) * 100 >= len(tiles) * 15
+
+
 def write_still_textures(js_path: Path, cols: int, rows: int,
                           rgbs: list[tuple[int, int, int]], lums: list[float]) -> None:
     """Cell colours and a rank LUT so the static image can use the video shader."""
@@ -97,6 +102,7 @@ def write_still_textures(js_path: Path, cols: int, rows: int,
         v = max(0, min(255, round(rank * 255)))
         lut += bytes((v, v, v))
     png(js_path.with_name("static-lut.png"), 256, 1, bytes(lut))
+    return tile_useful(tiles)
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -263,7 +269,10 @@ def main() -> int:
         write_index(out.with_name("glyph-index.png"), ids)
 
     display_ramp = pool if random_glyphs else ramp
+    tile_useful_flag = write_still_textures(out, cols, rows, rgbs, lums)
     metadata_js = ""
+    if tile_useful_flag:
+        metadata_js += "var tileUseful = true;\n"
     if glyph_set.index or ramp != glyph_set.ramp or random_glyphs:
         # ASCII keeps its historical generated file byte-identical. QML and
         # read_cells supply these same defaults when the metadata is absent.
@@ -301,7 +310,6 @@ def main() -> int:
         + style_js + metadata_js,
         encoding="utf-8",
     )
-    write_still_textures(out, cols, rows, rgbs, lums)
     print(f"{out}: {cols}x{rows} = {cols*rows} glyphs from {src_w}x{src_h}")
     return 0
 

@@ -414,6 +414,12 @@ Item {
                 || Math.abs(saved.MusicSmoothness - 0.65) > 0.001
                 || saved.MusicSplitMigrated !== true)
             throw new Error("saved music settings mismatch")
+        if (musicInfo.expanded)
+            throw new Error("music info must default to collapsed")
+        musicInfoToggle.clicked(null)
+        if (!musicInfo.expanded)
+            throw new Error("music info did not expand")
+        musicInfoToggle.clicked(null)
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
         if (!colorPicker.visible || !colorPicker.setFromHex("#123456"))
@@ -454,7 +460,7 @@ Item {
             edgeThreshold: Number(settings.EdgeThreshold), edgeColors: Number(settings.EdgeColors),
             popup: glyphSetChoice.popup.visible, busy: busy, busyText: busyText})
         } catch (e) {
-            testResult = JSON.stringify({error: String(e)})
+            testResult = JSON.stringify({error: String(e), stack: String(e.stack || "")})
         }
     }
     Component.onCompleted: {
@@ -853,7 +859,7 @@ Item {
             color: "#7a173a"
         }
     }
-    component RealSlider: RowLayout {
+    component RealSlider: ColumnLayout {
         property string label: ""
         property alias value: slider.value
         property real from: 0
@@ -861,14 +867,20 @@ Item {
         property real stepSize: 0.01
         signal modified()
         Layout.fillWidth: true
-        Label { font.family: root.menuFont; text: label; color: "#6b4a56"; Layout.preferredWidth: 132 }
+        spacing: 4
+        RowLayout {
+            Layout.fillWidth: true
+            // The label centers over the slider's usable width; the readout
+            // occupies the same right column without colliding with the text.
+            Label { font.family: root.menuFont; text: label; color: "#6b4a56"; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
+            Label { font.family: root.menuFont; text: Number(slider.value).toFixed(2); color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
+        }
         SakuraSlider {
             id: slider
             Layout.fillWidth: true
             from: parent.from; to: parent.to; stepSize: parent.stepSize
             onValueChanged: if (root.ready) { parent.modified(); root.markDirty() }
         }
-        Label { font.family: root.menuFont; text: Number(slider.value).toFixed(2); color: "#6b4a56"; Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight }
     }
     component HueSlider: RowLayout {
         objectName: label
@@ -1718,6 +1730,39 @@ Item {
                         from: 0; to: 1; stepSize: 0.05
                         value: Number(settings.MusicSmoothness || 0)
                         onModified: root.set("MusicSmoothness", value)
+                    }
+                    ColumnLayout {
+                        id: musicInfo
+                        property bool expanded: false
+                        visible: settings.MusicReactive === true
+                        Layout.fillWidth: true
+                        spacing: 4
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { font.family: root.menuFont; text: "About music controls"; color: "#7a173a"; font.bold: true; font.pixelSize: 12 }
+                            Item { Layout.fillWidth: true }
+                            Text { text: musicInfo.expanded ? "▾" : "▸"; color: "#7a173a"; font.family: root.menuFont }
+                            MouseArea {
+                                id: musicInfoToggle
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: musicInfo.expanded = !musicInfo.expanded
+                            }
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: musicInfo.expanded ? musicInfoText.implicitHeight : 0
+                            clip: true
+                            Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+                            Text {
+                                id: musicInfoText
+                                anchors.left: parent.left; anchors.right: parent.right
+                                font.family: root.menuFont
+                                color: "#80656e"
+                                wrapMode: Text.WordWrap
+                                text: "Music reactive listens to the default output. Beat origin picks where a pulse starts; Music effect selects Vibrate or Repel. Music colors chooses Cava/Rainbow, Music gradient sets band width, and Gradient colors sets its stops. Color sensitivity/strength affect only additive light; Vibration sensitivity/strength affect only motion. Music smoothness softens analog attack/release without delaying beats. High strength with many rows increases GPU load."
+                            }
+                        }
                     }
                     Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "might fry your pc if you have a lot of rows on!"; color: "#7a173a"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }

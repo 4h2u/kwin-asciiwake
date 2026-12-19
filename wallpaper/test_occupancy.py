@@ -7,10 +7,13 @@ from pathlib import Path
 
 from PIL import Image
 
-from glyph_cells import write_still_textures
+from glyph_cells import tile_useful, write_still_textures
 
 
 def main() -> int:
+    assert tile_useful(bytearray([0, 0, 1, 0])) is True
+    assert tile_useful(bytearray([1] * 19 + [0])) is False
+    assert tile_useful(bytearray()) is False
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / "glyphcells.js"
         write_still_textures(

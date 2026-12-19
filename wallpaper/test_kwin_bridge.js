@@ -8,13 +8,14 @@ const path = require("path")
 function harness() {
     const calls = []
     const windows = []
+    let now = 0
     function QTimer() {
         this.stop = () => {}
         this.start = () => {}
         this.timeout = { connect: () => {} }
     }
     const context = {
-        Math, console,
+        Math, console, Date: { now: () => now },
         workspace: {
             cursorPos: { x: 100, y: 100 },
             currentDesktop: "desktop-a",
@@ -27,6 +28,8 @@ function harness() {
     vm.createContext(context)
     vm.runInContext(fs.readFileSync(path.join(
         __dirname, "asciiwake-bridge.js"), "utf8"), context)
+    const poll = context.asciiwakePoll
+    context.asciiwakePoll = function() { now += 8; poll() }
     return { context, calls, windows }
 }
 
@@ -105,6 +108,15 @@ function window(overrides) {
     full = false
     for (let i = 0; i < 32; ++i) h.context.asciiwakePoll()
     assert.strictEqual(h.calls.filter(c => c[3] === "SetPaused" && c[4] === false).length, 1)
+}
+
+{
+    const h = harness()
+    for (let i = 0; i < 40; ++i) h.context.asciiwakePoll()
+    assert.strictEqual(h.context.asciiwakeTimer.interval, 16, "idle mouse uses 16 ms")
+    h.context.workspace.cursorPos = { x: 101, y: 100 }
+    h.context.asciiwakePoll()
+    assert.strictEqual(h.context.asciiwakeTimer.interval, 8, "mouse activity restores 8 ms")
 }
 
 console.log("KWin coverage: visibility, desktop, debounce, cursor resend and timer OK")

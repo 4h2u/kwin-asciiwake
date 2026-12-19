@@ -1,7 +1,7 @@
 var lastX = -1, lastY = -1, lastDown = false, probed = false, lastFullscreen = false;
-var lastCovered = false, coverTick = 0, resendTick = 0;
+var lastCovered = false;
 var coveredCandidate = false, coveredVotes = 0;
-var fullscreenTick = 0;
+var lastActivity = 0, lastCoverCheck = 0, lastFullscreenCheck = 0, lastResend = 0;
 
 function windowOnDesktop(w, desktop) {
     try {
@@ -88,13 +88,16 @@ function asciiwakePoll() {
     var p = workspace.cursorPos;
     if (!p)
         return;
+    var now = Date.now();
     if (p.x !== lastX || p.y !== lastY) {
         lastX = p.x;
         lastY = p.y;
+        lastActivity = now;
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCursor", p.x, p.y);
     }
     // The window list changes rarely; checking it every 8 ms would be waste.
-    if ((coverTick = (coverTick + 1) % 6) === 0) {
+    if (now - lastCoverCheck >= 48) {
+        lastCoverCheck = now;
         var covered = windowUnder(p, workspace.currentDesktop);
         if (covered === lastCovered) {
             coveredCandidate = covered;
@@ -119,12 +122,16 @@ function asciiwakePoll() {
         }
     }
     var down = buttonDown();
-    if (down && !lastDown)
-        callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetClick", p.x, p.y);
+    if (down) {
+        lastActivity = now;
+        if (!lastDown)
+            callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetClick", p.x, p.y);
+    }
     lastDown = down;
     // Cursor/click polling stays at 8 ms; fullscreen changes are rare and can
     // pause/resume within 256 ms without scanning the window list every tick.
-    if ((fullscreenTick = (fullscreenTick + 1) % 32) === 0) {
+    if (now - lastFullscreenCheck >= 256) {
+        lastFullscreenCheck = now;
         var full = anyFullscreen();
         if (full !== lastFullscreen) {
             lastFullscreen = full;
@@ -134,11 +141,16 @@ function asciiwakePoll() {
     // A restarted bridge or plasmashell starts from its defaults. Resend the
     // current covered/paused state once a second; the bridge drops unchanged
     // values, so this is silent unless someone actually lost the state.
-    if (++resendTick >= 125) {
-        resendTick = 0;
+    if (now - lastResend >= 1000) {
+        lastResend = now;
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetCovered", lastCovered);
         callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake", "SetPaused", lastFullscreen);
     }
+    // Active pointer/click work stays at 8 ms; an idle mouse needs only 16 ms.
+    // Window coverage/fullscreen/recovery above retain time-based cadences.
+    var interval = now - lastActivity < 250 ? 8 : 16;
+    if (asciiwakeTimer.interval !== interval)
+        asciiwakeTimer.interval = interval;
 }
 // KWin scripting keeps the global object across a script reload. Without
 // this guard the old timer keeps running and every DBus call happens twice.

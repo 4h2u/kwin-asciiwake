@@ -374,7 +374,7 @@ void main() {
                 bool black = occupancyActive
                     && texture(occupancyTexture, (src + 0.5) / grid).r <= 0.001;
                 vec3 col = vec3(0.0);
-                if (!black) {
+                if (!black && lineArt < 0.5) {
                     col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
                     black = lineArt < 0.5
                             && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
