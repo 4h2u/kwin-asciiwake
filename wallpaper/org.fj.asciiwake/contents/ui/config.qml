@@ -40,7 +40,6 @@ Kirigami.FormLayout {
     property real cfg_MusicVibrationStrength: 1.0
     property real cfg_MusicSmoothness: 0.0
     property bool cfg_MusicSplitMigrated: false
-    property bool showMusicInfo: false
     property string cfg_MusicColor1: "#00b394"
     property string cfg_MusicColor2: "#33ff59"
     property string cfg_MusicColor3: "#4059ff"
@@ -747,18 +746,6 @@ Kirigami.FormLayout {
         visible: root.cfg_MusicReactive
         text: "might fry your pc if you have a lot of rows on!"
         color: "#7a173a"
-        wrapMode: Text.WordWrap
-        Layout.fillWidth: true
-    }
-    CheckBox {
-        visible: root.cfg_MusicReactive
-        text: "About music controls"
-        checked: root.showMusicInfo
-        onToggled: root.showMusicInfo = checked
-    }
-    Label {
-        visible: root.cfg_MusicReactive && root.showMusicInfo
-        text: "Music reactive: Listens to the default output monitor.\n\nBeat origin: Picks where a pulse starts.\n\nMusic effect: Vibrate moves glyphs in place; Repel pushes away; Ripple sends rings outward; Swirl orbits; Shake adds fast jitter with a beat boost; Wave travels along the origin.\n\nMusic colors: Off, Cava gradient, or Rainbow additive color.\n\nMusic gradient: Sets the width of the Cava color bands.\n\nGradient colors: Four color stops for the Cava gradient.\n\nColor sensitivity: How strongly audio drives the additive color.\n\nColor strength: Brightness of the additive music light.\n\nVibration sensitivity: How strongly audio drives the selected music motion.\n\nVibration strength: Amplitude of the music motion.\n\nMusic smoothness: Softens analog attack and release without delaying beats.\n\nHigh strength with many rows: Increases GPU load."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
