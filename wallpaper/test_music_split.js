@@ -10,7 +10,7 @@ const field = fs.readFileSync(path.join(contents, "ui", "GlyphField.qml"), "utf8
 const shader = fs.readFileSync(path.join(contents, "shaders", "recolor.frag"), "utf8")
 const main = fs.readFileSync(path.join(contents, "ui", "main.qml"), "utf8")
 
-const start = field.indexOf("    function applyAudio(audio)")
+const start = field.indexOf("    function softMusicLevel(value)")
 const end = field.indexOf("    function fluidPower()", start)
 const radiusStart = field.indexOf("    function musicSearchRadius(")
 const radiusEnd = field.indexOf("    // Pass the inputs explicitly", radiusStart)
@@ -58,7 +58,16 @@ context.musicLastAudio = 0
 context.applyAudio({level: 0.8, low: 0.8, mid: 0.8, high: 0.8, pulse: false, beat: 1})
 const loud = context.musicLevel
 assert.ok(loud / quiet > 4, "dynamics must expand rather than flatten contrast")
-assert.strictEqual(context.musicLow, 1, "bass boost must clamp low to 1")
+assert.ok(context.musicLow > 0.6 && context.musicLow < 1,
+          "bass boost must keep headroom instead of clamping to 1")
+context.musicLastAudio = 0
+context.applyAudio({level: 1, low: 1, mid: 1, high: 1, pulse: false, beat: 1})
+const extreme = context.musicLevel
+assert.ok(extreme > loud, "extremely strong must remain above strong")
+assert.ok(extreme < 1, "soft headroom must stay below full-scale")
+context.musicLastAudio = 0
+context.applyAudio({level: 0.8, low: 0.8, mid: 0.8, high: 0.8, pulse: false, beat: 1})
+assert.ok(Math.abs(context.musicLevel - loud) < 1e-12, "strong must be repeatable")
 context.musicLastAudio = 0
 context.applyAudio({level: 0.8, low: 0.8, mid: 0.8, high: 0.8, pulse: true, beat: 2})
 assert.strictEqual(context.musicPulse, 1, "beat pulse must not be shaped by dynamics")

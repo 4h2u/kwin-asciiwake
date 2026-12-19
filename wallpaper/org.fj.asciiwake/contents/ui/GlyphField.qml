@@ -715,6 +715,14 @@ Item {
         musicLastAudio = 0
     }
 
+    // Leave headroom above 0.6 instead of clipping loud values to 1. Strong
+    // and extremely strong signals therefore keep distinct visual amplitudes.
+    function softMusicLevel(value) {
+        if (value <= 0.6)
+            return value
+        return 0.6 + 0.4 * (1 - Math.exp(-(value - 0.6) / 0.6))
+    }
+
     function applyAudio(audio) {
         if (!musicReactive || !audio || musicWritesBlocked())
             return
@@ -741,10 +749,10 @@ Item {
         var dynamics = Math.max(0, Math.min(1, Number(musicDynamics)))
         var exponent = 1 + dynamics
         var bassBoost = Math.max(0.5, Math.min(2.5, Number(musicBassBoost)))
-        var shapedLevel = Math.pow(Math.max(0, Math.min(1, musicSmoothLevel)), exponent)
-        var shapedLow = Math.min(1, Math.pow(Math.max(0, Math.min(1, musicSmoothLow)), exponent) * bassBoost)
-        var shapedMid = Math.pow(Math.max(0, Math.min(1, musicSmoothMid)), exponent)
-        var shapedHigh = Math.pow(Math.max(0, Math.min(1, musicSmoothHigh)), exponent)
+        var shapedLevel = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothLevel)), exponent))
+        var shapedLow = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothLow)), exponent) * bassBoost)
+        var shapedMid = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothMid)), exponent))
+        var shapedHigh = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothHigh)), exponent))
         // One 8-bit level of deadband avoids redundant QML/uniform churn from
         // steady Cava values. Beat handling below is deliberately not gated.
         if (Math.abs(shapedLevel - musicLevel) > 1 / 255)
