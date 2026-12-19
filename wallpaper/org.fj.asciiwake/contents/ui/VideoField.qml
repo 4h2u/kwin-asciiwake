@@ -67,6 +67,17 @@ Item {
     property real musicColorSensitivity: 1.0
     property real musicColorStrength: 1.0
     property real musicVibrationStrength: 1.0
+    property real musicVibrateSpeed: 1.0
+    property real musicRepelSway: 1.0
+    property real musicRepelFalloff: 1.0
+    property real musicRippleSpeed: 1.0
+    property real musicRippleSpacing: 1.0
+    property real musicSwirlSpeed: 1.0
+    property real musicSwirlRadial: 1.0
+    property real musicShakeSpeed: 1.0
+    property real musicShakeBeat: 1.0
+    property real musicWaveSpeed: 1.0
+    property real musicWaveSpacing: 1.0
     property real motionLevel: 0
     property real motionLow: 0
     property real motionPulse: 0
@@ -417,6 +428,17 @@ Item {
         property real musicColorSensitivity: root.musicColorSensitivity
         property real musicColorStrength: root.musicColorStrength
         property real musicVibrationStrength: root.musicVibrationStrength
+        property real musicVibrateSpeed: root.musicVibrateSpeed
+        property real musicRepelSway: root.musicRepelSway
+        property real musicRepelFalloff: root.musicRepelFalloff
+        property real musicRippleSpeed: root.musicRippleSpeed
+        property real musicRippleSpacing: root.musicRippleSpacing
+        property real musicSwirlSpeed: root.musicSwirlSpeed
+        property real musicSwirlRadial: root.musicSwirlRadial
+        property real musicShakeSpeed: root.musicShakeSpeed
+        property real musicShakeBeat: root.musicShakeBeat
+        property real musicWaveSpeed: root.musicWaveSpeed
+        property real musicWaveSpacing: root.musicWaveSpacing
         property real motionLevel: root.motionLevel
         property real motionLow: root.motionLow
         property real motionPulse: root.motionPulse

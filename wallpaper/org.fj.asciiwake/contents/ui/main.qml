@@ -235,6 +235,26 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.0
     }
 
+    function clampMotionSpeed(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.0
+    }
+
+    function clampMotionAmount(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.0, Math.min(2.0, n)) : 1.0
+    }
+
+    function clampMotionBeat(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 1.0
+    }
+
+    function clampRepelFalloff(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.6, Math.min(1.5, n)) : 1.0
+    }
+
     function splitMusicValue(name, legacy, clamp) {
         var migrated = root.configuration.MusicSplitMigrated === true
                        || String(root.configuration.MusicSplitMigrated) === "true"
@@ -545,6 +565,17 @@ WallpaperItem {
         musicColorStrength: { root.configEpoch; return root.splitMusicValue("MusicColorStrength", "MusicStrength", root.clampMusicStrength) }
         musicVibrationStrength: { root.configEpoch; return root.splitMusicValue("MusicVibrationStrength", "MusicStrength", root.clampMusicStrength) }
         musicSmoothness: { root.configEpoch; return root.clampMusicSmoothness(root.configuration.MusicSmoothness) }
+        musicVibrateSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicVibrateSpeed) }
+        musicRepelSway: { root.configEpoch; return root.clampMotionAmount(root.configuration.MusicRepelSway) }
+        musicRepelFalloff: { root.configEpoch; return root.clampRepelFalloff(root.configuration.MusicRepelFalloff) }
+        musicRippleSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicRippleSpeed) }
+        musicRippleSpacing: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicRippleSpacing) }
+        musicSwirlSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicSwirlSpeed) }
+        musicSwirlRadial: { root.configEpoch; return root.clampMotionAmount(root.configuration.MusicSwirlRadial) }
+        musicShakeSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicShakeSpeed) }
+        musicShakeBeat: { root.configEpoch; return root.clampMotionBeat(root.configuration.MusicShakeBeat) }
+        musicWaveSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicWaveSpeed) }
+        musicWaveSpacing: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicWaveSpacing) }
         musicColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicColor1, "#00b394")

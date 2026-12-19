@@ -414,12 +414,45 @@ Item {
                 || Math.abs(saved.MusicSmoothness - 0.65) > 0.001
                 || saved.MusicSplitMigrated !== true)
             throw new Error("saved music settings mismatch")
-        musicModeChoice.currentIndex = 5
-        musicModeChoice.activated(5)
-        if (!backend.save(JSON.stringify(settings)))
-            throw new Error("Wave music mode save failed")
-        if (JSON.parse(backend.readSaved()).MusicMode !== 5)
-            throw new Error("saved Wave music mode mismatch")
+        musicVibrateSpeedField.value = 1.2
+        musicRepelSwayField.value = 0
+        musicRepelFalloffField.value = 1.2
+        musicRippleSpeedField.value = 1.3
+        musicRippleSpacingField.value = 0.8
+        musicSwirlSpeedField.value = 1.4
+        musicSwirlRadialField.value = 0
+        musicShakeSpeedField.value = 1.6
+        musicShakeBeatField.value = 0
+        musicWaveSpeedField.value = 1.7
+        musicWaveSpacingField.value = 0.9
+        var modeFields = [
+            [musicVibrateSpeedField],
+            [musicRepelSwayField, musicRepelFalloffField],
+            [musicRippleSpeedField, musicRippleSpacingField],
+            [musicSwirlSpeedField, musicSwirlRadialField],
+            [musicShakeSpeedField, musicShakeBeatField],
+            [musicWaveSpeedField, musicWaveSpacingField]
+        ]
+        for (var mode = 0; mode < modeFields.length; ++mode) {
+            musicModeChoice.currentIndex = mode
+            musicModeChoice.activated(mode)
+            for (var group = 0; group < modeFields.length; ++group)
+                for (var field = 0; field < modeFields[group].length; ++field)
+                    if (modeFields[group][field].visible !== (group === mode))
+                        throw new Error("music mode visibility mismatch at " + mode + "/" + group)
+            if (!backend.save(JSON.stringify(settings)))
+                throw new Error("music mode save failed at " + mode)
+            if (JSON.parse(backend.readSaved()).MusicMode !== mode)
+                throw new Error("saved music mode mismatch at " + mode)
+        }
+        saved = JSON.parse(backend.readSaved())
+        if (Math.abs(saved.MusicVibrateSpeed - 1.2) > 0.001
+                || saved.MusicRepelSway !== 0 || Math.abs(saved.MusicRepelFalloff - 1.2) > 0.001
+                || Math.abs(saved.MusicRippleSpeed - 1.3) > 0.001 || Math.abs(saved.MusicRippleSpacing - 0.8) > 0.001
+                || Math.abs(saved.MusicSwirlSpeed - 1.4) > 0.001 || saved.MusicSwirlRadial !== 0
+                || Math.abs(saved.MusicShakeSpeed - 1.6) > 0.001 || saved.MusicShakeBeat !== 0
+                || Math.abs(saved.MusicWaveSpeed - 1.7) > 0.001 || Math.abs(saved.MusicWaveSpacing - 0.9) > 0.001)
+            throw new Error("saved mode-specific music controls mismatch")
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
         if (!colorPicker.visible || !colorPicker.setFromHex("#123456"))
@@ -1730,6 +1763,94 @@ Item {
                         from: 0; to: 1; stepSize: 0.05
                         value: Number(settings.MusicSmoothness || 0)
                         onModified: root.set("MusicSmoothness", value)
+                    }
+                    RealSlider {
+                        id: musicVibrateSpeedField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 0
+                        label: "Vibrate speed"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicVibrateSpeed || 1)
+                        onModified: root.set("MusicVibrateSpeed", value)
+                    }
+                    RealSlider {
+                        id: musicRepelSwayField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 1
+                        label: "Repel sway"
+                        from: 0; to: 2; stepSize: 0.05
+                        value: settings.MusicRepelSway === undefined ? 1.0 : Number(settings.MusicRepelSway)
+                        onModified: root.set("MusicRepelSway", value)
+                    }
+                    RealSlider {
+                        id: musicRepelFalloffField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 1
+                        label: "Repel falloff"
+                        from: 0.6; to: 1.5; stepSize: 0.05
+                        value: Number(settings.MusicRepelFalloff || 1)
+                        onModified: root.set("MusicRepelFalloff", value)
+                    }
+                    RealSlider {
+                        id: musicRippleSpeedField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 2
+                        label: "Ripple speed"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicRippleSpeed || 1)
+                        onModified: root.set("MusicRippleSpeed", value)
+                    }
+                    RealSlider {
+                        id: musicRippleSpacingField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 2
+                        label: "Ripple spacing"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicRippleSpacing || 1)
+                        onModified: root.set("MusicRippleSpacing", value)
+                    }
+                    RealSlider {
+                        id: musicSwirlSpeedField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 3
+                        label: "Swirl speed"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicSwirlSpeed || 1)
+                        onModified: root.set("MusicSwirlSpeed", value)
+                    }
+                    RealSlider {
+                        id: musicSwirlRadialField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 3
+                        label: "Swirl radial"
+                        from: 0; to: 2; stepSize: 0.05
+                        value: settings.MusicSwirlRadial === undefined ? 1.0 : Number(settings.MusicSwirlRadial)
+                        onModified: root.set("MusicSwirlRadial", value)
+                    }
+                    RealSlider {
+                        id: musicShakeSpeedField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 4
+                        label: "Shake speed"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicShakeSpeed || 1)
+                        onModified: root.set("MusicShakeSpeed", value)
+                    }
+                    RealSlider {
+                        id: musicShakeBeatField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 4
+                        label: "Shake beat"
+                        from: 0; to: 1; stepSize: 0.05
+                        value: settings.MusicShakeBeat === undefined ? 1.0 : Number(settings.MusicShakeBeat)
+                        onModified: root.set("MusicShakeBeat", value)
+                    }
+                    RealSlider {
+                        id: musicWaveSpeedField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 5
+                        label: "Wave speed"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicWaveSpeed || 1)
+                        onModified: root.set("MusicWaveSpeed", value)
+                    }
+                    RealSlider {
+                        id: musicWaveSpacingField
+                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 5
+                        label: "Wave spacing"
+                        from: 0.5; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicWaveSpacing || 1)
+                        onModified: root.set("MusicWaveSpacing", value)
                     }
                     Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "might fry your pc if you have a lot of rows on!"; color: "#7a173a"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }

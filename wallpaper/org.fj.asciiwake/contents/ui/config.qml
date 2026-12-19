@@ -40,6 +40,17 @@ Kirigami.FormLayout {
     property real cfg_MusicVibrationStrength: 1.0
     property real cfg_MusicSmoothness: 0.0
     property bool cfg_MusicSplitMigrated: false
+    property real cfg_MusicVibrateSpeed: 1.0
+    property real cfg_MusicRepelSway: 1.0
+    property real cfg_MusicRepelFalloff: 1.0
+    property real cfg_MusicRippleSpeed: 1.0
+    property real cfg_MusicRippleSpacing: 1.0
+    property real cfg_MusicSwirlSpeed: 1.0
+    property real cfg_MusicSwirlRadial: 1.0
+    property real cfg_MusicShakeSpeed: 1.0
+    property real cfg_MusicShakeBeat: 1.0
+    property real cfg_MusicWaveSpeed: 1.0
+    property real cfg_MusicWaveSpacing: 1.0
     property string cfg_MusicColor1: "#00b394"
     property string cfg_MusicColor2: "#33ff59"
     property string cfg_MusicColor3: "#4059ff"
@@ -742,6 +753,105 @@ Kirigami.FormLayout {
         onMoved: { root.cfg_MusicSmoothness = value; root.cfg_MusicSplitMigrated = true }
     }
     Label { visible: musicSmoothnessSlider.visible; text: Number(musicSmoothnessSlider.value).toFixed(2) }
+    Slider {
+        id: musicVibrateSpeedSlider
+        Kirigami.FormData.label: "Vibrate speed:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 0
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicVibrateSpeed
+        onMoved: root.cfg_MusicVibrateSpeed = value
+    }
+    Label { visible: musicVibrateSpeedSlider.visible; text: Number(musicVibrateSpeedSlider.value).toFixed(2) }
+    Slider {
+        id: musicRepelSwaySlider
+        Kirigami.FormData.label: "Repel sway:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 1
+        from: 0; to: 2; stepSize: 0.05
+        value: root.cfg_MusicRepelSway
+        onMoved: root.cfg_MusicRepelSway = value
+    }
+    Label { visible: musicRepelSwaySlider.visible; text: Number(musicRepelSwaySlider.value).toFixed(2) }
+    Slider {
+        id: musicRepelFalloffSlider
+        Kirigami.FormData.label: "Repel falloff:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 1
+        from: 0.6; to: 1.5; stepSize: 0.05
+        value: root.cfg_MusicRepelFalloff
+        onMoved: root.cfg_MusicRepelFalloff = value
+    }
+    Label { visible: musicRepelFalloffSlider.visible; text: Number(musicRepelFalloffSlider.value).toFixed(2) }
+    Slider {
+        id: musicRippleSpeedSlider
+        Kirigami.FormData.label: "Ripple speed:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 2
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicRippleSpeed
+        onMoved: root.cfg_MusicRippleSpeed = value
+    }
+    Label { visible: musicRippleSpeedSlider.visible; text: Number(musicRippleSpeedSlider.value).toFixed(2) }
+    Slider {
+        id: musicRippleSpacingSlider
+        Kirigami.FormData.label: "Ripple spacing:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 2
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicRippleSpacing
+        onMoved: root.cfg_MusicRippleSpacing = value
+    }
+    Label { visible: musicRippleSpacingSlider.visible; text: Number(musicRippleSpacingSlider.value).toFixed(2) }
+    Slider {
+        id: musicSwirlSpeedSlider
+        Kirigami.FormData.label: "Swirl speed:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 3
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicSwirlSpeed
+        onMoved: root.cfg_MusicSwirlSpeed = value
+    }
+    Label { visible: musicSwirlSpeedSlider.visible; text: Number(musicSwirlSpeedSlider.value).toFixed(2) }
+    Slider {
+        id: musicSwirlRadialSlider
+        Kirigami.FormData.label: "Swirl radial:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 3
+        from: 0; to: 2; stepSize: 0.05
+        value: root.cfg_MusicSwirlRadial
+        onMoved: root.cfg_MusicSwirlRadial = value
+    }
+    Label { visible: musicSwirlRadialSlider.visible; text: Number(musicSwirlRadialSlider.value).toFixed(2) }
+    Slider {
+        id: musicShakeSpeedSlider
+        Kirigami.FormData.label: "Shake speed:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 4
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicShakeSpeed
+        onMoved: root.cfg_MusicShakeSpeed = value
+    }
+    Label { visible: musicShakeSpeedSlider.visible; text: Number(musicShakeSpeedSlider.value).toFixed(2) }
+    Slider {
+        id: musicShakeBeatSlider
+        Kirigami.FormData.label: "Shake beat:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 4
+        from: 0; to: 1; stepSize: 0.05
+        value: root.cfg_MusicShakeBeat
+        onMoved: root.cfg_MusicShakeBeat = value
+    }
+    Label { visible: musicShakeBeatSlider.visible; text: Number(musicShakeBeatSlider.value).toFixed(2) }
+    Slider {
+        id: musicWaveSpeedSlider
+        Kirigami.FormData.label: "Wave speed:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 5
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicWaveSpeed
+        onMoved: root.cfg_MusicWaveSpeed = value
+    }
+    Label { visible: musicWaveSpeedSlider.visible; text: Number(musicWaveSpeedSlider.value).toFixed(2) }
+    Slider {
+        id: musicWaveSpacingSlider
+        Kirigami.FormData.label: "Wave spacing:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 5
+        from: 0.5; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicWaveSpacing
+        onMoved: root.cfg_MusicWaveSpacing = value
+    }
+    Label { visible: musicWaveSpacingSlider.visible; text: Number(musicWaveSpacingSlider.value).toFixed(2) }
     Label {
         visible: root.cfg_MusicReactive
         text: "might fry your pc if you have a lot of rows on!"

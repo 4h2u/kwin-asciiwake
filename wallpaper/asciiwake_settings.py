@@ -40,6 +40,11 @@ DEFAULTS = {
     'MusicColorSensitivity': 1.0, 'MusicVibrationSensitivity': 1.0,
     'MusicColorStrength': 1.0, 'MusicVibrationStrength': 1.0, 'MusicSmoothness': 0.0,
     'MusicSplitMigrated': False,
+    'MusicVibrateSpeed': 1.0, 'MusicRepelSway': 1.0, 'MusicRepelFalloff': 1.0,
+    'MusicRippleSpeed': 1.0, 'MusicRippleSpacing': 1.0,
+    'MusicSwirlSpeed': 1.0, 'MusicSwirlRadial': 1.0,
+    'MusicShakeSpeed': 1.0, 'MusicShakeBeat': 1.0,
+    'MusicWaveSpeed': 1.0, 'MusicWaveSpacing': 1.0,
     'MusicColor1': '#00b394', 'MusicColor2': '#33ff59',
     'MusicColor3': '#4059ff', 'MusicColor4': '#ff337a',
 }

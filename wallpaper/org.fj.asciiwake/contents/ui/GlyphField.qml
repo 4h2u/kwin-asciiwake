@@ -659,6 +659,17 @@ Item {
     property real musicColorStrength: 1.0
     property real musicVibrationStrength: 1.0
     property real musicSmoothness: 0.0
+    property real musicVibrateSpeed: 1.0
+    property real musicRepelSway: 1.0
+    property real musicRepelFalloff: 1.0
+    property real musicRippleSpeed: 1.0
+    property real musicRippleSpacing: 1.0
+    property real musicSwirlSpeed: 1.0
+    property real musicSwirlRadial: 1.0
+    property real musicShakeSpeed: 1.0
+    property real musicShakeBeat: 1.0
+    property real musicWaveSpeed: 1.0
+    property real musicWaveSpacing: 1.0
     property color musicColor1: "#00b394"
     property color musicColor2: "#33ff59"
     property color musicColor3: "#4059ff"
@@ -1260,6 +1271,17 @@ Item {
         musicColorSensitivity: root.musicColorSensitivity
         musicColorStrength: root.musicColorStrength
         musicVibrationStrength: root.musicVibrationStrength
+        musicVibrateSpeed: root.musicVibrateSpeed
+        musicRepelSway: root.musicRepelSway
+        musicRepelFalloff: root.musicRepelFalloff
+        musicRippleSpeed: root.musicRippleSpeed
+        musicRippleSpacing: root.musicRippleSpacing
+        musicSwirlSpeed: root.musicSwirlSpeed
+        musicSwirlRadial: root.musicSwirlRadial
+        musicShakeSpeed: root.musicShakeSpeed
+        musicShakeBeat: root.musicShakeBeat
+        musicWaveSpeed: root.musicWaveSpeed
+        musicWaveSpacing: root.musicWaveSpacing
         motionLevel: root.musicMotionActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
         motionLow: root.musicMotionActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
         motionPulse: root.musicMotionActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
