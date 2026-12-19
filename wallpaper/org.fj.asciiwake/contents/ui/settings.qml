@@ -397,6 +397,16 @@ Item {
         musicColorChoice.activated(2)
         if (!musicGradientField.visible)
             throw new Error("music gradient must stay visible for rainbow")
+        musicColorChoice.currentIndex = 3
+        musicColorChoice.activated(3)
+        if (musicGradientField.visible || !musicBandColorsRow.visible)
+            throw new Error("Bands color visibility mismatch")
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("Bands color mode save failed")
+        if (JSON.parse(backend.readSaved()).MusicColor !== 3)
+            throw new Error("saved Bands color mode mismatch")
+        musicColorChoice.currentIndex = 2
+        musicColorChoice.activated(2)
         musicColorSensitivityField.value = 0.75
         musicVibrationSensitivityField.value = 1.5
         musicColorStrengthField.value = 0.8
@@ -1604,11 +1614,12 @@ Item {
                     RowLayout {
                         visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Music colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: musicColorChoice; objectName: "MusicColorChoice"; model: ["Off", "Cava gradient", "Rainbow"]; currentIndex: Number(settings.MusicColor); onActivated: root.set("MusicColor", currentIndex) }
+                        Choice { id: musicColorChoice; objectName: "MusicColorChoice"; model: ["Off", "Cava gradient", "Rainbow", "Bands"]; currentIndex: Number(settings.MusicColor); onActivated: root.set("MusicColor", currentIndex) }
                     }
                     RowLayout {
-                        visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
-                        Label { font.family: root.menuFont; text: "Gradient colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        id: musicBandColorsRow
+                        visible: settings.MusicReactive === true && (Number(settings.MusicColor) === 1 || Number(settings.MusicColor) === 3)
+                        Label { font.family: root.menuFont; text: Number(settings.MusicColor) === 3 ? "Band colors" : "Gradient colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         RowLayout {
                             spacing: 5
                             Rectangle {
@@ -1617,9 +1628,9 @@ Item {
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker("Gradient color 1", String(settings.MusicColor1 || "#00b394"), "MusicColor1")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Low/Bass band color" : "Gradient color 1", String(settings.MusicColor1 || "#00b394"), "MusicColor1")
                                     ToolTip.visible: containsMouse
-                                    ToolTip.text: "Choose gradient color 1"
+                                    ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose Low/Bass band color" : "Choose gradient color 1"
                                 }
                             }
                             InputField { Layout.preferredWidth: 82; text: settings.MusicColor1; onEditingFinished: { root.set("MusicColor1", text) } }
@@ -1632,9 +1643,9 @@ Item {
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker("Gradient color 2", String(settings.MusicColor2 || "#33ff59"), "MusicColor2")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Mid band color" : "Gradient color 2", String(settings.MusicColor2 || "#33ff59"), "MusicColor2")
                                     ToolTip.visible: containsMouse
-                                    ToolTip.text: "Choose gradient color 2"
+                                    ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose Mid band color" : "Choose gradient color 2"
                                 }
                             }
                             InputField { Layout.preferredWidth: 82; text: settings.MusicColor2; onEditingFinished: { root.set("MusicColor2", text) } }
@@ -1647,9 +1658,9 @@ Item {
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker("Gradient color 3", String(settings.MusicColor3 || "#4059ff"), "MusicColor3")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "High band color" : "Gradient color 3", String(settings.MusicColor3 || "#4059ff"), "MusicColor3")
                                     ToolTip.visible: containsMouse
-                                    ToolTip.text: "Choose gradient color 3"
+                                    ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose High band color" : "Choose gradient color 3"
                                 }
                             }
                             InputField { Layout.preferredWidth: 82; text: settings.MusicColor3; onEditingFinished: { root.set("MusicColor3", text) } }
@@ -1662,9 +1673,9 @@ Item {
                                 border.color: "#c4a4ae"
                                 MouseArea {
                                     anchors.fill: parent; hoverEnabled: true
-                                    onClicked: root.openColorPicker("Gradient color 4", String(settings.MusicColor4 || "#ff337a"), "MusicColor4")
+                                    onClicked: root.openColorPicker(Number(settings.MusicColor) === 3 ? "Beat band color" : "Gradient color 4", String(settings.MusicColor4 || "#ff337a"), "MusicColor4")
                                     ToolTip.visible: containsMouse
-                                    ToolTip.text: "Choose gradient color 4"
+                                    ToolTip.text: Number(settings.MusicColor) === 3 ? "Choose Beat band color" : "Choose gradient color 4"
                                 }
                             }
                             InputField { Layout.preferredWidth: 82; text: settings.MusicColor4; onEditingFinished: { root.set("MusicColor4", text) } }
@@ -1673,13 +1684,13 @@ Item {
                     ColumnLayout {
                         id: gradientPreview
                         property bool expanded: false
-                        visible: settings.MusicReactive === true && Number(settings.MusicColor) === 1
+                        visible: settings.MusicReactive === true && (Number(settings.MusicColor) === 1 || Number(settings.MusicColor) === 3)
                         Layout.fillWidth: true
                         spacing: 4
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
-                            Text { font.family: root.menuFont; text: "Gradient preview"; color: "#7a173a"; font.bold: true; font.letterSpacing: 0.6; font.pixelSize: 12 }
+                            Text { font.family: root.menuFont; text: Number(settings.MusicColor) === 3 ? "Band preview" : "Gradient preview"; color: "#7a173a"; font.bold: true; font.letterSpacing: 0.6; font.pixelSize: 12 }
                             Item { Layout.fillWidth: true }
                             Text { text: gradientPreview.expanded ? "▾" : "▸"; color: "#7a173a"; font.family: root.menuFont; font.pixelSize: 12 }
                             MouseArea {
@@ -1716,7 +1727,7 @@ Item {
                     RealSlider {
                         id: musicGradientField
                         objectName: "MusicGradientField"
-                        visible: settings.MusicReactive === true && Number(settings.MusicColor) !== 0
+                        visible: settings.MusicReactive === true && (Number(settings.MusicColor) === 1 || Number(settings.MusicColor) === 2)
                         label: "Music gradient"
                         from: 0.25
                         to: 3.0

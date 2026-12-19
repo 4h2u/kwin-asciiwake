@@ -119,6 +119,16 @@ vec3 cavaGradient(float t) {
     return mix(c2, c3, (t - 0.666) / 0.334);
 }
 vec3 musicColorAt(vec2 cell) {
+    if (musicColorMode > 2.5) {
+        // Bands: raw Bass/Mid/High/Beat palette. Color sensitivity and strength
+        // are applied once by the shared additive light path.
+        float bandLow = clamp(audioLow, 0.0, 1.0);
+        float bandMid = clamp(audioMid, 0.0, 1.0);
+        float bandHigh = clamp(audioHigh, 0.0, 1.0);
+        float bandPulse = clamp(audioPulse, 0.0, 1.0);
+        return musicColor1.rgb * bandLow + musicColor2.rgb * bandMid
+             + musicColor3.rgb * bandHigh + musicColor4.rgb * bandPulse;
+    }
     vec2 uv = clamp(cell / max(grid - vec2(1.0), vec2(1.0)), 0.0, 1.0);
     float nx = uv.x;
     float ny = uv.y;
@@ -482,11 +492,15 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
+    bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
+        && (audioLevel > 0.01 || audioPulse > 0.01
+            || (musicColorMode > 2.5
+                && (audioLow > 0.01 || audioMid > 0.01 || audioHigh > 0.01)));
     if (lineArt > 0.5) {
         // Strict two-colour output: existing edge id + solid background only.
         float edge = step(0.5, coverage);
         vec3 edgeColor = lineEdge.rgb;
-        if (musicActive > 0.5 && musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
+        if (colorActive) {
             float strength = musicStrength(cellIndex);
             edgeColor = clamp(edgeColor + musicColorAt(cellIndex) * strength, 0.0, 1.0);
         }
@@ -504,7 +518,7 @@ void main() {
         ascii = mix(ascii, neonHue(tintHue) * (0.55 + 0.45 * tintLuma), 0.73 * ink);
         ascii = clamp(ascii, 0.0, 1.0);
     }
-    if (musicActive > 0.5 && musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
+    if (colorActive) {
         vec3 mc = musicColorAt(cellIndex);
         float asciiLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         float inkMask = step(0.004, asciiLuma);

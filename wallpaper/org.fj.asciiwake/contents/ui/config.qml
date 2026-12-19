@@ -550,13 +550,13 @@ Kirigami.FormLayout {
         id: musicColorBox
         Kirigami.FormData.label: "Music colors:"
         visible: root.cfg_MusicReactive
-        model: ["Off", "Cava gradient", "Rainbow"]
+        model: ["Off", "Cava gradient", "Rainbow", "Bands"]
         currentIndex: root.cfg_MusicColor
         onActivated: root.cfg_MusicColor = currentIndex
     }
     RowLayout {
-        Kirigami.FormData.label: "Gradient colors:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
+        Kirigami.FormData.label: root.cfg_MusicColor === 3 ? "Band colors:" : "Gradient colors:"
+        visible: root.cfg_MusicReactive && (root.cfg_MusicColor === 1 || root.cfg_MusicColor === 3)
         spacing: 6
         RowLayout {
             spacing: 2
@@ -573,7 +573,7 @@ Kirigami.FormLayout {
                 text: "…"
                 implicitWidth: 30
                 onClicked: musicColor1Dialog.open()
-                ToolTip.text: "Choose gradient color 1"
+                ToolTip.text: root.cfg_MusicColor === 3 ? "Choose Low/Bass band color" : "Choose gradient color 1"
             }
             ColorDialog {
                 id: musicColor1Dialog
@@ -596,7 +596,7 @@ Kirigami.FormLayout {
                 text: "…"
                 implicitWidth: 30
                 onClicked: musicColor2Dialog.open()
-                ToolTip.text: "Choose gradient color 2"
+                ToolTip.text: root.cfg_MusicColor === 3 ? "Choose Mid band color" : "Choose gradient color 2"
             }
             ColorDialog {
                 id: musicColor2Dialog
@@ -619,7 +619,7 @@ Kirigami.FormLayout {
                 text: "…"
                 implicitWidth: 30
                 onClicked: musicColor3Dialog.open()
-                ToolTip.text: "Choose gradient color 3"
+                ToolTip.text: root.cfg_MusicColor === 3 ? "Choose High band color" : "Choose gradient color 3"
             }
             ColorDialog {
                 id: musicColor3Dialog
@@ -642,7 +642,7 @@ Kirigami.FormLayout {
                 text: "…"
                 implicitWidth: 30
                 onClicked: musicColor4Dialog.open()
-                ToolTip.text: "Choose gradient color 4"
+                ToolTip.text: root.cfg_MusicColor === 3 ? "Choose Beat band color" : "Choose gradient color 4"
             }
             ColorDialog {
                 id: musicColor4Dialog
@@ -654,13 +654,13 @@ Kirigami.FormLayout {
     ColumnLayout {
         id: gradientPreviewConfig
         property bool expanded: false
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
+        visible: root.cfg_MusicReactive && (root.cfg_MusicColor === 1 || root.cfg_MusicColor === 3)
         Layout.fillWidth: true
         spacing: 4
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
-            Label { text: "Gradient preview"; color: "#7a173a" }
+            Label { text: root.cfg_MusicColor === 3 ? "Band preview" : "Gradient preview"; color: "#7a173a" }
             Item { Layout.fillWidth: true }
             Label { text: gradientPreviewConfig.expanded ? "▾" : "▸"; color: "#7a173a" }
             MouseArea {
@@ -697,7 +697,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicGradientSlider
         Kirigami.FormData.label: "Music gradient:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicColor !== 0
+        visible: root.cfg_MusicReactive && (root.cfg_MusicColor === 1 || root.cfg_MusicColor === 2)
         from: 0.25
         to: 3.0
         stepSize: 0.05
