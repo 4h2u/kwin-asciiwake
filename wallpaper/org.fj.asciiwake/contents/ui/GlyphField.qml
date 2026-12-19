@@ -578,6 +578,9 @@ Item {
     property bool musicReactive: false
     property int musicOrigin: 0
     property int musicColorMode: 0
+    property real musicGradient: 1.0
+    property real musicSensitivity: 1.0
+    property real musicStrength: 1.0
     property real musicLevel: 0
     property real musicLow: 0
     property real musicMid: 0
@@ -605,19 +608,20 @@ Item {
     function applyAudio(audio) {
         if (!musicReactive || !audio)
             return
+        var sens = Math.max(0.25, Math.min(3.0, Number(musicSensitivity) || 1.0))
         var level = Number(audio.level)
-        musicLevel = isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
+        musicLevel = isFinite(level) ? Math.max(0, Math.min(1, level * sens)) : 0
         var low = Number(audio.low)
-        musicLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
+        musicLow = isFinite(low) ? Math.max(0, Math.min(1, low * sens)) : 0
         var mid = Number(audio.mid)
-        musicMid = isFinite(mid) ? Math.max(0, Math.min(1, mid)) : 0
+        musicMid = isFinite(mid) ? Math.max(0, Math.min(1, mid * sens)) : 0
         var high = Number(audio.high)
-        musicHigh = isFinite(high) ? Math.max(0, Math.min(1, high)) : 0
+        musicHigh = isFinite(high) ? Math.max(0, Math.min(1, high * sens)) : 0
         musicLastAudio = Date.now()
         var beat = Number(audio.beat) || 0
         if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
             musicBeatId = beat
-            musicPulse = 1
+            musicPulse = Math.max(0.15, Math.min(1.5, sens))
             musicLastFrame = 0
         }
         if (musicLevel > 0.005 || musicPulse > 0.01)
@@ -1014,7 +1018,8 @@ Item {
         // Base vibration follows the current level/bass; the beat adds a
         // short punch. It stays local to the picture and is stronger near the
         // chosen origin line.
-        var intensity = 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse
+        var power = Math.max(0.2, Math.min(2.5, Number(musicStrength) || 1.0))
+        var intensity = (0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power
         if (intensity < 0.012)
             return
         var falloff = Math.max(8, Math.max(columns, rows) * 0.28)
@@ -1209,6 +1214,8 @@ Item {
         audioTime: root.musicAge
         audioOrigin: root.musicOrigin
         musicColorMode: root.musicReactive ? root.musicColorMode : 0
+        musicGradient: root.musicGradient
+        musicPower: root.musicStrength
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation
@@ -1258,6 +1265,8 @@ Item {
         audioTime: root.musicAge
         audioOrigin: root.musicOrigin
         musicColorMode: root.musicReactive ? root.musicColorMode : 0
+        musicGradient: root.musicGradient
+        musicPower: root.musicStrength
         gradeContrast: root.gradeContrast
         gradeHue: root.gradeHue
         gradeSaturation: root.gradeSaturation

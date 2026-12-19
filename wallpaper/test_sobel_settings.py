@@ -41,6 +41,9 @@ def main() -> int:
     assert DEFAULTS["MusicReactive"] is False
     assert DEFAULTS["MusicOrigin"] == 0
     assert DEFAULTS["MusicColor"] == 1
+    assert DEFAULTS["MusicGradient"] == 1.0
+    assert DEFAULTS["MusicSensitivity"] == 1.0
+    assert DEFAULTS["MusicStrength"] == 1.0
     with tempfile.TemporaryDirectory() as tmp:
         config = Path(tmp) / "appletsrc"
         config.write_text(
@@ -48,7 +51,7 @@ def main() -> int:
             "LineArtEffect=1\nSobelStrength=3.3\nSobelThreshold=0.26\n"
             "EdgeThreshold=7\nLineArtGlyphs=false\nLineArtGlyphSet=2\nFluidStrength=2.25\n"
             "WaveStrength=1.8\nScrambleSpeed=2.0\nGlitchStrength=1.5\n"
-            "MusicReactive=true\nMusicOrigin=3\nMusicColor=2\n", encoding="utf-8")
+            "MusicReactive=true\nMusicOrigin=3\nMusicColor=2\nMusicGradient=1.5\nMusicSensitivity=2.0\nMusicStrength=1.25\n", encoding="utf-8")
         saved = read_config(config)
         assert saved["LineArtEffect"] == 1
         assert saved["SobelStrength"] == 3.3
@@ -63,6 +66,9 @@ def main() -> int:
         assert saved["MusicReactive"] is True
         assert saved["MusicOrigin"] == 3
         assert saved["MusicColor"] == 2
+        assert saved["MusicGradient"] == 1.5
+        assert saved["MusicSensitivity"] == 2.0
+        assert saved["MusicStrength"] == 1.25
 
     print("Sobel settings defaults and float parsing OK")
     return 0

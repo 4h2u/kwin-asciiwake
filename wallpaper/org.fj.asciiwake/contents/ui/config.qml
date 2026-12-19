@@ -28,6 +28,9 @@ Kirigami.FormLayout {
     property bool cfg_MusicReactive: false
     property int cfg_MusicOrigin: 0
     property int cfg_MusicColor: 1
+    property real cfg_MusicGradient: 1.0
+    property real cfg_MusicSensitivity: 1.0
+    property real cfg_MusicStrength: 1.0
     property int cfg_Conversion: 0
     property int cfg_Style: 2
     property int cfg_GlyphSet: 1
@@ -503,9 +506,51 @@ Kirigami.FormLayout {
         currentIndex: root.cfg_MusicColor
         onActivated: root.cfg_MusicColor = currentIndex
     }
+    Slider {
+        id: musicGradientSlider
+        Kirigami.FormData.label: "Music gradient:"
+        visible: root.cfg_MusicReactive
+        from: 0.25
+        to: 3.0
+        stepSize: 0.05
+        value: root.cfg_MusicGradient
+        onMoved: root.cfg_MusicGradient = value
+    }
+    Label {
+        visible: musicGradientSlider.visible
+        text: Number(musicGradientSlider.value).toFixed(2)
+    }
+    Slider {
+        id: musicSensitivitySlider
+        Kirigami.FormData.label: "Music sensitivity:"
+        visible: root.cfg_MusicReactive
+        from: 0.25
+        to: 3.0
+        stepSize: 0.05
+        value: root.cfg_MusicSensitivity
+        onMoved: root.cfg_MusicSensitivity = value
+    }
+    Label {
+        visible: musicSensitivitySlider.visible
+        text: Number(musicSensitivitySlider.value).toFixed(2)
+    }
+    Slider {
+        id: musicStrengthSlider
+        Kirigami.FormData.label: "Music strength:"
+        visible: root.cfg_MusicReactive
+        from: 0.2
+        to: 2.5
+        stepSize: 0.05
+        value: root.cfg_MusicStrength
+        onMoved: root.cfg_MusicStrength = value
+    }
+    Label {
+        visible: musicStrengthSlider.visible
+        text: Number(musicStrengthSlider.value).toFixed(2)
+    }
     Label {
         visible: root.cfg_MusicReactive
-        text: "Uses the default output monitor, never the microphone. Canvas line is the center horizontal line, Center is the middle point; Diagonal starts on the main diagonal. Cava gradient and Rainbow color the glyphs with the music."
+        text: "Uses the default output monitor, never the microphone. Canvas line is the center horizontal line, Center is the middle point; Diagonal starts on the main diagonal. Cava gradient and Rainbow color the glyphs with the music; gradient, sensitivity and strength tune the color and vibration."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

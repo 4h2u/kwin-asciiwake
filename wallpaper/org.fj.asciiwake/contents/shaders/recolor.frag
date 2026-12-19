@@ -32,6 +32,8 @@ layout(std140, binding = 0) uniform buf {
     float audioTime;
     float audioOrigin;
     float musicColorMode;
+    float musicGradient;
+    float musicPower;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -70,12 +72,14 @@ vec3 musicColorAt(vec2 cell) {
     float ny = uv.y;
     float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     if (musicColorMode > 1.5) {
-        float hue = 190.0 + 160.0 * nx + 70.0 * ny
+        float grad = clamp(musicGradient, 0.25, 3.0);
+        float hue = 190.0 + (160.0 * nx + 70.0 * ny) * grad
                   + audioTime * 100.0 + audioPulse * 80.0
                   + 18.0 * sin(audioTime * 5.0 + h * 6.283);
         return neonHue(mod(hue, 360.0));
     }
-    float g = fract(nx * 1.35 + ny * 0.90
+    float grad = clamp(musicGradient, 0.25, 3.0);
+    float g = fract((nx * 1.35 + ny * 0.90) * grad
                   + 0.08 * sin(audioTime * 1.6) + audioPulse * 0.22
                   + 0.035 * h + audioHigh * 0.12);
     return cavaGradient(g);
@@ -115,7 +119,7 @@ float musicStrength(vec2 cell) {
     // A second, faster per-cell shimmer is beat-driven, not a global flash.
     flicker += 0.12 * audioPulse * sin(audioTime * 17.0 + h * 17.0);
     flicker = clamp(flicker, 0.15, 1.15);
-    return atten * drive * flicker;
+    return atten * drive * flicker * clamp(musicPower, 0.2, 2.5);
 }
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;

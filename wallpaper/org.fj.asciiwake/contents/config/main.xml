@@ -146,6 +146,18 @@
       <label>Music color mode, 0 Off, 1 Cava gradient, 2 Rainbow</label>
       <default>1</default>
     </entry>
+    <entry name="MusicGradient" type="Double">
+      <label>Music color gradient width</label>
+      <default>1.0</default>
+    </entry>
+    <entry name="MusicSensitivity" type="Double">
+      <label>Music reaction sensitivity</label>
+      <default>1.0</default>
+    </entry>
+    <entry name="MusicStrength" type="Double">
+      <label>Music color and vibration strength</label>
+      <default>1.0</default>
+    </entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
       <default>true</default>

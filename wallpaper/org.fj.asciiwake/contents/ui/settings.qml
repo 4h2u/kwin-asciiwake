@@ -1510,6 +1510,39 @@ Item {
                         Label { font.family: root.menuFont; text: "Music colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Choice { id: musicColorChoice; objectName: "MusicColorChoice"; model: ["Off", "Cava gradient", "Rainbow"]; currentIndex: Number(settings.MusicColor); onActivated: root.set("MusicColor", currentIndex) }
                     }
+                    RealSlider {
+                        id: musicGradientField
+                        objectName: "MusicGradientField"
+                        visible: settings.MusicReactive === true
+                        label: "Music gradient"
+                        from: 0.25
+                        to: 3.0
+                        stepSize: 0.05
+                        value: Number(settings.MusicGradient || 1)
+                        onModified: root.set("MusicGradient", value)
+                    }
+                    RealSlider {
+                        id: musicSensitivityField
+                        objectName: "MusicSensitivityField"
+                        visible: settings.MusicReactive === true
+                        label: "Music sensitivity"
+                        from: 0.25
+                        to: 3.0
+                        stepSize: 0.05
+                        value: Number(settings.MusicSensitivity || 1)
+                        onModified: root.set("MusicSensitivity", value)
+                    }
+                    RealSlider {
+                        id: musicStrengthField
+                        objectName: "MusicStrengthField"
+                        visible: settings.MusicReactive === true
+                        label: "Music strength"
+                        from: 0.2
+                        to: 2.5
+                        stepSize: 0.05
+                        value: Number(settings.MusicStrength || 1)
+                        onModified: root.set("MusicStrength", value)
+                    }
                     Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "Center is the middle point with radial falloff. Canvas line starts on the center horizontal line. Cava gradient and Rainbow color the glyphs with the music; audio comes from the default output monitor, not the microphone."; color: "#80656e"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }
                 Section {

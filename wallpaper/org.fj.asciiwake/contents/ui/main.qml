@@ -210,6 +210,21 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0, Math.min(2, n)) : 1
     }
 
+    function clampMusicGradient(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+    }
+
+    function clampMusicSensitivity(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.25, Math.min(3.0, n)) : 1.0
+    }
+
+    function clampMusicStrength(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.2, Math.min(2.5, n)) : 1.0
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -493,6 +508,18 @@ WallpaperItem {
         musicColorMode: {
             root.configEpoch
             return root.musicEnabled() ? root.clampMusicColor(root.configuration.MusicColor) : 0
+        }
+        musicGradient: {
+            root.configEpoch
+            return root.clampMusicGradient(root.configuration.MusicGradient)
+        }
+        musicSensitivity: {
+            root.configEpoch
+            return root.clampMusicSensitivity(root.configuration.MusicSensitivity)
+        }
+        musicStrength: {
+            root.configEpoch
+            return root.clampMusicStrength(root.configuration.MusicStrength)
         }
         clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1

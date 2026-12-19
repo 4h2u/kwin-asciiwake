@@ -48,6 +48,8 @@ Item {
     property real audioTime: 0
     property real audioOrigin: 0
     property real musicColorMode: 0
+    property real musicGradient: 1.0
+    property real musicPower: 1.0
     property url glyphIndexSource: ""
     // Static glyph-index PNGs load through Image; video line art uses an
     // animated WebP index and therefore needs AnimatedImage.
@@ -278,6 +280,8 @@ Item {
         property real audioTime: root.audioTime
         property real audioOrigin: root.audioOrigin
         property real musicColorMode: root.musicColorMode
+        property real musicGradient: root.musicGradient
+        property real musicPower: root.musicPower
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
     }
