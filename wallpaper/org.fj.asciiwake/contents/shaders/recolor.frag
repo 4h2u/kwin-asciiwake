@@ -64,14 +64,51 @@ vec3 cavaGradient(float t) {
 vec3 musicColorAt(vec2 cell) {
     float nx = clamp(cell.x / max(grid.x, 1.0), 0.0, 1.0);
     float ny = clamp(cell.y / max(grid.y, 1.0), 0.0, 1.0);
+    float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     if (musicColorMode > 1.5) {
         float hue = 190.0 + 160.0 * nx + 70.0 * ny
-                  + audioTime * 80.0 + audioPulse * 60.0;
+                  + audioTime * 100.0 + audioPulse * 80.0
+                  + 18.0 * sin(audioTime * 5.0 + h * 6.283);
         return neonHue(mod(hue, 360.0));
     }
-    float g = fract(nx * 0.8 + ny * 0.25
-                  + 0.06 * sin(audioTime * 0.8) + audioPulse * 0.15);
+    float g = fract(nx * 1.15 + ny * 0.55
+                  + 0.10 * sin(audioTime * 1.6) + audioPulse * 0.35
+                  + 0.06 * h + audioHigh * 0.15);
     return cavaGradient(g);
+}
+float musicDistance(vec2 cell) {
+    float cx = (grid.x - 1.0) * 0.5;
+    float cy = (grid.y - 1.0) * 0.5;
+    float nx = cell.x / max(grid.x - 1.0, 1.0);
+    float ny = cell.y / max(grid.y - 1.0, 1.0);
+    if (audioOrigin < 0.5)
+        return abs(cell.y - cy);
+    if (audioOrigin < 1.5)
+        return cell.y;
+    if (audioOrigin < 2.5)
+        return grid.y - 1.0 - cell.y;
+    if (audioOrigin < 3.5)
+        return cell.x;
+    if (audioOrigin < 4.5)
+        return grid.x - 1.0 - cell.x;
+    if (audioOrigin < 5.5)
+        return abs(nx - ny) * max(grid.x, grid.y);
+    return length(vec2(cell.x - cx, cell.y - cy));
+}
+float musicAttenuation(vec2 cell) {
+    float falloff = max(8.0, max(grid.x, grid.y) * 0.28);
+    return exp(-musicDistance(cell) / falloff);
+}
+float musicStrength(vec2 cell) {
+    float falloff = max(7.0, max(grid.x, grid.y) * 0.24);
+    float atten = exp(-musicDistance(cell) / falloff);
+    atten = pow(atten, 1.25);
+    float drive = clamp(0.06 + 0.26 * audioLevel + 0.22 * audioLow
+                        + 0.40 * audioPulse, 0.0, 0.90);
+    float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    float flicker = 0.72 + 0.28 * sin(audioTime * (5.0 + 5.0 * audioLevel)
+                                      + h * 6.283185);
+    return atten * drive * flicker;
 }
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
@@ -223,13 +260,14 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
+    ascii = mix(ascii, vec3(1.0, 0.0, 1.0), 0.9 * step(0.004, max(ascii.r, max(ascii.g, ascii.b))));
     if (lineArt > 0.5) {
         // Strict two-colour output: existing edge id + solid background only.
         float edge = step(0.5, coverage);
         vec3 edgeColor = lineEdge.rgb;
         if (musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
-            edgeColor = mix(edgeColor, musicColorAt(cell),
-                            0.85 * clamp(0.4 + audioLevel * 0.6, 0.0, 1.0));
+            float strength = musicStrength(cell);
+            edgeColor = clamp(edgeColor + musicColorAt(cell) * strength, 0.0, 1.0);
         }
         fragColor = vec4(mix(lineBackground.rgb, edgeColor, edge), 1.0) * qt_Opacity;
         return;
@@ -249,9 +287,11 @@ void main() {
         vec3 mc = musicColorAt(cell);
         float asciiLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         float inkMask = step(0.004, asciiLuma);
-        float mixAmount = clamp(0.45 + 0.35 * audioLevel + 0.20 * audioPulse, 0.0, 0.95);
-        ascii = mix(ascii, mc * (0.30 + 0.85 * asciiLuma), mixAmount * inkMask);
-        ascii = clamp(ascii, 0.0, 1.0);
+        float strength = musicStrength(cell);
+        // Additive colour: keep the existing photo/ink colour and add the
+        // music light on top. Black background cells stay black.
+        ascii = clamp(ascii + mc * strength * (0.45 + 0.55 * asciiLuma) * inkMask,
+                      0.0, 1.0);
     }
     vec3 real = texture(videoTexture, qt_TexCoord0).rgb;
     float m = mosaicEnabled > 0.5 ? texture(mosaicTexture, qt_TexCoord0).r : 1.0;
