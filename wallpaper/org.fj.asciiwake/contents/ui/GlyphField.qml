@@ -531,14 +531,27 @@ Item {
     function paintItems() {
         if (pointerX < 0 || pointerY < 0) {
             overlay.visible = false
+            videoOverlay.visible = false
             return
         }
-        if (videoMode || !overlayOnly) {
+        // Scramble changes characters without moving cells. The fullscreen
+        // shader only reads displacement, so its glyph-replacement overlay
+        // must stay enabled outside partial conversion too.
+        if (videoMode) {
             overlay.visible = false
+            videoOverlay.visible = mouseMode === 6
+            if (videoOverlay.visible)
+                videoOverlay.requestPaint()
+            return
+        }
+        if (!overlayOnly && mouseMode !== 6) {
+            overlay.visible = false
+            videoOverlay.visible = false
             return
         }
         placeOverlay()
         overlay.visible = true
+        videoOverlay.visible = false
         overlay.requestPaint()
     }
 
@@ -1277,7 +1290,7 @@ Item {
 
     ShaderEffect {
         anchors.fill: parent
-        visible: false
+        visible: videoOverlay.visible
         blending: true
         property variant videoTexture: videoBase.videoTexture
         property real contrast: root.gradeContrast
