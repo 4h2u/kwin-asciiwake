@@ -242,7 +242,7 @@ Item {
         if (mouseMode !== 8 || videoPaused || covered || contentW <= 0 || contentH <= 0)
             return
         var now = Date.now()
-        if (now - fluidLastTime < 28)
+        if (now - fluidLastTime < 22)
             return
         if (fluidSolver.columns !== columns || fluidSolver.rows !== rows) {
             fluidSolver.resize(columns, rows)
@@ -263,14 +263,14 @@ Item {
             vx = (gx - fluidLastX) / dt
             vy = (gy - fluidLastY) / dt
         }
-        vx = Math.max(-120, Math.min(120, vx))
-        vy = Math.max(-120, Math.min(120, vy))
+        vx = Math.max(-180, Math.min(180, vx))
+        vy = Math.max(-180, Math.min(180, vy))
         var speed = Math.sqrt(vx * vx + vy * vy)
-        fluidSolver.splat(gx, gy, vx, vy, 0.45 + Math.min(0.35, speed / 200))
+        fluidSolver.splat(gx, gy, vx, vy, 0.70 + Math.min(0.50, speed / 140))
         if (now - fluidLastImpact > 80) {
             var normalX = speed > 1 ? -vx / speed : 0
             var normalY = speed > 1 ? -vy / speed : -1
-            var impulse = Math.min(1.8, 0.18 + speed / 90)
+            var impulse = Math.min(2.8, 0.28 + speed / 55)
             var h = fluidSolver.hash01((gx * 13) | 0, (gy * 17) | 0,
                                        fluidSolver.steps + (now / 80 | 0))
             jellySolver.impact(gx, gy, normalX, normalY, vx, vy, impulse, h)

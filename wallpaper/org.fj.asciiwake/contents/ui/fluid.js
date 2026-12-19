@@ -2,16 +2,16 @@
 // Density is an internal force only; it is never rendered as extra glyphs.
 
 var DT = 1 / 30
-var VORT = 10.0
+var VORT = 16.0
 var BUOY = 3.0
 var DENSITY_DIFF = 0.8
 var VELOCITY_DIFF = 0.12
 var DECAY = 0.965
 var FADE = 0.002
 var DMAX = 1.0
-var EMIT = 10.0
-var DAMP = 0.94
-var COUPLE = 0.65
+var EMIT = 15.0
+var DAMP = 0.95
+var COUPLE = 0.95
 var PROJ_ITERS = 6
 var DIFF_ITERS = 2
 var MAX_CELLS = 1600
@@ -157,10 +157,10 @@ function createSolver() {
 
     function splat(gx, gy, vx, vy, amount) {
         if (!d) return
-        var radius = Math.max(1.35, 3.5 / scale)
+        var radius = Math.max(1.6, 4.5 / scale)
         var cx = gx / scale, cy = gy / scale
-        var svx = Math.max(-120, Math.min(120, vx / scale))
-        var svy = Math.max(-120, Math.min(120, vy / scale))
+        var svx = Math.max(-180, Math.min(180, vx / scale))
+        var svy = Math.max(-180, Math.min(180, vy / scale))
         var i0 = Math.max(1, Math.floor(cx - radius))
         var i1 = Math.min(w, Math.ceil(cx + radius))
         var j0 = Math.max(1, Math.floor(cy - radius))
@@ -252,8 +252,8 @@ function createSolver() {
                                      toward * d[k2], hash01(i2, j2, (frame / 2) | 0))
                     }
                 }
-                u[k2] = Math.max(-120, Math.min(120, u[k2] * DAMP))
-                v[k2] = Math.max(-120, Math.min(120, v[k2] * DAMP))
+                u[k2] = Math.max(-180, Math.min(180, u[k2] * DAMP))
+                v[k2] = Math.max(-180, Math.min(180, v[k2] * DAMP))
             }
         }
     }

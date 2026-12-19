@@ -65,8 +65,8 @@ function createJelly() {
         if (!jx) return
         var xi = Math.floor(cx), yi = Math.floor(cy)
         var nextRegion = {
-            minX: Math.max(1, xi - 4), minY: Math.max(1, yi - 4),
-            maxX: Math.min(columns, xi + 4), maxY: Math.min(rows, yi + 4)
+            minX: Math.max(1, xi - 5), minY: Math.max(1, yi - 5),
+            maxX: Math.min(columns, xi + 5), maxY: Math.min(rows, yi + 5)
         }
         if (region && (nextRegion.maxX - region.minX > MAX_REGION
                 || nextRegion.maxY - region.minY > MAX_REGION
@@ -91,12 +91,12 @@ function createJelly() {
             for (var dx = -2; dx <= 2; ++dx) {
                 var px = xi + dx, py = yi + dy
                 if (px < 1 || px > columns || py < 1 || py > rows) continue
-                var fall = Math.max(0, 1 - (dx * dx + dy * dy) / 6)
+                var fall = Math.max(0, 1 - (dx * dx + dy * dy) / 10)
                 if (fall <= 0) continue
                 var k = px + py * stride
                 if (mask[k] <= 0.03) continue
-                jvx[k] += (-nx * impulse * 3.5 + fvx * 0.06) * fall
-                jvy[k] += (-ny * impulse * 3.5 + fvy * 0.06) * fall
+                jvx[k] += (-nx * impulse * 7.0 + fvx * 0.12) * fall
+                jvy[k] += (-ny * impulse * 7.0 + fvy * 0.12) * fall
             }
         }
         if (impulse <= 1.35) return
@@ -139,13 +139,13 @@ function createJelly() {
             }
         }
         if (!visible) return
-        var speed = 6 + impulse * 3
+        var speed = 8 + impulse * 4
         out.chunks.push({
             x: cx, y: cy,
             vx: nx * speed + fvx * 0.22,
             vy: ny * speed + fvy * 0.22,
             rot: 0, vr: ((h * 37) % 1) * 5 - 2.5,
-            life: 1.2, maxLife: 1.2, radius: 2.5,
+            life: 1.4, maxLife: 1.4, radius: 2.5,
             glyphs: glyphs, colors: colors
         })
     }
@@ -178,9 +178,9 @@ function createJelly() {
             for (var j2 = y0; j2 <= y1; ++j2) {
                 var k2 = j2 * stride + x0
                 for (var i2 = x0; i2 <= x1; ++i2, ++k2) {
-                    jx[k2] = Math.max(-4, Math.min(4, jx[k2] + jvx[k2] * DT))
-                    jy[k2] = Math.max(-4, Math.min(4, jy[k2] + jvy[k2] * DT))
-                    if (!out.chunks.length) holes[k2] *= 0.88
+                    jx[k2] = Math.max(-5, Math.min(5, jx[k2] + jvx[k2] * DT))
+                    jy[k2] = Math.max(-5, Math.min(5, jy[k2] + jvy[k2] * DT))
+                    if (!out.chunks.length) holes[k2] *= 0.90
                     if (holes[k2] < 0.008) holes[k2] = 0
                     if (Math.abs(jx[k2]) < 0.006 && Math.abs(jy[k2]) < 0.006
                             && Math.abs(jvx[k2]) < 0.03 && Math.abs(jvy[k2]) < 0.03) {
