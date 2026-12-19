@@ -24,13 +24,33 @@ function windowVisible(w) {
     return w && !w.minimized && !w.deleted && w.hidden !== true && w.visible !== false;
 }
 
+function windowCoversDesktop(w) {
+    try {
+        var screen = workspace.activeScreen;
+        var area = workspace.clientArea(workspace.currentDesktop, screen, workspace.currentActivity);
+        var g = w.frameGeometry;
+        if (!area || !g) return false;
+        return g.x <= area.x + 2 && g.y <= area.y + 2
+            && g.x + g.width >= area.x + area.width - 2
+            && g.y + g.height >= area.y + area.height - 2;
+    } catch (e) {
+        return false;
+    }
+}
 function anyFullscreen() {
     try {
         var ws = workspace.windowList();
+        var active = workspace.activeWindow;
         for (var i = 0; i < ws.length; ++i) {
             var w = ws[i];
             if (!windowVisible(w)) continue;
-            if (w.fullScreen === true && windowOnDesktop(w, workspace.currentDesktop)) return true;
+            if (!windowOnDesktop(w, workspace.currentDesktop)) continue;
+            if (w.fullScreen === true || w.fullscreen === true) return true;
+            // Some Qt/Electron fullscreen-like windows do not set KWin's
+            // fullScreen flag. Only the active covering window is treated as a
+            // fullscreen surface; ordinary windows/covered state stay music-on.
+            if (active && w === active && w.normalWindow && windowCoversDesktop(w))
+                return true;
         }
     } catch (e) {}
     return false;
