@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from asciiwake_settings import DEFAULTS, read_config
+from asciiwake_settings import DEFAULTS, accent_matches, read_config
 
 
 def main() -> int:
@@ -116,7 +116,14 @@ def main() -> int:
         assert saved["MusicColor3"] == "#778899"
         assert saved["MusicColor4"] == "#abcdef"
 
-    print("Sobel settings defaults and float parsing OK")
+    assert accent_matches({"accentMode": "manual", "accentColor": "#42FFE0"},
+                          "manual", "#42ffe0")
+    assert not accent_matches({"accentMode": "manual", "accentColor": "#42ffe0"},
+                              "manual", "#123456")
+    assert not accent_matches({"accentMode": "auto", "accentColor": "#42ffe0"},
+                              "manual", "#42ffe0")
+    assert not accent_matches({}, "manual", "#42ffe0")
+    print("Sobel settings defaults, float parsing and accent idempotence OK")
     return 0
 
 

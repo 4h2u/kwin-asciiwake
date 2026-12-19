@@ -125,6 +125,12 @@ def write_ui_config(updates: dict) -> None:
     temporary.replace(UI_CONFIG)
 
 
+def accent_matches(current: dict, mode: str, color: str) -> bool:
+    """True when the UI config already records this accent target."""
+    return (str(current.get("accentMode") or "") == mode
+            and normalized_accent(str(current.get("accentColor") or "")) == color)
+
+
 def normalized_accent(value: str) -> str:
     text = str(value or "").strip()
     if len(text) == 7 and text.startswith("#"):
@@ -728,6 +734,11 @@ class Backend(QObject):
             write_ui_config({"accentMode": "off"})
             return True
         target = normalized_accent(color) if mode == "manual" else accent_preview("")["hex"]
+        if self.test_mode:
+            write_ui_config({"accentMode": mode, "accentColor": target})
+            return True
+        if accent_matches(read_ui_config(), mode, target):
+            return True
         if not self.test_mode:
             applied = self.apply_accent_engine(target)
             if not applied:
