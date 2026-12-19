@@ -81,10 +81,10 @@ Item {
     property real motionLevel: 0
     property real motionLow: 0
     property real motionPulse: 0
-    property color musicColor1: "#00b394"
-    property color musicColor2: "#33ff59"
-    property color musicColor3: "#4059ff"
-    property color musicColor4: "#ff337a"
+    property color musicColor1: "#ff3939"
+    property color musicColor2: "#0098ff"
+    property color musicColor3: "#ff4086"
+    property color musicColor4: "#a433ff"
     property url glyphIndexSource: ""
     // Static glyph-index PNGs load through Image; video line art uses an
     // animated WebP index and therefore needs AnimatedImage.

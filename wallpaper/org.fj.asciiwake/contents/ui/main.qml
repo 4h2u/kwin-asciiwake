@@ -578,19 +578,19 @@ WallpaperItem {
         musicWaveSpacing: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicWaveSpacing) }
         musicColor1: {
             root.configEpoch
-            return root.clampHexColor(root.configuration.MusicColor1, "#00b394")
+            return root.clampHexColor(root.configuration.MusicColor1, "#ff3939")
         }
         musicColor2: {
             root.configEpoch
-            return root.clampHexColor(root.configuration.MusicColor2, "#33ff59")
+            return root.clampHexColor(root.configuration.MusicColor2, "#0098ff")
         }
         musicColor3: {
             root.configEpoch
-            return root.clampHexColor(root.configuration.MusicColor3, "#4059ff")
+            return root.clampHexColor(root.configuration.MusicColor3, "#ff4086")
         }
         musicColor4: {
             root.configEpoch
-            return root.clampHexColor(root.configuration.MusicColor4, "#ff337a")
+            return root.clampHexColor(root.configuration.MusicColor4, "#a433ff")
         }
         clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1

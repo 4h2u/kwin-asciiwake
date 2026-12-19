@@ -674,10 +674,10 @@ Item {
     property real musicShakeBeat: 1.0
     property real musicWaveSpeed: 1.0
     property real musicWaveSpacing: 1.0
-    property color musicColor1: "#00b394"
-    property color musicColor2: "#33ff59"
-    property color musicColor3: "#4059ff"
-    property color musicColor4: "#ff337a"
+    property color musicColor1: "#ff3939"
+    property color musicColor2: "#0098ff"
+    property color musicColor3: "#ff4086"
+    property color musicColor4: "#a433ff"
     property real musicLevel: 0
     property real musicLow: 0
     property real musicMid: 0
