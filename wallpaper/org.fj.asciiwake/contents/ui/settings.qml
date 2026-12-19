@@ -1046,7 +1046,10 @@ Item {
             height: 132
             color: "#fffafb"
             AnimatedImage {
-                x: 24; y: 2; width: 100; height: 90
+                anchors.right: titleText.left
+                anchors.rightMargin: 16
+                y: 2
+                width: 100; height: 90
                 source: "sakura-cat.webp"
                 fillMode: Image.PreserveAspectFit
                 opacity: 1.0
@@ -1083,6 +1086,7 @@ Item {
                 }
             }
             Text {
+                id: titleText
                 anchors.top: parent.top
                 anchors.topMargin: 16
                 anchors.horizontalCenter: parent.horizontalCenter
