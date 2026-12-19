@@ -38,7 +38,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 musicColor2;
     vec4 musicColor3;
     vec4 musicColor4;
-    float displacementActive;
+    float musicMode;
+    float canvasDisplacementActive;
+    float searchRadius;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -194,13 +196,75 @@ float atlasInkRandom(vec2 local, float luma, vec2 src) {
     vec2 auv = (vec2(g * cellPx.x, 0.0) + localPx) / atlasSize;
     return texture(atlasTexture, auv).r;
 }
-vec2 cellOffset(vec2 src) {
-    if (displacementActive < 0.5)
+vec2 musicOffset(vec2 cell) {
+    float level = clamp(audioLevel, 0.0, 1.0);
+    float low = clamp(audioLow, 0.0, 1.0);
+    float pulse = clamp(audioPulse, 0.0, 1.0);
+    if (level <= 0.005 && low <= 0.005 && pulse <= 0.01)
+        return vec2(0.0);
+    bool repel = musicMode > 0.5;
+    float power = clamp(musicPower, 0.2, 2.5);
+    float intensity = (repel
+        ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
+        : 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power;
+    if (intensity < 0.012)
+        return vec2(0.0);
+    float falloff = max(8.0, max(grid.x, grid.y) * (repel ? 0.24 : 0.28));
+    float attenuation = exp(-musicDistance(cell) / falloff);
+    if (attenuation < 0.015)
+        return vec2(0.0);
+    float h = mod(cell.x * 37.0 + cell.y * 91.0 + 17.0, 1000.0) / 1000.0;
+    float phase = audioTime * (8.0 + 10.0 * level) + h * 6.283185;
+    float amp = intensity * attenuation;
+    if (!repel)
+        return clamp(vec2(sin(phase), cos(phase * 0.83 + h * 9.1)) * amp,
+                     vec2(-1.0), vec2(1.0)) * max(displaceScale, 0.001);
+
+    vec2 outDir = vec2(0.0);
+    float cx = (grid.x - 1.0) * 0.5;
+    float cy = (grid.y - 1.0) * 0.5;
+    if (audioOrigin < 0.5) {
+        outDir.y = cell.y >= cy ? 1.0 : -1.0;
+    } else if (audioOrigin < 1.5) {
+        outDir.y = 1.0;
+    } else if (audioOrigin < 2.5) {
+        outDir.y = -1.0;
+    } else if (audioOrigin < 3.5) {
+        outDir.x = 1.0;
+    } else if (audioOrigin < 4.5) {
+        outDir.x = -1.0;
+    } else if (audioOrigin < 5.5) {
+        float diff = cell.x / max(grid.x - 1.0, 1.0)
+                   - cell.y / max(grid.y - 1.0, 1.0);
+        outDir.x = (abs(diff) < 0.0001 || diff > 0.0) ? 0.70710678 : -0.70710678;
+        outDir.y = -outDir.x;
+    } else {
+        vec2 radial = cell - vec2(cx, cy);
+        float len = length(radial);
+        outDir = len < 0.001 ? vec2(0.70710678) : radial / len;
+    }
+    float sway = 0.06 * sin(phase * 0.35 + h * 6.283185);
+    vec2 offset = vec2(outDir.x - outDir.y * sway, outDir.y + outDir.x * sway) * amp;
+    return clamp(offset, vec2(-1.0), vec2(1.0)) * max(displaceScale, 0.001);
+}
+vec2 pointerOffset(vec2 src) {
+    if (canvasDisplacementActive < 0.5)
         return vec2(0.0);
     vec4 dtex = texture(displaceTexture, (src + 0.5) / grid);
     if (dtex.b < 0.1)
         return vec2(0.0);
     return (dtex.rg - 0.5) * (2.0 * max(displaceScale, 0.001));
+}
+vec2 cellOffset(vec2 src, vec2 pointer) {
+    // Active Fluid owns its field, including currently stationary cells. Hole
+    // sampling remains separate and unchanged. Normal nonzero pointer offsets
+    // replace music exactly as the old Canvas overpaint did. Avoid the music
+    // math entirely when the pointer/Fluid field already wins.
+    if (holeMode > 0.5 && canvasDisplacementActive > 0.5)
+        return pointer;
+    if (dot(pointer, pointer) > 0.01)
+        return pointer;
+    return musicOffset(src);
 }
 float cellHole(vec2 src) {
     float b = texture(displaceTexture, (src + 0.5) / grid).b;
@@ -219,7 +283,9 @@ void main() {
     float coverage = max(mask.r, max(mask.g, mask.b));
     vec3 inkColor = gradedVideo;
     vec3 halo = vec3(0.0);
-    if (atlasMode > 0.5) {
+    bool idleBlack = lineArt < 0.5 && searchRadius < 0.5
+                     && dot(gradedVideo, vec3(0.299, 0.587, 0.114)) <= 0.0001;
+    if (atlasMode > 0.5 && !idleBlack) {
         vec2 pix = qt_TexCoord0 * grid;
         vec2 home = floor(pix);
         float best = 0.0;
@@ -228,7 +294,7 @@ void main() {
         float glow = 0.0;
         // Idle uses only the home cell. Active pointer effects keep ±3;
         // Fluid retains its existing ±2 hole search.
-        int radius = displacementActive < 0.5 ? 0 : (holeMode > 0.5 ? 2 : 3);
+        int radius = int(searchRadius + 0.5);
         for (int j = -radius; j <= radius; ++j) {
             for (int i = -radius; i <= radius; ++i) {
                 if (holeMode > 0.5 && (i < -2 || i > 2 || j < -2 || j > 2))
@@ -239,14 +305,25 @@ void main() {
                 float hole = holeMode > 0.5 ? cellHole(src) : 0.0;
                 if (hole > 0.985)
                     continue;
-                vec2 off = cellOffset(src);
-                bool moved = holeMode < 0.5 && effectHue >= 0.0 && dot(off, off) > 0.01;
+                vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
+                bool black = lineArt < 0.5
+                             && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
+                // Black cells need no music/atlas work. Read the pointer only
+                // when neon can make a moved black cell visible.
+                vec2 pointer = (black && (effectHue < 0.0 || holeMode > 0.5
+                                         || canvasDisplacementActive < 0.5))
+                    ? vec2(0.0) : pointerOffset(src);
+                if (black && dot(pointer, pointer) <= 0.01)
+                    continue;
+                vec2 off = cellOffset(src, pointer);
+                bool moved = holeMode < 0.5 && effectHue >= 0.0
+                             && canvasDisplacementActive > 0.5
+                             && dot(pointer, pointer) > 0.01;
                 if (moved)
                     glow += exp(-0.45 * float(i * i + j * j));
                 vec2 local = pix - src - off;
                 if (local.x < 0.0 || local.y < 0.0 || local.x >= 1.0 || local.y >= 1.0)
                     continue;
-                vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
                 // Only glyphs the pointer actually moves turn neon. A resting
                 // cell has a zero offset, so the glow clears itself.
                 if (moved) {
@@ -254,11 +331,6 @@ void main() {
                     float core = pow(clamp(movedLuma, 0.0, 1.0), 2.0);
                     col = neon * (0.55 + 0.45 * movedLuma) + vec3(0.55) * core;
                 }
-                // Black source ink cannot contribute to ASCII or additive
-                // music color. Keep line art and neon-moved black cells intact.
-                if (lineArt < 0.5 && !moved
-                        && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001)
-                    continue;
                 float inkLuma = dot(col, vec3(0.299, 0.587, 0.114));
                 if (i == 0 && j == 0 && edgeBoost > 0.001) {
                     float e = abs(cellLuma(src + vec2(1.0, 0.0)) - cellLuma(src + vec2(-1.0, 0.0)));

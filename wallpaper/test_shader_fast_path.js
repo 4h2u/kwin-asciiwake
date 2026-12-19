@@ -7,10 +7,13 @@ const path = require("path")
 
 const root = path.join(__dirname, "org.fj.asciiwake", "contents")
 const source = fs.readFileSync(path.join(root, "shaders/recolor.frag"), "utf8")
-assert.ok(source.includes("float displacementActive;"))
-assert.ok(source.includes("int radius = displacementActive < 0.5 ? 0 : (holeMode > 0.5 ? 2 : 3);"))
-assert.ok(source.includes("if (displacementActive < 0.5)"))
-assert.ok(source.includes("if (lineArt < 0.5 && !moved"))
+assert.ok(source.includes("float canvasDisplacementActive;"))
+assert.ok(source.includes("float searchRadius;"))
+assert.ok(source.includes("int radius = int(searchRadius + 0.5);"))
+assert.ok(source.includes("if (canvasDisplacementActive < 0.5)"))
+assert.ok(source.includes("bool idleBlack = lineArt < 0.5 && searchRadius < 0.5"))
+assert.ok(source.includes("bool black = lineArt < 0.5"))
+assert.ok(source.includes("if (black && dot(pointer, pointer) <= 0.01)"))
 assert.ok(source.includes("dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001"))
 
 const hashes = ["shaders/recolor.frag.qsb", "ui/shaders/recolor.frag.qsb"].map(file =>

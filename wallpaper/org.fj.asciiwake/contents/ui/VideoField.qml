@@ -50,6 +50,7 @@ Item {
     property real audioPulse: 0
     property real audioTime: 0
     property real audioOrigin: 0
+    property real musicMode: 0
     property real musicColorMode: 0
     property real musicGradient: 1.0
     property real musicPower: 1.0
@@ -64,7 +65,8 @@ Item {
     property var videoTexture: colourTexture
     property var displaceSource: null
     property real displaceScale: 3.0
-    property bool displacementActive: false
+    property bool canvasDisplacementActive: false
+    property real searchRadius: 0
     // The converter honours Detail and uses 16:9 rows by default. Do not make
     // the shader guess a fixed 300x188 grid: that distorts glyphs and samples
     // the wrong source pixels whenever the converted dimensions differ.
@@ -281,7 +283,8 @@ Item {
                                             ? glyphIndexTex : lutTexture
         property variant displaceTexture: root.displaceSource
         property real displaceScale: root.displaceScale
-        property real displacementActive: root.displacementActive ? 1.0 : 0.0
+        property real canvasDisplacementActive: root.canvasDisplacementActive ? 1.0 : 0.0
+        property real searchRadius: root.searchRadius
         property vector2d grid: Qt.vector2d(Math.max(1, root.columns), Math.max(1, root.rows))
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
@@ -308,6 +311,7 @@ Item {
         property real audioPulse: root.audioPulse
         property real audioTime: root.audioTime
         property real audioOrigin: root.audioOrigin
+        property real musicMode: root.musicMode
         property real musicColorMode: root.musicColorMode
         property real musicGradient: root.musicGradient
         property real musicPower: root.musicPower

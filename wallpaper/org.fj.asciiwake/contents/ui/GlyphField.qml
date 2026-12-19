@@ -91,8 +91,28 @@ Item {
     property int fluidFrame: 0
     property url fluidBackdropSource: ""
     readonly property bool fluidRunning: mouseMode === 8 && ticker.running
-    readonly property bool displacementActive: ticker.running || musicTicker.running || fluidActive
-    onDisplacementActiveChanged: {
+    readonly property bool canvasDisplacementActive: ticker.running || fluidActive
+    readonly property bool musicDisplacementActive: musicTicker.running
+    function musicSearchRadius(levelValue, lowValue, pulseValue, powerValue, modeValue) {
+        var level = Math.max(0, Math.min(1, Number(levelValue) || 0))
+        var low = Math.max(0, Math.min(1, Number(lowValue) || 0))
+        var pulse = Math.max(0, Math.min(1, Number(pulseValue) || 0))
+        var power = Math.max(0.2, Math.min(2.5, Number(powerValue) || 1.0))
+        var intensity = (Number(modeValue) === 1
+            ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
+            : 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power
+        // Shader offsets are clamped to one JS unit and then use the fixed
+        // displaceScale=3. Round the actual maximum reach up, capped at 3.
+        return Math.max(1, Math.min(3, Math.ceil(Math.min(1, intensity) * 3)))
+    }
+    // Pass the inputs explicitly so Qt's binding engine tracks every level and
+    // beat change, not just the ticker's running flag.
+    readonly property real searchRadius: mouseMode === 8 && canvasDisplacementActive ? 2
+        : (canvasDisplacementActive ? 3
+            : (musicDisplacementActive
+                ? musicSearchRadius(musicLevel, musicLow, musicPulse, musicStrength, musicMode)
+                : 0))
+    onCanvasDisplacementActiveChanged: {
         videoDisplace.requestPaint()
         videoDisplaceTex.scheduleUpdate()
     }
@@ -602,7 +622,6 @@ Item {
     property real musicLastAudio: 0
     property real musicBatteryAccum: 0
     onMusicReactiveChanged: if (!musicReactive) resetMusic()
-    onMusicModeChanged: { if (musicReactive) videoDisplace.requestPaint() }
 
     function resetMusic() {
         musicAge = 0
@@ -613,7 +632,6 @@ Item {
         musicPulse = 0
         musicLastFrame = 0
         musicLastAudio = 0
-        videoDisplace.requestPaint()
     }
 
     function applyAudio(audio) {
@@ -635,8 +653,7 @@ Item {
             musicPulse = Math.max(0.15, Math.min(1.5, sens))
             musicLastFrame = 0
         }
-        if (musicLevel > 0.005 || musicPulse > 0.01)
-            videoDisplace.requestPaint()
+        // Shader uniforms repaint music without a Canvas texture upload.
     }
 
     function fluidPower() {
@@ -1020,119 +1037,6 @@ Item {
 
 
 
-    function paintMusicDisplacement(ctx) {
-        if (!musicReactive || columns <= 0 || rows <= 0)
-            return
-        var level = Math.max(0, Math.min(1, Number(musicLevel) || 0))
-        var low = Math.max(0, Math.min(1, Number(musicLow) || 0))
-        var pulse = Math.max(0, Math.min(1, Number(musicPulse) || 0))
-        // Base vibration follows the current level/bass; the beat adds a
-        // short punch. It stays local to the picture and is stronger near the
-        // chosen origin line.
-        var power = Math.max(0.2, Math.min(2.5, Number(musicStrength) || 1.0))
-        var repel = Number(musicMode) === 1
-        // Repel is beat-led: the pulse throws cells away from the source, then
-        // eases back as the pulse decays. Strength and sensitivity scale it.
-        var intensity = (repel
-            ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
-            : 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power
-        if (repel && level <= 0.005 && low <= 0.005 && pulse <= 0.01)
-            return
-        if (intensity < 0.012)
-            return
-        var falloff = Math.max(8, Math.max(columns, rows) * (repel ? 0.24 : 0.28))
-        var cx = (columns - 1) / 2
-        var cy = (rows - 1) / 2
-        var rate = 8 + 10 * level
-        for (var row = 0; row < rows; ++row) {
-            for (var col = 0; col < columns; ++col) {
-                var dist = 0
-                if (musicOrigin === 0) {
-                    // Canvas line: center horizontal.
-                    dist = Math.abs(row - cy)
-                } else if (musicOrigin === 1) {
-                    dist = row
-                } else if (musicOrigin === 2) {
-                    dist = rows - 1 - row
-                } else if (musicOrigin === 3) {
-                    dist = col
-                } else if (musicOrigin === 4) {
-                    dist = columns - 1 - col
-                } else if (musicOrigin === 5) {
-                    // Main top-left to bottom-right diagonal.
-                    var nx = col / Math.max(1, columns - 1)
-                    var ny = row / Math.max(1, rows - 1)
-                    dist = Math.abs(nx - ny) * Math.max(columns, rows)
-                } else {
-                    // Center point: radial falloff in every direction.
-                    var dcx = col - cx
-                    var dcy = row - cy
-                    dist = Math.sqrt(dcx * dcx + dcy * dcy)
-                }
-                var attenuation = Math.exp(-dist / falloff)
-                if (attenuation < 0.015)
-                    continue
-                var h = ((col * 37 + row * 91 + 17) % 1000) / 1000
-                var phase = musicAge * rate + h * 6.283185
-                var amp = intensity * attenuation
-                var dx = 0
-                var dy = 0
-                if (repel) {
-                    // Push away from the chosen beat source. Edge/line origins
-                    // push perpendicular into the picture, Center pushes
-                    // radially outward, Diagonal pushes off the diagonal.
-                    var outX = 0
-                    var outY = 0
-                    if (musicOrigin === 0) {
-                        outY = row >= cy ? 1 : -1
-                    } else if (musicOrigin === 1) {
-                        outY = 1
-                    } else if (musicOrigin === 2) {
-                        outY = -1
-                    } else if (musicOrigin === 3) {
-                        outX = 1
-                    } else if (musicOrigin === 4) {
-                        outX = -1
-                    } else if (musicOrigin === 5) {
-                        var nx = col / Math.max(1, columns - 1)
-                        var ny = row / Math.max(1, rows - 1)
-                        var diff = nx - ny
-                        if (Math.abs(diff) < 0.0001) {
-                            outX = 0.70710678
-                            outY = -0.70710678
-                        } else {
-                            outX = diff > 0 ? 0.70710678 : -0.70710678
-                            outY = -outX
-                        }
-                    } else {
-                        var dcx = col - cx
-                        var dcy = row - cy
-                        var len = Math.sqrt(dcx * dcx + dcy * dcy)
-                        if (len < 0.001) {
-                            outX = 0.70710678
-                            outY = 0.70710678
-                        } else {
-                            outX = dcx / len
-                            outY = dcy / len
-                        }
-                    }
-                    // A small deterministic tangential sway never reverses
-                    // the outward component (its dot product stays amp).
-                    var sway = 0.06 * Math.sin(phase * 0.35 + h * 6.283185)
-                    dx = (outX - outY * sway) * amp
-                    dy = (outY + outX * sway) * amp
-                } else {
-                    dx = Math.sin(phase) * amp
-                    dy = Math.cos(phase * 0.83 + h * 9.1) * amp
-                }
-                var rv = Math.max(0, Math.min(255, Math.round(128 + dx * 127)))
-                var gv = Math.max(0, Math.min(255, Math.round(128 + dy * 127)))
-                ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
-                ctx.fillRect(col, row, 1, 1)
-            }
-        }
-    }
-
     Timer {
         id: musicTicker
         // Cava supplies 30 Hz updates; real elapsed dt below preserves motion
@@ -1168,7 +1072,6 @@ Item {
             }
             if (root.musicPulse < 0.01)
                 root.musicPulse = 0
-            videoDisplace.requestPaint()
             if (root.musicLevel <= 0.005 && root.musicPulse <= 0.01) {
                 root.musicAge = 0
                 root.musicLastFrame = 0
@@ -1198,7 +1101,6 @@ Item {
             ctx.fillRect(0, 0, width, height)
             if (root.width <= 0 || root.height <= 0 || root.overlayOnly)
                 return
-            root.paintMusicDisplacement(ctx)
             if (root.mouseMode === 8) {
                 root.paintFluidDisplacement(ctx)
                 return
@@ -1247,7 +1149,7 @@ Item {
         width: Math.max(1, root.columns)
         height: Math.max(1, root.rows)
         textureSize: Qt.size(Math.max(1, root.columns), Math.max(1, root.rows))
-        live: root.displacementActive
+        live: root.canvasDisplacementActive
         hideSource: true
         smooth: false
     }
@@ -1283,6 +1185,7 @@ Item {
         audioPulse: root.musicPulse
         audioTime: root.musicAge
         audioOrigin: root.musicOrigin
+        musicMode: root.musicMode
         musicColorMode: root.musicReactive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicPower: root.musicStrength
@@ -1299,7 +1202,8 @@ Item {
         mosaicRects: root.videoMosaicRects
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
-        displacementActive: root.displacementActive
+        canvasDisplacementActive: root.canvasDisplacementActive
+        searchRadius: root.searchRadius
     }
 
     VideoField {
@@ -1339,6 +1243,7 @@ Item {
         audioPulse: root.musicPulse
         audioTime: root.musicAge
         audioOrigin: root.musicOrigin
+        musicMode: root.musicMode
         musicColorMode: root.musicReactive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicPower: root.musicStrength
@@ -1355,7 +1260,8 @@ Item {
         mosaicEnabled: false
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
-        displacementActive: root.displacementActive
+        canvasDisplacementActive: root.canvasDisplacementActive
+        searchRadius: root.searchRadius
     }
 
     function applyCells(p) {
