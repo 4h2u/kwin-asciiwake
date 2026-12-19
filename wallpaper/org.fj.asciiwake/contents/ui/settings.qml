@@ -405,6 +405,12 @@ Item {
             throw new Error("Bands color mode save failed")
         if (JSON.parse(backend.readSaved()).MusicColor !== 3)
             throw new Error("saved Bands color mode mismatch")
+        if (musicControlsInfo.expanded)
+            throw new Error("music control info must default to collapsed")
+        musicControlsInfoToggle.clicked(null)
+        if (!musicControlsInfo.expanded)
+            throw new Error("music control info did not expand")
+        musicControlsInfoToggle.clicked(null)
         musicColorChoice.currentIndex = 2
         musicColorChoice.activated(2)
         musicColorSensitivityField.value = 0.75
@@ -1864,6 +1870,39 @@ Item {
                         onModified: root.set("MusicWaveSpacing", value)
                     }
                     Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "might fry your pc if you have a lot of rows on!"; color: "#7a173a"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                    ColumnLayout {
+                        id: musicControlsInfo
+                        property bool expanded: false
+                        visible: settings.MusicReactive === true
+                        Layout.fillWidth: true
+                        spacing: 4
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { font.family: root.menuFont; text: "About color and vibration controls"; color: "#7a173a"; font.bold: true; font.pixelSize: 12 }
+                            Item { Layout.fillWidth: true }
+                            Text { text: musicControlsInfo.expanded ? "▾" : "▸"; color: "#7a173a"; font.family: root.menuFont; font.pixelSize: 12 }
+                            MouseArea {
+                                id: musicControlsInfoToggle
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: musicControlsInfo.expanded = !musicControlsInfo.expanded
+                            }
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: musicControlsInfo.expanded ? musicControlsInfoText.implicitHeight : 0
+                            clip: true
+                            Behavior on Layout.preferredHeight { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+                            Text {
+                                id: musicControlsInfoText
+                                anchors.left: parent.left; anchors.right: parent.right
+                                font.family: root.menuFont
+                                color: "#80656e"
+                                wrapMode: Text.WordWrap
+                                text: "Color sensitivity: How strongly audio drives the additive color.\n\nVibration sensitivity: How strongly audio drives the selected motion.\n\nColor strength: Overall brightness of the additive color.\n\nVibration strength: Overall amplitude of the selected motion.\n\nMusic smoothness: Softens analog level changes with time-based attack and release; beats stay sharp."
+                            }
+                        }
+                    }
                 }
                 Section {
                     title: "Color"

@@ -40,6 +40,7 @@ Kirigami.FormLayout {
     property real cfg_MusicVibrationStrength: 1.05
     property real cfg_MusicSmoothness: 0.3
     property bool cfg_MusicSplitMigrated: false
+    property bool showMusicControlsInfo: false
     property real cfg_MusicVibrateSpeed: 1.0
     property real cfg_MusicRepelSway: 1.0
     property real cfg_MusicRepelFalloff: 1.0
@@ -858,6 +859,18 @@ Kirigami.FormLayout {
         visible: root.cfg_MusicReactive
         text: "might fry your pc if you have a lot of rows on!"
         color: "#7a173a"
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+    CheckBox {
+        visible: root.cfg_MusicReactive
+        text: "About color and vibration controls"
+        checked: root.showMusicControlsInfo
+        onToggled: root.showMusicControlsInfo = checked
+    }
+    Label {
+        visible: root.cfg_MusicReactive && root.showMusicControlsInfo
+        text: "Color sensitivity: How strongly audio drives the additive color.\n\nVibration sensitivity: How strongly audio drives the selected motion.\n\nColor strength: Overall brightness of the additive color.\n\nVibration strength: Overall amplitude of the selected motion.\n\nMusic smoothness: Softens analog level changes with time-based attack and release; beats stay sharp."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }
