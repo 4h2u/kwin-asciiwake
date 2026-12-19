@@ -252,7 +252,8 @@ vec2 musicOffset(vec2 cell) {
     if (intensity < 0.012)
         return vec2(0.0);
     float falloff = max(8.0, max(grid.x, grid.y) * (repel ? 0.24 : 0.28));
-    float attenuation = fastExpNeg(musicDistance(cell) / falloff);
+    float dist = musicDistance(cell);
+    float attenuation = fastExpNeg(dist / falloff);
     if (attenuation < 0.015)
         return vec2(0.0);
     float h = mod(cell.x * 37.0 + cell.y * 91.0 + 17.0, 1000.0) / 1000.0;
@@ -284,6 +285,35 @@ vec2 musicOffset(vec2 cell) {
         vec2 radial = cell - vec2(cx, cy);
         float len2 = dot(radial, radial);
         outDir = len2 < 0.000001 ? vec2(0.70710678) : radial * inversesqrt(len2);
+    }
+    if (musicMode > 1.5 && musicMode < 2.5) {
+        // Ripple: distance/time rings traveling along the outward normal.
+        float ring = audioTime * (10.0 + 8.0 * level) - dist * 0.90 + h * 0.12;
+        return clamp(outDir * amp * fastSin(ring), vec2(-1.0), vec2(1.0))
+               * max(displaceScale, 0.001);
+    }
+    if (musicMode > 2.5 && musicMode < 3.5) {
+        // Swirl: tangent-led orbit, with a small breathing radial component.
+        vec2 tangent = vec2(-outDir.y, outDir.x);
+        vec2 orbit = tangent * (0.85 + 0.15 * fastSin(phase * 0.7))
+                   + outDir * (0.18 * fastSin(phase * 0.5));
+        return clamp(orbit * amp, vec2(-1.0), vec2(1.0))
+               * max(displaceScale, 0.001);
+    }
+    if (musicMode > 3.5 && musicMode < 4.5) {
+        // Shake: deterministic fast jitter with a strong beat envelope.
+        float shakePhase = audioTime * (24.0 + 18.0 * level) + h * 6.283185;
+        vec2 jitter = vec2(fastSin(shakePhase * 1.7 + h * 9.0),
+                           fastCos(shakePhase * 1.3 + h * 5.0));
+        return clamp(jitter * amp * (0.35 + 0.65 * pulse),
+                     vec2(-1.0), vec2(1.0)) * max(displaceScale, 0.001);
+    }
+    if (musicMode > 4.5) {
+        // Wave: a traveling phase along the tangent, distinct from Vibrate.
+        vec2 tangent = vec2(-outDir.y, outDir.x);
+        float travel = audioTime * (9.0 + 8.0 * level) - dist * 0.55 + h * 0.15;
+        return clamp(tangent * amp * fastSin(travel), vec2(-1.0), vec2(1.0))
+               * max(displaceScale, 0.001);
     }
     float sway = 0.06 * fastSin(phase * 0.35 + h * 6.283185);
     vec2 offset = vec2(outDir.x - outDir.y * sway, outDir.y + outDir.x * sway) * amp;

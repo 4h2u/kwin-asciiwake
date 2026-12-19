@@ -532,7 +532,7 @@ Kirigami.FormLayout {
         id: musicModeBox
         Kirigami.FormData.label: "Music effect:"
         visible: root.cfg_MusicReactive
-        model: ["Vibrate", "Repel"]
+        model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave"]
         currentIndex: root.cfg_MusicMode
         onActivated: root.cfg_MusicMode = currentIndex
     }
@@ -758,7 +758,7 @@ Kirigami.FormLayout {
     }
     Label {
         visible: root.cfg_MusicReactive && root.showMusicInfo
-        text: "Music reactive: Listens to the default output monitor.\n\nBeat origin: Picks where a pulse starts.\n\nMusic effect: Vibrate moves glyphs in place; Repel pushes them away from the origin.\n\nMusic colors: Off, Cava gradient, or Rainbow additive color.\n\nMusic gradient: Sets the width of the Cava color bands.\n\nGradient colors: Four color stops for the Cava gradient.\n\nColor sensitivity: How strongly audio drives the additive color.\n\nColor strength: Brightness of the additive music light.\n\nVibration sensitivity: How strongly audio drives Vibrate or Repel.\n\nVibration strength: Amplitude of the music motion.\n\nMusic smoothness: Softens analog attack and release without delaying beats.\n\nHigh strength with many rows: Increases GPU load."
+        text: "Music reactive: Listens to the default output monitor.\n\nBeat origin: Picks where a pulse starts.\n\nMusic effect: Vibrate moves glyphs in place; Repel pushes away; Ripple sends rings outward; Swirl orbits; Shake adds fast jitter with a beat boost; Wave travels along the origin.\n\nMusic colors: Off, Cava gradient, or Rainbow additive color.\n\nMusic gradient: Sets the width of the Cava color bands.\n\nGradient colors: Four color stops for the Cava gradient.\n\nColor sensitivity: How strongly audio drives the additive color.\n\nColor strength: Brightness of the additive music light.\n\nVibration sensitivity: How strongly audio drives the selected music motion.\n\nVibration strength: Amplitude of the music motion.\n\nMusic smoothness: Softens analog attack and release without delaying beats.\n\nHigh strength with many rows: Increases GPU load."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

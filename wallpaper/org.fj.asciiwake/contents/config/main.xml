@@ -143,7 +143,7 @@
       <default>0</default>
     </entry>
     <entry name="MusicMode" type="Int">
-      <label>Music motion, 0 Vibrate, 1 Repel from beat origin</label>
+      <label>Music motion, 0 Vibrate, 1 Repel, 2 Ripple, 3 Swirl, 4 Shake, 5 Wave</label>
       <default>0</default>
     </entry>
     <entry name="MusicColor" type="Int">

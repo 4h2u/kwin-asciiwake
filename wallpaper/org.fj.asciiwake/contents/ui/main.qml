@@ -207,7 +207,7 @@ WallpaperItem {
 
     function clampMusicMode(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(0, Math.min(1, n)) : 0
+        return isFinite(n) ? Math.max(0, Math.min(5, n)) : 0
     }
 
     function clampMusicColor(v) {

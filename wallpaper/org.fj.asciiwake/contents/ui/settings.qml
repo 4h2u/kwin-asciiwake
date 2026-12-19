@@ -414,6 +414,12 @@ Item {
                 || Math.abs(saved.MusicSmoothness - 0.65) > 0.001
                 || saved.MusicSplitMigrated !== true)
             throw new Error("saved music settings mismatch")
+        musicModeChoice.currentIndex = 5
+        musicModeChoice.activated(5)
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("Wave music mode save failed")
+        if (JSON.parse(backend.readSaved()).MusicMode !== 5)
+            throw new Error("saved Wave music mode mismatch")
         if (musicInfo.expanded)
             throw new Error("music info must default to collapsed")
         musicInfoToggle.clicked(null)
@@ -1566,7 +1572,7 @@ Item {
                     RowLayout {
                         visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Music effect"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: musicModeChoice; objectName: "MusicModeChoice"; model: ["Vibrate", "Repel"]; currentIndex: Number(settings.MusicMode); onActivated: root.set("MusicMode", currentIndex) }
+                        Choice { id: musicModeChoice; objectName: "MusicModeChoice"; model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave"]; currentIndex: Number(settings.MusicMode); onActivated: root.set("MusicMode", currentIndex) }
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true
@@ -1760,7 +1766,7 @@ Item {
                                 font.family: root.menuFont
                                 color: "#80656e"
                                 wrapMode: Text.WordWrap
-                                text: "Music reactive: Listens to the default output monitor.\n\nBeat origin: Picks where a pulse starts.\n\nMusic effect: Vibrate moves glyphs in place; Repel pushes them away from the origin.\n\nMusic colors: Off, Cava gradient, or Rainbow additive color.\n\nMusic gradient: Sets the width of the Cava color bands.\n\nGradient colors: Four color stops for the Cava gradient.\n\nColor sensitivity: How strongly audio drives the additive color.\n\nColor strength: Brightness of the additive music light.\n\nVibration sensitivity: How strongly audio drives Vibrate or Repel.\n\nVibration strength: Amplitude of the music motion.\n\nMusic smoothness: Softens analog attack and release without delaying beats.\n\nHigh strength with many rows: Increases GPU load."
+                                text: "Music reactive: Listens to the default output monitor.\n\nBeat origin: Picks where a pulse starts.\n\nMusic effect: Vibrate moves glyphs in place; Repel pushes them away; Ripple sends rings outward; Swirl orbits; Shake adds fast jitter with a beat boost; Wave travels along the origin.\n\nMusic colors: Off, Cava gradient, or Rainbow additive color.\n\nMusic gradient: Sets the width of the Cava color bands.\n\nGradient colors: Four color stops for the Cava gradient.\n\nColor sensitivity: How strongly audio drives the additive color.\n\nColor strength: Brightness of the additive music light.\n\nVibration sensitivity: How strongly audio drives the selected music motion.\n\nVibration strength: Amplitude of the music motion.\n\nMusic smoothness: Softens analog attack and release without delaying beats.\n\nHigh strength with many rows: Increases GPU load."
                             }
                         }
                     }
