@@ -1028,13 +1028,42 @@ Item {
         }
     }
     component Section: ColumnLayout {
+        id: section
         property string title: ""
+        property bool collapsed: false
         default property alias content: inner.data
         Layout.fillWidth: true
         spacing: 10
-        Text { font.family: root.menuFont; text: title.toUpperCase(); color: "#7a173a"; font.bold: true; font.letterSpacing: 2.2; font.pixelSize: 12 }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Text { font.family: root.menuFont; text: section.title.toUpperCase(); color: "#7a173a"; font.bold: true; font.letterSpacing: 2.2; font.pixelSize: 12 }
+            Item { Layout.fillWidth: true }
+            Text { text: section.collapsed ? "▸" : "▾"; color: "#7a173a"; font.family: root.menuFont; font.pixelSize: 12 }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: section.collapsed = !section.collapsed
+            }
+        }
         Rectangle { Layout.fillWidth: true; height: 1; color: "#f2dce1" }
-        ColumnLayout { id: inner; Layout.fillWidth: true; spacing: 8 }
+        Item {
+            id: sectionBody
+            Layout.fillWidth: true
+            Layout.preferredHeight: section.collapsed ? 0 : inner.implicitHeight
+            Layout.minimumHeight: 0
+            clip: true
+            Behavior on Layout.preferredHeight { NumberAnimation { duration: 240; easing.type: Easing.InOutCubic } }
+            ColumnLayout {
+                id: inner
+                width: parent.width
+                spacing: 8
+                y: section.collapsed ? -inner.implicitHeight : 0
+                opacity: section.collapsed ? 0 : 1
+                Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.InOutCubic } }
+                Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            }
+        }
     }
 
     Rectangle { anchors.fill: parent; color: "#fbe7ea" }
