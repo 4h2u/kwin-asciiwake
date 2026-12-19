@@ -26,6 +26,32 @@ const saturated = bands(0.6, 0.6, 0.6, 0.6)
 for (let c = 0; c < 3; ++c)
     close(saturated[c], 0.6 * palette.reduce((sum, color) => sum + color[c], 0))
 
+function musicDistance(origin, col, row) {
+    return [Math.abs(row - 4), row, 8 - row, col, 8 - col,
+            Math.abs(col / 8 - row / 8) * 9, Math.hypot(col - 4, row - 4)][origin]
+}
+function musicStrength(origin, col, row) {
+    const distance = musicDistance(origin, col, row)
+    const attenuation = Math.exp(-distance / 7)
+    // Hold the per-cell flicker fixed so this fixture measures distance alone.
+    const h = 0.529
+    const drive = 0.045 + 0.50 * 0.4 + 0.38 * 0.3 + 0.65 * 0.25
+    let flicker = 0.60 + 0.40 * Math.sin(1.2 * 7 + h * Math.PI * 2)
+    flicker += 0.12 * 0.25 * Math.sin(1.2 * 17 + h * 17)
+    return Math.pow(attenuation, 1.25) * drive * Math.max(0.15, Math.min(1.15, flicker))
+}
+const color = bands(0.4, 0.3, 0.2, 0.25)
+const originPairs = [
+    [[4, 4], [4, 8]], [[4, 0], [4, 8]], [[4, 8], [4, 0]],
+    [[0, 4], [8, 4]], [[8, 4], [0, 4]], [[0, 0], [8, 0]], [[4, 4], [8, 8]],
+]
+for (let origin = 0; origin < originPairs.length; ++origin) {
+    const [near, far] = originPairs[origin]
+    const nearLight = color.reduce((sum, c) => sum + c * musicStrength(origin, ...near), 0)
+    const farLight = color.reduce((sum, c) => sum + c * musicStrength(origin, ...far), 0)
+    assert.ok(nearLight > farLight, `Bands must be stronger near origin ${origin}`)
+}
+
 const contents = path.join(__dirname, "org.fj.asciiwake", "contents")
 const shader = fs.readFileSync(path.join(contents, "shaders", "recolor.frag"), "utf8")
 assert.ok(shader.includes("musicColorMode > 2.5"))
@@ -37,6 +63,8 @@ assert.ok(!shader.slice(bandStart, bandEnd).includes("musicColorStrength"),
 assert.ok(!shader.slice(bandStart, bandEnd).includes("musicColorSensitivity"),
           "sensitivity must be applied once in the shared path")
 assert.ok(shader.includes("bool colorActive = musicActive > 0.5"))
+assert.ok(shader.includes("musicColorAt(cellIndex) * strength"))
+assert.ok(shader.includes("mc * strength"))
 
 const main = fs.readFileSync(path.join(contents, "ui", "main.qml"), "utf8")
 const start = main.indexOf("    function clampMusicColor(")
@@ -47,4 +75,4 @@ vm.runInContext(main.slice(start, end), context)
 assert.strictEqual(context.clampMusicColor(3), 3)
 assert.strictEqual(context.clampMusicColor(4), 3)
 assert.strictEqual(context.clampMusicColor(2), 2)
-console.log("Bands numeric weighting, silence, single sensitivity and MusicColor clamp OK")
+console.log("Bands weighting, proximity falloff, silence, single sensitivity and clamp OK")
