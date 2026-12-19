@@ -625,7 +625,8 @@ Kirigami.FormLayout {
         }
         Label {
             Layout.fillWidth: true
-            text: "might fry your pc if you have a lot of rows on"
+            text: "might fry your pc if you have a lot of rows on!"
+            color: "#7a173a"
             wrapMode: Text.WordWrap
         }
     }

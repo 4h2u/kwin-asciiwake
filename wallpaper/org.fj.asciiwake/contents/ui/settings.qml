@@ -1600,8 +1600,8 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             font.family: root.menuFont
-                            text: "might fry your pc if you have a lot of rows on"
-                            color: "#80656e"
+                            text: "might fry your pc if you have a lot of rows on!"
+                            color: "#7a173a"
                             font.pixelSize: 11
                             wrapMode: Text.WordWrap
                         }
