@@ -1095,7 +1095,7 @@ Item {
         }
         repeat: true
         running: root.musicReactive && !root.videoPaused
-                 && (root.musicLevel > 0.005 || root.musicPulse > 0.01)
+                 && root.musicSignalActive
                  && root.musicTickInterval(root.battery, root.batteryRate) > 0
         onTriggered: {
             var now = Date.now()
