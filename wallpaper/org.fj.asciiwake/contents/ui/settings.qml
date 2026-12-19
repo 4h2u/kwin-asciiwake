@@ -387,8 +387,14 @@ Item {
             throw new Error("music reactive activation mismatch")
         musicOriginChoice.currentIndex = 3
         musicOriginChoice.activated(3)
+        musicColorChoice.currentIndex = 0
+        musicColorChoice.activated(0)
+        if (musicGradientField.visible)
+            throw new Error("music gradient must hide with colors off")
         musicColorChoice.currentIndex = 2
         musicColorChoice.activated(2)
+        if (!musicGradientField.visible)
+            throw new Error("music gradient must stay visible for rainbow")
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("music settings save failed")
         saved = JSON.parse(backend.readSaved())
@@ -1513,7 +1519,7 @@ Item {
                     RealSlider {
                         id: musicGradientField
                         objectName: "MusicGradientField"
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && Number(settings.MusicColor) !== 0
                         label: "Music gradient"
                         from: 0.25
                         to: 3.0

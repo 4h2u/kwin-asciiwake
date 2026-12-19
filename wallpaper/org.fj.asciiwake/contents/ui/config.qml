@@ -509,7 +509,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicGradientSlider
         Kirigami.FormData.label: "Music gradient:"
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.cfg_MusicColor !== 0
         from: 0.25
         to: 3.0
         stepSize: 0.05
