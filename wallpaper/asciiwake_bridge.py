@@ -395,7 +395,7 @@ class AudioAnalyzer:
             return float(np.sqrt(np.dot(a, a) / a.size)) if a.size else 0.0
         # Visual bass keeps transient impact that a pure RMS average hides.
         # Beat detection below still uses the unmodified raw Cava bars.
-        low = 0.65 * float(np.max(bars[:low_end])) + 0.35 * rms(bars[:low_end])
+        low = 0.80 * float(np.max(bars[:low_end])) + 0.20 * rms(bars[:low_end])
         mid = rms(bars[low_end:mid_end])
         high = rms(bars[mid_end:])
         now = time.monotonic() if now is None else float(now)

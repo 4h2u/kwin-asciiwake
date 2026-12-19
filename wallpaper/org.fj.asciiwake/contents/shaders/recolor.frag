@@ -219,8 +219,8 @@ float musicStrength(vec2 cell) {
     float colorLevel = clamp(audioLevel * musicColorSensitivity, 0.0, 1.0);
     float colorLow = clamp(audioLow * musicColorSensitivity, 0.0, 1.0);
     float colorPulse = clamp(audioPulse * musicColorSensitivity, 0.0, 1.0);
-    float drive = clamp(0.045 + 0.50 * colorLevel + 0.38 * colorLow
-                        + 0.65 * colorPulse, 0.0, 1.10);
+    float drive = clamp(0.045 + 0.52 * colorLevel + 0.58 * colorLow
+                        + 0.72 * colorPulse, 0.0, 1.25);
     float flicker = 0.60 + 0.40 * fastSin(audioTime * (5.0 + 5.0 * colorLevel)
                                        + h * 6.283185);
     // A second, faster per-cell shimmer is beat-driven, not a global flash.
@@ -307,8 +307,8 @@ vec2 musicOffset(vec2 cell) {
     bool repel = musicMode > 0.5;
     float power = clamp(musicVibrationStrength, 0.2, 2.5);
     float intensity = (repel
-        ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
-        : 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power;
+        ? 0.035 + 0.22 * level + 0.30 * low + 0.65 * pulse
+        : 0.06 + 0.26 * level + 0.34 * low + 0.38 * pulse) * power;
     if (intensity < 0.012)
         return vec2(0.0);
     float falloff = max(8.0, max(grid.x, grid.y) * (repel ? 0.24 : 0.28));

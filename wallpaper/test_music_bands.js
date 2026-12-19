@@ -35,7 +35,7 @@ function musicStrength(origin, col, row) {
     const attenuation = Math.exp(-distance / 7)
     // Hold the per-cell flicker fixed so this fixture measures distance alone.
     const h = 0.529
-    const drive = 0.045 + 0.50 * 0.4 + 0.38 * 0.3 + 0.65 * 0.25
+    const drive = 0.045 + 0.52 * 0.4 + 0.58 * 0.3 + 0.72 * 0.25
     let flicker = 0.60 + 0.40 * Math.sin(1.2 * 7 + h * Math.PI * 2)
     flicker += 0.12 * 0.25 * Math.sin(1.2 * 17 + h * 17)
     return Math.pow(attenuation, 1.25) * drive * Math.max(0.15, Math.min(1.15, flicker))

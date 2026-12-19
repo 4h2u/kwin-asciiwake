@@ -33,7 +33,7 @@ def main() -> int:
     assert bass_result["low"] > bass_result["high"]
     peak = 12 / 96
     rms = math.sqrt((12 * 12 + 7 * 2 * 2) / 8) / 96
-    expected = 0.65 * peak + 0.35 * rms
+    expected = 0.80 * peak + 0.20 * rms
     assert abs(bass_result["low"] - expected) < 1e-6, (bass_result["low"], expected)
 
     mid = AudioAnalyzer()
