@@ -79,7 +79,11 @@ fi
 for cmd in cmake ninja git patchelf python3; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "missing: $cmd" >&2
-    echo "pacman -S --needed cmake ninja extra-cmake-modules git patchelf python plasma-wayland-protocols wayland-protocols vulkan-headers" >&2
+    if command -v pacman >/dev/null 2>&1; then
+      echo "pacman -S --needed cmake ninja extra-cmake-modules git patchelf python plasma-wayland-protocols wayland-protocols vulkan-headers" >&2
+    else
+      echo "install CMake, Ninja, Git, patchelf, Python 3, extra-cmake-modules and Wayland protocol headers with your package manager" >&2
+    fi
     exit 1
   fi
 done
@@ -88,16 +92,20 @@ if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; 
   echo "missing: imagemagick" >&2
   missing=1
 fi
-if ! pacman -Q qt6-websockets >/dev/null 2>&1; then
-  echo "missing: qt6-websockets" >&2
+if ! qt6_websockets_available; then
+  echo "missing: Qt6 WebSockets (QML module QtWebSockets)" >&2
   missing=1
 fi
 if ! command -v qdbus6 >/dev/null 2>&1; then
-  echo "missing: qdbus6 from qt6-tools" >&2
+  echo "missing: qdbus6 (Qt6 tools)" >&2
   missing=1
 fi
 if [[ "$missing" -eq 1 ]]; then
-  echo "sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick" >&2
+  if command -v pacman >/dev/null 2>&1; then
+    echo "sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick" >&2
+  else
+    echo "install Qt6 WebSockets, Qt6 tools (qdbus6), Python and ImageMagick with your package manager" >&2
+  fi
   exit 1
 fi
 # Keep Python dependencies user-local. The bridge and the image/video
@@ -143,6 +151,7 @@ fi
 "$ROOT/outline/build.sh"
 
 install -Dm755 "$ROOT/kwin-alpha-launch" "$PREFIX/bin/kwin-alpha-launch"
+install -Dm644 "$ROOT/common.sh" "$PREFIX/share/kwin-alpha/common.sh"
 
 mkdir -p "$(dirname "$DROPIN")" "$UNIT_D"
 cat > "$DROPIN" <<'EOF'

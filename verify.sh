@@ -46,6 +46,7 @@ else
   ok "no old asciiwake.so"
 fi
 if [[ -f "$launch" ]]; then ok "launcher"; else bad "launcher missing"; fi
+if [[ -f "$PREFIX/share/kwin-alpha/common.sh" ]]; then ok "shared version detection"; else bad "shared version detection missing"; fi
 if [[ -f "$dropin" ]] && grep -q 'kwin-alpha-launch' "$dropin"; then
   ok "drop-in"
 else

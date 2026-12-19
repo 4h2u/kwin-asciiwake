@@ -50,11 +50,7 @@ notify() {
   echo "$1: $2"
 }
 
-kwin_ver() {
-  pacman -Q kwin 2>/dev/null | awk '{print $2}' | sed 's/-[^-]*$//' || true
-}
-
-VER="$(kwin_ver)"
+VER="$(kwin_version)"
 MARK="$(cat "$SHARE/version" 2>/dev/null || true)"
 REV="$(cat "$SHARE/rev" 2>/dev/null || true)"
 STALE=0

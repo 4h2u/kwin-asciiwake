@@ -2,10 +2,16 @@
 # Startet KWin mit gepatchter libkwin, nur wenn die Version exakt passt.
 # QT_PLUGIN_PATH nur in dem Fall. Schreibt nichts nach /usr.
 set -euo pipefail
-VER="$(pacman -Q kwin 2>/dev/null | awk '{print $2}' | sed 's/-[^-]*$//' || true)"
-if [[ -z "$VER" && -L /usr/lib/libkwin.so.6 ]]; then
-  VER="$(basename "$(readlink /usr/lib/libkwin.so.6)" | sed 's/^libkwin\.so\.//')"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+if [[ -f "$HERE/common.sh" ]]; then
+  # Checkout or distribution package.
+  source "$HERE/common.sh"
+elif [[ -f "$HOME/.local/share/kwin-alpha/common.sh" ]]; then
+  source "$HOME/.local/share/kwin-alpha/common.sh"
+else
+  echo "kwin-alpha common.sh is missing; run install.sh" >&2
 fi
+VER="$(kwin_version || true)"
 MARK="$(cat "$HOME/.local/share/kwin-alpha/version" 2>/dev/null || true)"
 BASE="$HOME/.local/lib/kwin-alpha"
 if [[ -n "$VER" && "$VER" == "$MARK" && -e "$BASE/libkwin.so.$VER" ]]; then

@@ -201,7 +201,7 @@ The effect also checks the mapped library. It loads only if that path contains `
 
 ## Requirements
 
-Plasma 6. The wallpaper plugin needs a Plasma 6 session. The installer prefers `pacman -Q kwin` and, if that is missing, reads `/usr/lib/libkwin.so.6`. It will not run as root.
+Plasma 6. The wallpaper plugin needs a Plasma 6 session. The installer prefers `pacman -Q kwin`, then tries `kwin_wayland --version`, versioned `libkwin.so.6` files under `/usr/lib`, `/usr/lib64`, and `/usr/local/lib`, and finally `ldconfig`. Versions are normalized by removing epoch/package revision and are validated before they become paths. If none works, installation stops with an actionable error. It will not run as root. Arch and EndeavourOS are tested; these fallbacks are not a promise of support on other distributions.
 
 Already part of that session: `kwin`, plasmashell, and a user systemd instance.
 
@@ -222,7 +222,7 @@ sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick
 
 `cava` is required for music reactivity. `install.sh` installs it automatically when it is missing (using the system package manager); the manual update path checks it too.
 
-`qt6-websockets` is the QML `WebSocket` the wallpaper uses. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs `dbus-next`, `websockets`, `pillow`, and `numpy` there with pip; it does not install Python packages into `/usr`. This needs network access on the first install (like the KWin source build).
+`qt6-websockets` is the QML `WebSocket` the wallpaper uses; the installer checks the Arch package, `pkg-config`, and Qt's QML installation directories. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs `dbus-next`, `websockets`, `pillow`, and `numpy` there with pip; it does not install Python packages into `/usr`. This needs network access on the first install (like the KWin source build).
 
 ## 🌸 Install
 
@@ -234,7 +234,7 @@ As your user, not as root:
 ```
 
 `verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
-The first run clones the KWin tag that matches `pacman -Q kwin` and compiles it. That takes several minutes and needs a network. It does not restart the running session.
+The first run clones the KWin tag that matches the detected version and compiles it. That takes several minutes and needs a network. It does not restart the running session.
 
 Log out and back in so the patched KWin loads. Restart plasmashell once if **ASCII Wake** is not in the wallpaper list yet. KWin itself is not restarted by the installer.
 
@@ -252,7 +252,7 @@ Log out and back in so the patched KWin loads. Restart plasmashell once if **ASC
 
 ## Updates
 
-`kwin-alpha-check.timer` only notifies. It does not pull and it does not restart anything. Every 6 hours, and once after boot, it checks two things: whether pacman `kwin` still matches `~/.local/share/kwin-alpha/version`, and whether the git checkout has new commits.
+`kwin-alpha-check.timer` only notifies. It does not pull and it does not restart anything. Every 6 hours, and once after boot, it checks two things: whether the detected KWin version still matches `~/.local/share/kwin-alpha/version`, and whether the git checkout has new commits.
 
 Apply an update yourself:
 
@@ -271,3 +271,9 @@ A package install has no git history. After `pacman -Syu`, run `kwin-asciiwake-u
 ```
 
 This removes the drop-in, the timer, the plugin, the library, and the hash marker under `~/.local`. It does not touch `/usr`. The next login uses the system library. The effect is not loaded.
+
+## Community
+
+- [Contributing and tests](CONTRIBUTING.md)
+- [Support and diagnostics](SUPPORT.md)
+- [Security policy](SECURITY.md)
