@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import asciiwake_settings as aw_settings
 from asciiwake_settings import DEFAULTS, accent_matches, read_config
 
 
@@ -123,6 +124,40 @@ def main() -> int:
     assert not accent_matches({"accentMode": "auto", "accentColor": "#42ffe0"},
                               "manual", "#42ffe0")
     assert not accent_matches({}, "manual", "#42ffe0")
+
+    # Direct applyAccent check: unchanged accent must not touch the engine or
+    # rewrite UI config; a changed color applies exactly once.
+    with tempfile.TemporaryDirectory() as tmp:
+        old_ui = aw_settings.UI_CONFIG
+        old_write = aw_settings.write_ui_config
+        old_engine = aw_settings.Backend.apply_accent_engine
+        old_kde = aw_settings.apply_kde_accent
+        writes = []
+        calls = []
+        try:
+            aw_settings.UI_CONFIG = Path(tmp) / "ui.json"
+            def capture_write(updates):
+                writes.append(dict(updates))
+                old_write(updates)
+            aw_settings.write_ui_config = capture_write
+            aw_settings.Backend.apply_accent_engine =                 lambda self, color: (calls.append(color) or True)
+            aw_settings.apply_kde_accent =                 lambda color: (calls.append("kde:" + color) or True)
+            backend = aw_settings.Backend()
+            backend.test_mode = False
+            old_write({"accentMode": "manual", "accentColor": "#42ffe0"})
+            writes.clear()
+            assert backend.applyAccent("manual", "#42ffe0") is True
+            assert calls == [] and writes == [], "unchanged accent must be a no-op"
+            assert backend.applyAccent("manual", "#123456") is True
+            assert calls == ["#123456"] and len(writes) == 1
+            calls.clear(); writes.clear()
+            assert backend.applyAccent("manual", "#123456") is True
+            assert calls == [] and writes == [], "same accent must stay a no-op"
+        finally:
+            aw_settings.UI_CONFIG = old_ui
+            aw_settings.write_ui_config = old_write
+            aw_settings.Backend.apply_accent_engine = old_engine
+            aw_settings.apply_kde_accent = old_kde
     print("Sobel settings defaults, float parsing and accent idempotence OK")
     return 0
 
