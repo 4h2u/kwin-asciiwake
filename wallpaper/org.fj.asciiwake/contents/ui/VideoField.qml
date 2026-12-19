@@ -52,6 +52,15 @@ Item {
     property real audioOrigin: 0
     property real musicMode: 0
     property real musicColorMode: 0
+    property bool musicActive: false
+    readonly property bool glyphIndexReady: (glyphMode < 0.5 || glyphMode > 1.5)
+        ? true
+        : (glyphIndexAnimated ? glyphIndexLoop.status === Image.Ready
+                               : glyphIndexImage.status === Image.Ready)
+    readonly property bool pictureReady: (playing ? colourLoop.status === Image.Ready
+                                          : stillColour.status === Image.Ready)
+                                         && atlas.status === Image.Ready
+                                         && glyphIndexReady
     property real musicGradient: 1.0
     property real musicPower: 1.0
     property color musicColor1: "#00b394"
@@ -358,6 +367,7 @@ Item {
         property real audioTime: root.audioTime
         property real audioOrigin: root.audioOrigin
         property real musicMode: root.musicMode
+        property real musicActive: root.musicActive ? 1.0 : 0.0
         property real musicColorMode: root.musicColorMode
         property real musicGradient: root.musicGradient
         property real musicPower: root.musicPower

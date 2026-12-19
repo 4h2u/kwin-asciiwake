@@ -31,8 +31,9 @@ if importlib.util.find_spec("dbus_next") is None:
     sys.modules["dbus_next.service"] = service
 
 from asciiwake_bridge import (
-    AudioAnalyzer, apply_music_interest, audio_should_run, client_report,
-    default_sink_monitor, wallpaper_occluded, MUSIC_CLIENTS,
+    AudioAnalyzer, apply_music_interest, audio_needs_restart, audio_should_run,
+    client_report, default_sink_monitor, nudge_audio, wallpaper_occluded,
+    MUSIC_CLIENTS,
 )
 
 
@@ -81,6 +82,55 @@ def test_covered_does_not_gate_audio() -> None:
         MUSIC_CLIENTS.update(saved)
 
 
+def test_dead_task_recovers_without_new_client() -> None:
+    import asciiwake_bridge as bridge
+
+    saved_clients = set(MUSIC_CLIENTS)
+    saved_paused = bridge.PAUSED
+    saved_task = bridge.AUDIO_TASK
+    MUSIC_CLIENTS.clear()
+    bridge.PAUSED = False
+
+    async def fatal():
+        raise RuntimeError("cava died")
+
+    async def healthy():
+        await asyncio.sleep(30)
+
+    started = []
+
+    def fake_refresh():
+        started.append("start")
+        bridge.AUDIO_TASK = asyncio.get_running_loop().create_task(healthy())
+
+    async def run():
+        client = object()
+        assert apply_music_interest(client, True) is True
+        assert apply_music_interest(client, True) is False
+        bridge.AUDIO_TASK = asyncio.get_running_loop().create_task(fatal())
+        try:
+            await bridge.AUDIO_TASK
+        except RuntimeError:
+            pass
+        assert bridge.AUDIO_TASK.done()
+        assert audio_needs_restart() is True
+        with patch("asciiwake_bridge.refresh_audio", new=fake_refresh):
+            assert nudge_audio() is True
+            assert nudge_audio() is False
+        assert started == ["start"]
+        bridge.AUDIO_TASK.cancel()
+
+    try:
+        asyncio.run(run())
+    finally:
+        if bridge.AUDIO_TASK is not None and not bridge.AUDIO_TASK.done():
+            bridge.AUDIO_TASK.cancel()
+        MUSIC_CLIENTS.clear()
+        MUSIC_CLIENTS.update(saved_clients)
+        bridge.PAUSED = saved_paused
+        bridge.AUDIO_TASK = saved_task
+
+
 def test_set_covered_does_not_refresh_audio() -> None:
     source = Path(__file__).resolve().parent.joinpath("asciiwake_bridge.py").read_text()
     start = source.index("    def SetCovered")
@@ -92,6 +142,7 @@ def test_set_covered_does_not_refresh_audio() -> None:
 def main() -> int:
     test_monitor_selection()
     test_covered_does_not_gate_audio()
+    test_dead_task_recovers_without_new_client()
     test_set_covered_does_not_refresh_audio()
     analyzer = AudioAnalyzer()
     silent = analyzer.process(bytes(512 * 2), now=0.0)

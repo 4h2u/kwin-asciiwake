@@ -42,6 +42,9 @@ layout(std140, binding = 0) uniform buf {
     float canvasDisplacementActive;
     float searchRadius;
     float occupancyEnabled;
+    // 1 only while the QML music ticker is actually running. Battery-stop and
+    // fullscreen pause leave stale audio uniforms; those must not move or tint.
+    float musicActive;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -199,6 +202,8 @@ float atlasInkRandom(vec2 local, float luma, vec2 src) {
     return texture(atlasTexture, auv).r;
 }
 vec2 musicOffset(vec2 cell) {
+    if (musicActive < 0.5)
+        return vec2(0.0);
     float level = clamp(audioLevel, 0.0, 1.0);
     float low = clamp(audioLow, 0.0, 1.0);
     float pulse = clamp(audioPulse, 0.0, 1.0);
@@ -379,7 +384,7 @@ void main() {
         // Strict two-colour output: existing edge id + solid background only.
         float edge = step(0.5, coverage);
         vec3 edgeColor = lineEdge.rgb;
-        if (musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
+        if (musicActive > 0.5 && musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
             float strength = musicStrength(cellIndex);
             edgeColor = clamp(edgeColor + musicColorAt(cellIndex) * strength, 0.0, 1.0);
         }
@@ -397,7 +402,7 @@ void main() {
         ascii = mix(ascii, neonHue(tintHue) * (0.55 + 0.45 * tintLuma), 0.73 * ink);
         ascii = clamp(ascii, 0.0, 1.0);
     }
-    if (musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
+    if (musicActive > 0.5 && musicColorMode > 0.5 && (audioLevel > 0.01 || audioPulse > 0.01)) {
         vec3 mc = musicColorAt(cellIndex);
         float asciiLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         float inkMask = step(0.004, asciiLuma);

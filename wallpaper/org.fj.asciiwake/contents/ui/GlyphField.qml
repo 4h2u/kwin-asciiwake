@@ -83,6 +83,15 @@ Item {
         if (battery && batteryRate <= 0)
             resetMusic()
     }
+    // Fullscreen pause and battery-stop must not accept new levels. A later
+    // packet would otherwise rewrite uniforms while the ticker stays stopped.
+    function musicWritesBlocked() {
+        if (videoPaused)
+            return true
+        if (battery && musicTickInterval(true, batteryRate) <= 0)
+            return true
+        return false
+    }
     function suspendMotion() {
         ticker.running = false
         body = ({})
@@ -118,6 +127,10 @@ Item {
     readonly property bool fluidRunning: mouseMode === 8 && ticker.running
     readonly property bool canvasDisplacementActive: ticker.running || fluidActive
     readonly property bool musicDisplacementActive: musicTicker.running
+    // Shader motion and colour follow the ticker, not the last audio packet.
+    // Battery rate 0 and fullscreen pause stop the ticker; stale uniforms must
+    // not keep the home cell vibrating.
+    readonly property bool musicMotionActive: musicTicker.running
     function musicSearchRadius(levelValue, lowValue, pulseValue, powerValue, modeValue) {
         var level = Math.max(0, Math.min(1, Number(levelValue) || 0))
         var low = Math.max(0, Math.min(1, Number(lowValue) || 0))
@@ -660,7 +673,7 @@ Item {
     }
 
     function applyAudio(audio) {
-        if (!musicReactive || !audio)
+        if (!musicReactive || !audio || musicWritesBlocked())
             return
         var sens = Math.max(0.25, Math.min(3.0, Number(musicSensitivity) || 1.0))
         var level = Number(audio.level)
@@ -1104,10 +1117,14 @@ Item {
     // photo and draws no stage. Until the content size is known, one fill
     // hides the desktop.
     readonly property color stageColor: lineArt ? lineBackground : "#000000"
-    readonly property bool stageReady: !overlayOnly && contentW > 1 && contentH > 1
+    readonly property bool pictureReady: videoMode ? videoBase.pictureReady : stillBase.pictureReady
+    readonly property bool stageReady: !overlayOnly && contentW > 1 && contentH > 1 && pictureReady
     Rectangle {
         anchors.fill: parent
+        z: 1
         color: root.stageColor
+        // Above the picture until the first color and atlas frame is ready,
+        // so a slow or missing texture cannot show the desktop through the center.
         visible: !root.overlayOnly && !root.stageReady
     }
     Rectangle {
@@ -1215,7 +1232,7 @@ Item {
         y: root.contentY
         width: Math.max(1, root.contentW)
         height: Math.max(1, root.contentH)
-        visible: root.videoMode && !root.overlayOnly
+        visible: root.videoMode && !root.overlayOnly && videoBase.pictureReady
         colorSource: root.videoLoop
         maskSource: root.videoMaskSource
         atlasSource: root.lineArt ? "edge-atlas.png" : "density-atlas.png"
@@ -1233,15 +1250,16 @@ Item {
         rows: root.rows
         fitMode: root.fitMode
         effectHue: root.effectHue
-        audioLevel: root.musicLevel
-        audioLow: root.musicLow
-        audioMid: root.musicMid
-        audioHigh: root.musicHigh
-        audioPulse: root.musicPulse
-        audioTime: root.musicAge
+        audioLevel: root.musicMotionActive ? root.musicLevel : 0
+        audioLow: root.musicMotionActive ? root.musicLow : 0
+        audioMid: root.musicMotionActive ? root.musicMid : 0
+        audioHigh: root.musicMotionActive ? root.musicHigh : 0
+        audioPulse: root.musicMotionActive ? root.musicPulse : 0
+        audioTime: root.musicMotionActive ? root.musicAge : 0
         audioOrigin: root.musicOrigin
         musicMode: root.musicMode
-        musicColorMode: root.musicReactive ? root.musicColorMode : 0
+        musicActive: root.musicMotionActive
+        musicColorMode: root.musicReactive && root.musicMotionActive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicPower: root.musicStrength
         musicColor1: root.musicColor1
@@ -1268,7 +1286,7 @@ Item {
         y: root.contentY
         width: Math.max(1, root.contentW)
         height: Math.max(1, root.contentH)
-        visible: !root.videoMode && !root.overlayOnly && root.contentW > 1
+        visible: !root.videoMode && !root.overlayOnly && root.contentW > 1 && stillBase.pictureReady
         colorSource: "cell-color.png"
         lutSource: "static-lut.png"
         nearestColor: true
@@ -1292,15 +1310,16 @@ Item {
         // Static image only. Video keeps tintHue at -1; the dialog writes
         // ImageTint on Apply, and this binding is what the shader samples.
         tintHue: root.imageTintHue
-        audioLevel: root.musicLevel
-        audioLow: root.musicLow
-        audioMid: root.musicMid
-        audioHigh: root.musicHigh
-        audioPulse: root.musicPulse
-        audioTime: root.musicAge
+        audioLevel: root.musicMotionActive ? root.musicLevel : 0
+        audioLow: root.musicMotionActive ? root.musicLow : 0
+        audioMid: root.musicMotionActive ? root.musicMid : 0
+        audioHigh: root.musicMotionActive ? root.musicHigh : 0
+        audioPulse: root.musicMotionActive ? root.musicPulse : 0
+        audioTime: root.musicMotionActive ? root.musicAge : 0
         audioOrigin: root.musicOrigin
         musicMode: root.musicMode
-        musicColorMode: root.musicReactive ? root.musicColorMode : 0
+        musicActive: root.musicMotionActive
+        musicColorMode: root.musicReactive && root.musicMotionActive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicPower: root.musicStrength
         musicColor1: root.musicColor1

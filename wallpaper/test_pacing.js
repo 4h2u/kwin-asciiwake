@@ -33,6 +33,11 @@ assert.ok(ticker.includes("Math.max(0.05, interval / 1000)"), "decay must follow
 assert.ok(field.includes("Do not stop music"))
 assert.ok(field.includes("HOOK wallpaperOccluded"))
 assert.ok(field.includes("stageReady"))
+assert.ok(field.includes("pictureReady"))
+assert.ok(field.includes("musicWritesBlocked"))
+assert.ok(field.includes("musicMotionActive: musicTicker.running"))
+assert.ok(field.includes("musicActive: root.musicMotionActive"))
+assert.ok(video.includes("property real musicActive: root.musicActive ? 1.0 : 0.0"))
 assert.ok(!field.includes("anchors.fill: parent\n        // Letterbox bars"))
 
 const colour = video.slice(video.indexOf("id: colourTexture"), video.indexOf("id: mosaicMask"))
@@ -47,4 +52,35 @@ assert.ok(main.includes("payload === root.lastPollPayload"))
 assert.ok(main.includes("root.lastPollPayload = \"\""))
 assert.ok(main.includes("p.covered is cursor-over-window"))
 
-console.log("Battery interval, video frame pacing, letterbox and poll dedup OK")
+function musicWritesBlocked(videoPaused, battery, rate) {
+    if (videoPaused)
+        return true
+    if (battery && interval(true, rate) <= 0)
+        return true
+    return false
+}
+function shaderOffset(musicActive, level, pulse) {
+    if (musicActive < 0.5)
+        return 0
+    if (level <= 0.005 && pulse <= 0.01)
+        return 0
+    return level + pulse
+}
+function shaderColor(musicActive, colorMode, level, pulse) {
+    return musicActive > 0.5 && colorMode > 0.5 && (level > 0.01 || pulse > 0.01)
+}
+
+assert.strictEqual(musicWritesBlocked(true, false, 100), true, "fullscreen pause blocks audio writes")
+assert.strictEqual(musicWritesBlocked(false, true, 0), true, "battery rate 0 blocks audio writes")
+assert.strictEqual(musicWritesBlocked(false, true, 30), false, "battery 30% still accepts audio")
+assert.strictEqual(musicWritesBlocked(false, false, 0), false, "AC with rate 0 still accepts audio")
+assert.strictEqual(shaderOffset(0, 0.8, 0.4), 0, "stopped ticker cannot move the home cell")
+assert.strictEqual(shaderColor(0, 1, 0.8, 0.4), false, "stopped ticker cannot tint")
+assert.ok(shaderOffset(1, 0.8, 0.4) > 0)
+assert.strictEqual(shaderColor(1, 1, 0.8, 0), true)
+assert.ok(field.includes("if (!musicReactive || !audio || musicWritesBlocked())"))
+const shader = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake", "contents", "shaders", "recolor.frag"), "utf8")
+assert.ok(shader.includes("if (musicActive < 0.5)"))
+assert.ok(shader.includes("musicActive > 0.5 && musicColorMode > 0.5"))
+
+console.log("Battery interval, pause gate, video frame pacing, letterbox and poll dedup OK")

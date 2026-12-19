@@ -469,6 +469,22 @@ async def stop_audio_process(process) -> None:
         await process.wait()
 
 
+def audio_needs_restart() -> bool:
+    """True when a client still wants audio but the monitor task is gone."""
+    if not audio_relevant():
+        return False
+    task = AUDIO_TASK
+    return task is None or task.done()
+
+
+def nudge_audio() -> bool:
+    """Restart a dead monitor only. A running Cava task is left alone."""
+    if not audio_needs_restart():
+        return False
+    refresh_audio()
+    return True
+
+
 def refresh_audio() -> None:
     """Start one monitor task only for enabled, visible, unpaused clients."""
     global AUDIO_TASK, AUDIO_PROCESS
@@ -1199,6 +1215,8 @@ async def ws_handler(ws) -> None:
                 note_poll(data.get("pollMs"))
             if "musicReactive" in data:
                 changed = apply_music_interest(ws, data.get("musicReactive") is True)
+                # Unchanged interest must not restart a healthy Cava, but a
+                # dead task with the same client still needs one recovery nudge.
                 if changed:
                     refresh_audio()
                     count = len(MUSIC_CLIENTS)
@@ -1206,6 +1224,8 @@ async def ws_handler(ws) -> None:
                         print(f"asciiwake-bridge: music_clients={count} "
                               "(extra screen or hidden instance)", flush=True)
                     await broadcast(client_report())
+                elif audio_needs_restart():
+                    nudge_audio()
             if "perfWatch" in data:
                 if data.get("perfWatch"):
                     PERF_WATCHERS.add(ws)
@@ -1296,6 +1316,20 @@ async def ws_handler(ws) -> None:
 
 
 
+async def audio_watch() -> None:
+    """Recover a dead Cava task without waiting for a new client poll.
+
+    Identical pushPoll payloads are dropped, so a fatal exit cannot rely on
+    the next steady-state poll. A healthy task makes nudge_audio a no-op.
+    """
+    while True:
+        await asyncio.sleep(5)
+        try:
+            nudge_audio()
+        except Exception:
+            pass
+
+
 async def main() -> None:
     bus = await MessageBus().connect()
     try:
@@ -1309,6 +1343,7 @@ async def main() -> None:
     print(f"asciiwake-bridge: {NAME} + ws://127.0.0.1:{WS_PORT}", flush=True)
     if system_bus is not None:
         asyncio.get_running_loop().create_task(battery_loop(system_bus))
+    asyncio.get_running_loop().create_task(audio_watch())
     async with websockets.serve(ws_handler, "127.0.0.1", WS_PORT, max_size=4_000_000):
         await asyncio.Future()
 
