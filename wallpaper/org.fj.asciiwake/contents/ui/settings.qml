@@ -380,6 +380,18 @@ Item {
             throw new Error("line-art glyph set save failed")
         if (JSON.parse(backend.readSaved()).LineArtGlyphSet !== 2)
             throw new Error("saved line-art glyph set mismatch")
+        if (settings.MusicReactive === true || musicOriginChoice.visible)
+            throw new Error("music default/origin visibility mismatch")
+        musicReactiveCheck.clicked()
+        if (settings.MusicReactive !== true || !musicOriginChoice.visible)
+            throw new Error("music reactive activation mismatch")
+        musicOriginChoice.currentIndex = 3
+        musicOriginChoice.activated(3)
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("music settings save failed")
+        saved = JSON.parse(backend.readSaved())
+        if (saved.MusicReactive !== true || saved.MusicOrigin !== 3)
+            throw new Error("saved music settings mismatch")
 
         root.openColorPicker("Line background", "#ffffff", "LineBackground")
         if (!colorPicker.visible || !colorPicker.setFromHex("#123456"))
@@ -1482,6 +1494,16 @@ Item {
                         Choice { model: ["Paused", "Half speed", "3/4 speed", "Full speed"]; currentIndex: settings.BatteryRate === 0 ? 0 : settings.BatteryRate === 50 ? 1 : settings.BatteryRate === 75 ? 2 : 3; onActivated: root.set("BatteryRate", [0, 50, 75, 100][currentIndex] )}
                     }
                     Check { text: "Click shockwave"; checked: settings.ClickBurst; onToggled: root.set("ClickBurst", checked ); visible: Number(settings.Mouse) !== 8 }
+                }
+                Section {
+                    title: "Music"
+                    Check { id: musicReactiveCheck; objectName: "MusicReactiveCheck"; text: "Music reactive (system output)"; checked: settings.MusicReactive; onClicked: root.set("MusicReactive", !settings.MusicReactive) }
+                    RowLayout {
+                        visible: settings.MusicReactive === true
+                        Label { font.family: root.menuFont; text: "Beat origin"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        Choice { id: musicOriginChoice; objectName: "MusicOriginChoice"; model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal"]; currentIndex: Number(settings.MusicOrigin); onActivated: root.set("MusicOrigin", currentIndex) }
+                    }
+                    Text { visible: settings.MusicReactive === true; font.family: root.menuFont; text: "Canvas line starts beats at the center horizontal line. Audio is captured from the default output monitor, not the microphone."; color: "#80656e"; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 }
                 Section {
                     title: "Color"

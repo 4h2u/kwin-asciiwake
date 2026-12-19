@@ -195,6 +195,16 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 2.0
     }
 
+    function musicEnabled() {
+        var value = root.configuration.MusicReactive
+        return value === true || Number(value) === 1 || String(value).toLowerCase() === "true"
+    }
+
+    function clampMusicOrigin(v) {
+        var n = Math.round(Number(v))
+        return isFinite(n) ? Math.max(0, Math.min(5, n)) : 0
+    }
+
     function clampRadius(v) {
         var n = Math.round(Number(v))
         if (!isFinite(n))
@@ -473,6 +483,8 @@ WallpaperItem {
             root.configEpoch
             return root.clampGlitchStrength(root.configuration.GlitchStrength)
         }
+        musicReactive: { root.configEpoch; return root.musicEnabled() }
+        musicOrigin: { root.configEpoch; return root.clampMusicOrigin(root.configuration.MusicOrigin) }
         clickBurst: { root.configEpoch; return root.configuration.ClickBurst !== false }
         videoMosaic: root.videoMode && root.conversion === 1
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
@@ -637,6 +649,7 @@ WallpaperItem {
                 root.pushPoll()
                 root.maybeVideoConvert()
             } else if (st === WebSocket.Error || st === WebSocket.Closed) {
+                field.resetMusic()
                 bridgeRetry.restart()
             }
         }
@@ -676,6 +689,8 @@ WallpaperItem {
                     root.perfFrames = 0
                     root.perfStart = Date.now()
                 }
+                if (p.audio)
+                    field.applyAudio(p.audio)
                 if (p.videoMask) {
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 }
@@ -745,7 +760,8 @@ WallpaperItem {
         if (bridge.status !== WebSocket.Open)
             return
         bridge.sendTextMessage(JSON.stringify({
-            pollMs: root.clampPoll(root.configuration.PollMs)
+            pollMs: root.clampPoll(root.configuration.PollMs),
+            musicReactive: root.musicEnabled()
         }))
     }
 
@@ -795,6 +811,7 @@ WallpaperItem {
         target: root.configuration
         function onValueChanged(key, value) {
             root.configEpoch = root.configEpoch + 1
+            root.pushPoll()
             if (root.clampStyle(root.configuration.Style) !== 3)
                 root.lastVideoAttempt = ""
             convertDebounce.restart()

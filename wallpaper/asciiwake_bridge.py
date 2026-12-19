@@ -241,6 +241,181 @@ async def broadcast(payload: dict) -> None:
             CLIENTS.discard(ws)
 
 
+class AudioAnalyzer:
+    """Small PCM analyser with adaptive low-frequency onset detection."""
+
+    def __init__(self, sample_rate: int = 16000) -> None:
+        import numpy as np
+        self.np = np
+        self.sample_rate = sample_rate
+        self.window = np.hanning(512)
+        self.previous_low = 0.0
+        self.history = []
+        self.last_beat = 0.0
+
+    def process(self, raw: bytes, now: float | None = None) -> dict:
+        np = self.np
+        if len(raw) != 512 * 2:
+            return {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0, "beat": False}
+        samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+        if samples.size != 512 or not np.isfinite(samples).all():
+            return {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0, "beat": False}
+        now = time.monotonic() if now is None else float(now)
+        level = float(np.sqrt(np.mean(samples * samples)))
+        spectrum = np.abs(np.fft.rfft(samples * self.window)) / 256.0
+        hz = np.fft.rfftfreq(samples.size, 1.0 / self.sample_rate)
+
+        def band(lo: float, hi: float) -> float:
+            selected = spectrum[(hz >= lo) & (hz < hi)]
+            return float(np.sqrt(np.mean(selected * selected))) if selected.size else 0.0
+
+        low = band(35, 220)
+        # Low-band onset over a rolling 1.5 s noise floor. A sustained tone
+        # produces one beat; a later separated kick can retrigger it.
+        baseline = float(np.median(self.history)) if self.history else 0.0
+        onset = low - self.previous_low
+        beat = (now - self.last_beat >= 0.24 and low >= 0.012
+                and low >= max(0.012, baseline * 1.55)
+                and onset >= max(0.006, baseline * 0.35))
+        if beat:
+            self.last_beat = now
+        self.previous_low = low
+        self.history.append(low)
+        if len(self.history) > 48:
+            self.history.pop(0)
+        return {
+            "level": min(1.0, level * 3.0), "low": min(1.0, low),
+            "mid": min(1.0, band(220, 2000)),
+            "high": min(1.0, band(2000, 7000)), "beat": beat,
+        }
+
+
+MUSIC_CLIENTS: set = set()
+AUDIO_TASK = None
+AUDIO_PROCESS = None
+AUDIO_BEAT = 0
+AUDIO_RATE = 16000
+AUDIO_FRAME = 512
+AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
+              "beat": 0, "pulse": False}
+
+
+def audio_relevant() -> bool:
+    return bool(MUSIC_CLIENTS) and not COVERED and not bool(PAUSED)
+
+
+async def default_sink_monitor() -> str:
+    """Resolve the current output's monitor, never a microphone source."""
+    process = None
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "pactl", "get-default-sink", stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL)
+        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=2)
+        sink = stdout.decode(errors="replace").strip()
+        if process.returncode == 0 and sink:
+            return sink if sink.endswith(".monitor") else sink + ".monitor"
+    except (OSError, asyncio.TimeoutError):
+        await stop_audio_process(process)
+    return ""
+
+
+async def stop_audio_process(process) -> None:
+    if process is None:
+        return
+    if process.returncode is None:
+        try:
+            process.terminate()
+        except ProcessLookupError:
+            pass
+    try:
+        await asyncio.wait_for(process.wait(), timeout=1)
+    except asyncio.TimeoutError:
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+        await process.wait()
+
+
+def refresh_audio() -> None:
+    """Start one monitor task only for enabled, visible, unpaused clients."""
+    global AUDIO_TASK, AUDIO_PROCESS
+    if audio_relevant():
+        if AUDIO_TASK is None or AUDIO_TASK.done():
+            AUDIO_TASK = asyncio.get_running_loop().create_task(audio_loop())
+    else:
+        if AUDIO_TASK is not None and not AUDIO_TASK.done():
+            AUDIO_TASK.cancel()
+        if AUDIO_PROCESS is not None and AUDIO_PROCESS.returncode is None:
+            try:
+                AUDIO_PROCESS.terminate()
+            except ProcessLookupError:
+                pass
+
+
+async def audio_loop() -> None:
+    global AUDIO_PROCESS, AUDIO_TASK, AUDIO_BEAT
+    process = None
+    try:
+        analyzer = AudioAnalyzer(AUDIO_RATE)
+        last_emit = 0.0
+        pending_pulse = False
+        while audio_relevant():
+            monitor = await default_sink_monitor()
+            if not monitor:
+                await broadcast({"audio": dict(AUDIO_ZERO)})
+                await asyncio.sleep(2)
+                continue
+            try:
+                process = await asyncio.create_subprocess_exec(
+                    "parec", "--raw", "--format=s16le",
+                    f"--rate={AUDIO_RATE}", "--channels=1",
+                    "--device=" + monitor,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.DEVNULL)
+                AUDIO_PROCESS = process
+                while audio_relevant() and process.returncode is None:
+                    raw = await asyncio.wait_for(
+                        process.stdout.readexactly(AUDIO_FRAME * 2), timeout=2)
+                    result = analyzer.process(raw)
+                    pending_pulse = bool(result.pop("beat")) or pending_pulse
+                    now = time.monotonic()
+                    if now - last_emit < 0.045:
+                        continue
+                    last_emit = now
+                    pulse = pending_pulse
+                    pending_pulse = False
+                    if pulse:
+                        AUDIO_BEAT += 1
+                    result["beat"] = AUDIO_BEAT
+                    result["pulse"] = pulse
+                    await broadcast({"audio": result})
+            except (OSError, asyncio.TimeoutError,
+                    asyncio.IncompleteReadError, ValueError):
+                await broadcast({"audio": dict(AUDIO_ZERO)})
+            finally:
+                await stop_audio_process(process)
+                AUDIO_PROCESS = None
+                process = None
+            if audio_relevant():
+                await asyncio.sleep(1)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        # Audio is optional: missing numpy/PulseAudio must not stop the bridge.
+        pass
+    finally:
+        await stop_audio_process(process)
+        AUDIO_PROCESS = None
+        AUDIO_TASK = None
+        await broadcast({"audio": dict(AUDIO_ZERO)})
+        # A rapid off/on toggle can call refresh_audio() while the cancelled
+        # task is still unwinding. Restart once it has actually finished.
+        if audio_relevant():
+            refresh_audio()
+
+
 class Cursor(ServiceInterface):
     def __init__(self) -> None:
         super().__init__(NAME)
@@ -277,6 +452,7 @@ class Cursor(ServiceInterface):
         PAUSED = value
         self.Paused(value)
         asyncio.get_running_loop().create_task(broadcast({"paused": value}))
+        refresh_audio()
         print(f"asciiwake-bridge: paused={value}", flush=True)
         return ""
 
@@ -296,6 +472,7 @@ class Cursor(ServiceInterface):
         COVERED = value
         print(f"asciiwake-bridge: covered={value}", flush=True)
         asyncio.get_running_loop().create_task(broadcast({"covered": value}))
+        refresh_audio()
         return ""
 
     @method()
@@ -876,6 +1053,12 @@ async def ws_handler(ws) -> None:
                 continue
             if "pollMs" in data:
                 note_poll(data.get("pollMs"))
+            if "musicReactive" in data:
+                if data.get("musicReactive") is True:
+                    MUSIC_CLIENTS.add(ws)
+                else:
+                    MUSIC_CLIENTS.discard(ws)
+                refresh_audio()
             if "perfWatch" in data:
                 if data.get("perfWatch"):
                     PERF_WATCHERS.add(ws)
@@ -955,6 +1138,8 @@ async def ws_handler(ws) -> None:
                 except Exception:
                     pass
         CLIENTS.discard(ws)
+        MUSIC_CLIENTS.discard(ws)
+        refresh_audio()
 
 
 

@@ -134,6 +134,14 @@
       <label>Glitch mouse-effect strength multiplier</label>
       <default>2.0</default>
     </entry>
+    <entry name="MusicReactive" type="Bool">
+      <label>React to music from the default output monitor</label>
+      <default>false</default>
+    </entry>
+    <entry name="MusicOrigin" type="Int">
+      <label>Beat origin, 0 Canvas line/center horizontal, 1 Top, 2 Bottom, 3 Left, 4 Right, 5 Diagonal</label>
+      <default>0</default>
+    </entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
       <default>true</default>

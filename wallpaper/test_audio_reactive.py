@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Offline PCM analysis and adaptive beat-detection regression tests."""
+from __future__ import annotations
+
+import importlib.util
+import asyncio
+import sys
+import types
+from unittest.mock import patch
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# The converter test venv intentionally omits the bridge's network/DBus
+# packages. AudioAnalyzer itself does not use them.
+if importlib.util.find_spec("websockets") is None:
+    sys.modules["websockets"] = types.ModuleType("websockets")
+if importlib.util.find_spec("dbus_next") is None:
+    dbus = types.ModuleType("dbus_next")
+    aio = types.ModuleType("dbus_next.aio")
+    service = types.ModuleType("dbus_next.service")
+    dbus.Message = type("Message", (), {})
+    aio.MessageBus = type("MessageBus", (), {})
+    service.ServiceInterface = type("ServiceInterface", (), {})
+    service.method = lambda: (lambda fn: fn)
+    service.signal = lambda: (lambda fn: fn)
+    sys.modules["dbus_next"] = dbus
+    sys.modules["dbus_next.aio"] = aio
+    sys.modules["dbus_next.service"] = service
+
+from asciiwake_bridge import AudioAnalyzer, default_sink_monitor
+
+
+def tone(hz: float, amplitude: float) -> bytes:
+    t = np.arange(512, dtype=np.float32) / 16000.0
+    return (np.sin(2 * np.pi * hz * t) * amplitude * 32767).astype("<i2").tobytes()
+
+
+def test_monitor_selection() -> None:
+    calls = []
+
+    class Process:
+        returncode = 0
+
+        async def communicate(self):
+            return b"alsa_output.test-sink\n", b""
+
+    async def fake_exec(*args, **kwargs):
+        calls.append(args)
+        return Process()
+
+    with patch("asciiwake_bridge.asyncio.create_subprocess_exec", new=fake_exec):
+        monitor = asyncio.run(default_sink_monitor())
+    assert monitor == "alsa_output.test-sink.monitor"
+    assert calls == [("pactl", "get-default-sink")]
+
+
+def main() -> int:
+    test_monitor_selection()
+    analyzer = AudioAnalyzer()
+    silent = analyzer.process(bytes(512 * 2), now=0.0)
+    assert silent["level"] == 0.0 and silent["beat"] is False
+    assert analyzer.process(b"short")["level"] == 0.0
+
+    for i in range(12):
+        result = analyzer.process(tone(80, 0.002), now=0.05 + i * 0.032)
+        assert not result["beat"]
+    kick = analyzer.process(tone(80, 0.8), now=0.55)
+    assert kick["beat"] and kick["low"] > 0.012 and kick["level"] > 0.5
+    sustained = analyzer.process(tone(80, 0.8), now=0.582)
+    assert not sustained["beat"], "a sustained tone must not retrigger every frame"
+
+    for i in range(12):
+        analyzer.process(tone(80, 0.002), now=0.65 + i * 0.032)
+    later = analyzer.process(tone(80, 0.8), now=1.2)
+    assert later["beat"], "a separated kick after quiet should retrigger"
+
+    bands = AudioAnalyzer().process(tone(4000, 0.8), now=2.0)
+    assert bands["high"] > bands["low"]
+    assert 0.0 <= bands["level"] <= 1.0
+    print("audio PCM levels, frequency bands, onset beats and refractory period OK")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

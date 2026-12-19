@@ -70,6 +70,8 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Edge colours | 2–8 flat colours the edges are taken from | 8 |
 | Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave, Fluid | Glitch |
 | Click shockwave | on or off | on |
+| Music reactive | Reacts to beats from the default output monitor | off |
+| Beat origin | Canvas line, Top, Bottom, Left, Right, Diagonal | Canvas line |
 | On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
 | Image tint | on/off plus a hue 0–359 | on, 172° |
@@ -81,6 +83,12 @@ Every glyph the pointer moves takes the chosen effect color as a fully saturated
 **Mouse → Fluid** is a local, picture-only hover interaction. An internal density/velocity field bends a soft-body version of the wallpaper's own glyph cells. **Fluid strength** (0.5–2.5) appears in the Motion section only when Fluid is selected and scales impulses, flow, splats and clicks. No smoke glyphs, substitute characters, white-cyan clouds or Effect-hue recolouring are drawn: every visible moved or detached cell keeps its original glyph and photo colour. Away from existing picture cells the pointer creates no visible effect.
 
 Motion controls are shown only when applicable: **Wave intensity** (0.5–2.5) for Wave, **Scramble speed** (0.25–3.0, 1.0 = the 50 ms cycle) for Scramble, **Glitch strength** (0.5–2.5) for Glitch, and **Fluid strength** for Fluid. Effect size is hidden for Wave/Fluid, Smoothness is hidden for both, and Click shockwave is hidden for Fluid. Sample rate now rate-limits cursor forwarding in the bridge; the Performance TICK display uses the same value. Contour threshold is shown for Line art with Contour (DoG) and hidden for Sobel. Partial rectangles, Real photo %, and New random layout are enabled only for the partial styles that consume them.
+
+### Music reactivity
+
+Enable **Music reactive (system output)** in the Music section. The bridge reads the default PulseAudio/PipeWire **output monitor** with `parec` (never the microphone), computes level plus low/mid/high FFT bands, and detects low-band beats with an adaptive noise floor and a 240 ms refractory period. Compact `audio` updates are sent at about 22 Hz; the audio process runs only while the feature is enabled, the wallpaper is visible and it is not paused by fullscreen.
+
+Each beat sends a decaying displacement wave from the selected **Beat origin**: `Canvas line` (center horizontal, both directions), `Top`, `Bottom`, `Left`, `Right`, or `Diagonal` (main diagonal, both directions). It uses the existing glyph displacement/shader path, so glyphs keep their original characters and colors; no microphone access, Cava instance, conversion cache, or new packages are needed. Music reactivity works in full static/video glyph styles; the direct line-mask renderer and the partial-photo compositor bypass the displacement texture and are not music reactive yet.
 
 Strong strokes and clicks dent a small neighbour-spring region, open healing holes and tear off up to eight rotating 5×5 chunks. Only mask-visible, non-space source cells can move or join a chunk; clicking empty, background or partial-photo cells creates nothing. Each chunk carries snapshots of the actual glyphs and photo colours, and every source home stays hidden until the chunk expires. Partial conversion restores the original photo only in genuine holes, avoiding white flicker from repainting ordinary wobble cells. Full/video modes use the existing shader displacement with a ±2-cell Fluid search. Partial conversion redraws the original photo into damaged home cells before drawing moved glyphs, so holes reveal the photo rather than duplicating the picture.
 

@@ -25,6 +25,8 @@ Kirigami.FormLayout {
     property real cfg_WaveStrength: 1.0
     property real cfg_ScrambleSpeed: 1.85
     property real cfg_GlitchStrength: 2.0
+    property bool cfg_MusicReactive: false
+    property int cfg_MusicOrigin: 0
     property int cfg_Conversion: 0
     property int cfg_Style: 2
     property int cfg_GlyphSet: 1
@@ -476,6 +478,27 @@ Kirigami.FormLayout {
     Label {
         visible: fluidStrengthSlider.visible
         text: Number(fluidStrengthSlider.value).toFixed(2)
+    }
+    CheckBox {
+        id: musicReactiveBox
+        Kirigami.FormData.label: "Music:"
+        text: "Music reactive (system output)"
+        checked: root.cfg_MusicReactive
+        onClicked: root.cfg_MusicReactive = checked
+    }
+    ComboBox {
+        id: musicOriginBox
+        Kirigami.FormData.label: "Beat origin:"
+        visible: root.cfg_MusicReactive
+        model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal"]
+        currentIndex: root.cfg_MusicOrigin
+        onActivated: root.cfg_MusicOrigin = currentIndex
+    }
+    Label {
+        visible: root.cfg_MusicReactive
+        text: "Uses the default output monitor, never the microphone. Canvas line is the center horizontal line; Diagonal starts on the main diagonal."
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
     }
     Slider {
         id: waveStrengthSlider

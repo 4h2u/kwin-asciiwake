@@ -71,6 +71,7 @@ Item {
         waveLive = 0
         burstLeft = 0
         clearFluid()
+        resetMusic()
     }
     onVideoPausedChanged: if (videoPaused) suspendMotion()
     // The pointer is over a window, not the desktop. Stop reacting there.
@@ -575,6 +576,39 @@ Item {
     property real waveStrength: 1.0
     property real scrambleSpeed: 1.85
     property real glitchStrength: 2.0
+    property bool musicReactive: false
+    property int musicOrigin: 0
+    property real musicLevel: 0
+    property real musicAge: 99
+    property int musicBeatId: 0
+    property real musicLastFrame: 0
+    property real musicBatteryAccum: 0
+    onMusicReactiveChanged: if (!musicReactive) resetMusic()
+
+    function resetMusic() {
+        musicAge = 99
+        musicLevel = 0
+        // Keep the beat id: non-pulse updates for the same beat must not
+        // retrigger it after the visual decay resets the animation.
+        musicLastFrame = 0
+        videoDisplace.requestPaint()
+    }
+
+    function applyAudio(audio) {
+        if (!musicReactive || !audio)
+            return
+        var level = Number(audio.level)
+        musicLevel = isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
+        var beat = Number(audio.beat) || 0
+        if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
+            musicBeatId = beat
+            musicAge = 0
+            musicLastFrame = 0
+        }
+        if (musicAge < 1.2)
+            videoDisplace.requestPaint()
+    }
+
     function fluidPower() {
         var n = Number(fluidStrength)
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 1.8
@@ -956,6 +990,75 @@ Item {
 
 
 
+    function paintMusicDisplacement(ctx) {
+        if (!musicReactive || musicAge >= 1.2 || columns <= 0 || rows <= 0)
+            return
+        var strength = (0.18 + 0.40 * musicLevel) * Math.exp(-musicAge * 2.2)
+        if (strength < 0.008)
+            return
+        var front = musicAge * Math.max(12, Math.min(columns, rows) * 0.55)
+        var band = 2.4 + musicLevel * 1.5
+        var cy = (rows - 1) / 2
+        for (var row = 0; row < rows; ++row) {
+            for (var col = 0; col < columns; ++col) {
+                var dist = 0, dx = 0, dy = 0
+                if (musicOrigin === 0) {
+                    // Canvas line: center horizontal, propagating up and down.
+                    dist = Math.abs(row - cy)
+                    dy = row < cy ? -1 : 1
+                } else if (musicOrigin === 1) {
+                    dist = row; dy = 1
+                } else if (musicOrigin === 2) {
+                    dist = rows - 1 - row; dy = -1
+                } else if (musicOrigin === 3) {
+                    dist = col; dx = 1
+                } else if (musicOrigin === 4) {
+                    dist = columns - 1 - col; dx = -1
+                } else {
+                    // Main top-left to bottom-right diagonal, both directions.
+                    var nx = col / Math.max(1, columns - 1)
+                    var ny = row / Math.max(1, rows - 1)
+                    dist = Math.abs(nx - ny) * Math.max(columns, rows)
+                    var side = nx >= ny ? 1 : -1
+                    dx = side * 0.707; dy = -side * 0.707
+                }
+                var delta = (dist - front) / band
+                if (Math.abs(delta) > 2.2)
+                    continue
+                var weight = Math.exp(-delta * delta)
+                var rv = Math.max(0, Math.min(255, Math.round(128 + dx * strength * weight * 127)))
+                var gv = Math.max(0, Math.min(255, Math.round(128 + dy * strength * weight * 127)))
+                ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
+                ctx.fillRect(col, row, 1, 1)
+            }
+        }
+    }
+
+    FrameAnimation {
+        id: musicTicker
+        running: root.musicReactive && root.musicAge < 1.2 && !root.videoPaused && !root.covered
+                 && (!root.battery || root.batteryRate > 0)
+        onTriggered: {
+            if (root.battery) {
+                if (root.batteryRate <= 0) {
+                    root.resetMusic()
+                    return
+                }
+                root.musicBatteryAccum += root.batteryRate / 100.0
+                if (root.musicBatteryAccum < 1.0)
+                    return
+                root.musicBatteryAccum -= 1.0
+            }
+            var now = Date.now()
+            if (root.musicLastFrame > 0)
+                root.musicAge += Math.max(0.008, Math.min(0.05, (now - root.musicLastFrame) / 1000))
+            root.musicLastFrame = now
+            root.videoDisplace.requestPaint()
+            if (root.musicAge >= 1.2)
+                root.resetMusic()
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         // Letterbox bars follow the Line-art paper colour; other modes keep
@@ -978,6 +1081,7 @@ Item {
             ctx.fillRect(0, 0, width, height)
             if (root.width <= 0 || root.height <= 0 || root.overlayOnly)
                 return
+            root.paintMusicDisplacement(ctx)
             if (root.mouseMode === 8) {
                 root.paintFluidDisplacement(ctx)
                 return
