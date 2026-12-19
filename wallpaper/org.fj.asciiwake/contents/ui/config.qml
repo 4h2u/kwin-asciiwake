@@ -607,12 +607,12 @@ Kirigami.FormLayout {
             }
         }
     }
-    RowLayout {
-        Kirigami.FormData.label: "Gradient preview:"
+    ColumnLayout {
         visible: root.cfg_MusicReactive && root.cfg_MusicColor === 1
+        Layout.fillWidth: true
         Rectangle {
             Layout.preferredWidth: 480
-            height: 64
+            height: 40
             radius: 2
             border.color: "#d8b8c2"
             gradient: Gradient {
@@ -622,6 +622,11 @@ Kirigami.FormLayout {
                 GradientStop { position: 0.666; color: root.cfg_MusicColor3 }
                 GradientStop { position: 1.0; color: root.cfg_MusicColor4 }
             }
+        }
+        Label {
+            Layout.fillWidth: true
+            text: "might fry your pc if you have a lot of rows on"
+            wrapMode: Text.WordWrap
         }
     }
     Slider {
