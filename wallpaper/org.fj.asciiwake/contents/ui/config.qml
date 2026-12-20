@@ -599,7 +599,7 @@ Kirigami.FormLayout {
     }
     Slider {
         id: musicBlastThresholdSlider
-        Kirigami.FormData.label: "Blast jump threshold:"
+        Kirigami.FormData.label: "Difference to base tone strength:"
         visible: root.cfg_MusicReactive && root.cfg_MusicBlast
         from: 0.1
         to: 0.99
@@ -623,7 +623,7 @@ Kirigami.FormLayout {
     }
     Slider {
         id: musicBlastBaseSlider
-        Kirigami.FormData.label: "Blast base strength:"
+        Kirigami.FormData.label: "Base tone strength:"
         visible: root.cfg_MusicReactive && root.cfg_MusicBlast
         from: 0.0
         to: 0.5

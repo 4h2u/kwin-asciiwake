@@ -151,7 +151,7 @@
       <default>true</default>
     </entry>
     <entry name="MusicBlastThreshold" type="Double">
-      <label>Loudness blast threshold</label>
+      <label>Difference to base tone strength</label>
       <default>0.61</default>
     </entry>
     <entry name="MusicBlastFlameGradient" type="Double">
@@ -159,7 +159,7 @@
       <default>0.6</default>
     </entry>
     <entry name="MusicBlastBase" type="Double">
-      <label>Blast base tone strength</label>
+      <label>Base tone strength</label>
       <default>0.12</default>
     </entry>
     <entry name="MusicOrigin" type="Int">
