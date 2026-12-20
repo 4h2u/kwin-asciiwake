@@ -250,7 +250,7 @@ WallpaperItem {
 
     function clampMusicBlastThreshold(v) {
         var n = Number(v)
-        return isFinite(n) ? Math.max(0.5, Math.min(0.99, n)) : 0.85
+        return isFinite(n) ? Math.max(0.5, Math.min(0.99, n)) : 0.61
     }
 
     function clampBassBoost(v) {

@@ -148,11 +148,11 @@
     </entry>
     <entry name="MusicBlast" type="Bool">
       <label>Loudness blast glow at high volume (no beat required)</label>
-      <default>false</default>
+      <default>true</default>
     </entry>
     <entry name="MusicBlastThreshold" type="Double">
       <label>Loudness blast threshold</label>
-      <default>0.85</default>
+      <default>0.61</default>
     </entry>
     <entry name="MusicOrigin" type="Int">
       <label>Beat origin, 0 Canvas line/center horizontal, 1 Top, 2 Bottom, 3 Left, 4 Right, 5 Diagonal, 6 Center</label>

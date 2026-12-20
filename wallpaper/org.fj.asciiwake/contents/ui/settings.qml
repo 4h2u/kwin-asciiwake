@@ -453,19 +453,23 @@ Item {
         if (JSON.parse(backend.readSaved()).MusicCapture !== true)
             throw new Error("saved native capture mismatch")
         root.set("MusicCapture", false)
-        if (settings.MusicBlast !== false || !musicBlastCheck.visible)
+        if (settings.MusicBlast !== true || !musicBlastCheck.visible
+                || !musicBlastThresholdField.visible)
             throw new Error("loudness blast default/visibility mismatch")
+        if (Math.abs(Number(settings.MusicBlastThreshold) - 0.61) > 0.001)
+            throw new Error("loudness blast default threshold mismatch")
+        root.set("MusicBlast", false)
+        if (settings.MusicBlast !== false || musicBlastThresholdField.visible)
+            throw new Error("loudness blast did not disable")
         root.set("MusicBlast", true)
-        if (settings.MusicBlast !== true || !musicBlastThresholdField.visible)
-            throw new Error("loudness blast did not enable")
         root.set("MusicBlastThreshold", 0.92)
         if (!backend.save(JSON.stringify(settings)))
             throw new Error("loudness blast save failed")
         var blastSaved = JSON.parse(backend.readSaved())
         if (blastSaved.MusicBlast !== true || Math.abs(blastSaved.MusicBlastThreshold - 0.92) > 0.001)
             throw new Error("saved loudness blast mismatch")
-        root.set("MusicBlast", false)
-        root.set("MusicBlastThreshold", 0.85)
+        root.set("MusicBlast", true)
+        root.set("MusicBlastThreshold", 0.61)
         root.set("MusicColor1", "#010203")
         root.set("MusicColor2", "#040506")
         root.set("MusicColor3", "#070809")
@@ -1776,7 +1780,7 @@ Item {
                         visible: settings.MusicReactive === true && settings.MusicBlast === true
                         label: "Blast threshold"
                         from: 0.5; to: 0.99; stepSize: 0.01
-                        value: settings.MusicBlastThreshold === undefined ? 0.85 : Number(settings.MusicBlastThreshold)
+                        value: settings.MusicBlastThreshold === undefined ? 0.61 : Number(settings.MusicBlastThreshold)
                         onModified: root.set("MusicBlastThreshold", value)
                     }
                     RowLayout {

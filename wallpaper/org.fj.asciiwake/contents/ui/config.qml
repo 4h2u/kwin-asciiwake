@@ -28,8 +28,8 @@ Kirigami.FormLayout {
     property bool cfg_MusicReactive: true
     property bool cfg_MusicPauseUnderWindows: true
     property bool cfg_MusicCapture: false
-    property bool cfg_MusicBlast: false
-    property real cfg_MusicBlastThreshold: 0.85
+    property bool cfg_MusicBlast: true
+    property real cfg_MusicBlastThreshold: 0.61
     property int cfg_MusicOrigin: 6
     property int cfg_MusicMode: 4
     property int cfg_MusicColor: 3

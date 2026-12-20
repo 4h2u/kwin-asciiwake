@@ -66,8 +66,8 @@ Item {
     property real musicGradient: 1.0
     property real musicColorSensitivity: 1.0
     property real musicColorStrength: 1.0
-    property bool musicBlast: false
-    property real musicBlastThreshold: 0.85
+    property bool musicBlast: true
+    property real musicBlastThreshold: 0.61
     property real musicVibrationStrength: 1.0
     property real musicVibrateSpeed: 1.0
     property real musicRepelSway: 1.0

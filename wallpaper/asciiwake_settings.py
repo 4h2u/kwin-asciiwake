@@ -37,7 +37,7 @@ DEFAULTS = {
     'FluidStrength': 1.8, 'WaveStrength': 1.0, 'ScrambleSpeed': 1.85, 'GlitchStrength': 2.0,
     'MusicReactive': True, 'MusicOrigin': 6, 'MusicMode': 4, 'MusicColor': 3,
     'MusicPauseUnderWindows': True, 'MusicCapture': False,
-    'MusicBlast': False, 'MusicBlastThreshold': 0.85,
+    'MusicBlast': True, 'MusicBlastThreshold': 0.61,
     'MusicGradient': 2.0, 'MusicSensitivity': 1.0, 'MusicStrength': 1.0,
     'MusicColorSensitivity': 1.2, 'MusicVibrationSensitivity': 1.0,
     'MusicColorStrength': 1.5, 'MusicVibrationStrength': 2.0, 'MusicSmoothness': 0.15,
