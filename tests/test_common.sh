@@ -15,12 +15,12 @@ stub() {
 version() {
   env HOME="$TMP/home" PATH="$BIN:/usr/bin:/bin" \
     KWIN_ALPHA_LIBDIRS="${KWIN_ALPHA_LIBDIRS:-}" \
-    bash -c 'source "$1/common.sh"; kwin_version' _ "$ROOT"
+    bash -c 'MOCK_BIN="$2"; source "$1/common.sh"; trusted_binary() { if [ "$1" = pacman ] && [ -x "$MOCK_BIN/pacman" ]; then printf "%s\n" "$MOCK_BIN/pacman"; return 0; fi; return 1; }; kwin_version' _ "$ROOT" "$BIN"
 }
 qt_websockets() {
   env HOME="$TMP/home" PATH="$BIN:/usr/bin:/bin" \
     KWIN_ALPHA_QML_DIRS="${KWIN_ALPHA_QML_DIRS:-}" \
-    bash -c 'source "$1/common.sh"; qt6_websockets_available' _ "$ROOT"
+    bash -c 'MOCK_BIN="$2"; source "$1/common.sh"; trusted_binary() { if [ "$1" = pacman ] && [ -x "$MOCK_BIN/pacman" ]; then printf "%s\n" "$MOCK_BIN/pacman"; return 0; fi; return 1; }; qt6_websockets_available' _ "$ROOT" "$BIN"
 }
 expect_version() {
   local want="$1" got
