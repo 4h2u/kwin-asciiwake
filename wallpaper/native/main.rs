@@ -1,7 +1,10 @@
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::io::Write;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const N: usize = 512;
 const BINS: usize = 32;
@@ -18,6 +21,46 @@ const HOP: usize = 512;
 #[repr(C)] struct SpaChunk { offset: u32, size: u32, stride: i32, flags: i32 }
 #[repr(C)] struct SpaData { type_: u32, flags: u32, fd: i64, mapoffset: u32, maxsize: u32, data: *mut c_void, chunk: *mut SpaChunk }
 
+struct FastOnset {
+    buf: [f32; 512],
+    pos: usize,
+    filled: usize,
+    prev_energy: f32,
+    last_beat: f64,
+    since_block: usize,
+}
+impl FastOnset {
+    fn new() -> Self {
+        Self { buf: [0.0; 512], pos: 0, filled: 0, prev_energy: 0.0,
+               last_beat: 0.0, since_block: 0 }
+    }
+    fn process(&mut self, samples: &[f32], now: f64) -> bool {
+        let frames = samples.len() / 2;
+        let mut beat = false;
+        for i in 0..frames {
+            let x = 0.5 * (samples[2 * i] + samples[2 * i + 1]);
+            self.buf[self.pos] = x;
+            self.pos = (self.pos + 1) % 512;
+            if self.filled < 512 { self.filled += 1; }
+            self.since_block += 1;
+            if self.since_block >= 64 {
+                self.since_block = 0;
+                if self.filled >= 512 {
+                    let mut e = 0.0f32;
+                    for v in self.buf.iter() { e += v * v; }
+                    e /= 512.0;
+                    if e > 0.0005 && e > self.prev_energy * 1.5
+                        && now - self.last_beat >= 0.24 {
+                        beat = true;
+                        self.last_beat = now;
+                    }
+                    self.prev_energy = e;
+                }
+            }
+        }
+        beat
+    }
+}
 struct Analyze {
     coeff: [f32; BINS],
     window: [f32; N],
@@ -116,8 +159,46 @@ impl Analyze {
         (sm, beat)
     }
 }
-struct State { stream: *mut PwStream, analyze: Analyze, out: [u8; 140], out_count: u32 }
+struct Shared {
+    bars: [AtomicU32; BINS],
+    beat_seq: AtomicU64,
+    beat_ms: AtomicU64,
+}
+impl Shared {
+    fn new() -> Self {
+        Self { bars: std::array::from_fn(|_| AtomicU32::new(0)),
+               beat_seq: AtomicU64::new(0), beat_ms: AtomicU64::new(0) }
+    }
+}
+struct State { stream: *mut PwStream, analyze: Analyze, fast: FastOnset, shared: Arc<Shared> }
 unsafe impl Send for State {}
+fn epoch_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
+}
+fn writer_loop(shared: Arc<Shared>) {
+    let mut last_seq = shared.beat_seq.load(Ordering::Acquire);
+    let mut last_analog = Instant::now();
+    loop {
+        let seq = shared.beat_seq.load(Ordering::Acquire);
+        let beat = seq != last_seq;
+        let now = Instant::now();
+        if beat || now.duration_since(last_analog) >= Duration::from_millis(21) {
+            let mut out = [0u8; 140];
+            for i in 0..BINS {
+                let bits = shared.bars[i].load(Ordering::Relaxed);
+                out[i * 4..i * 4 + 4].copy_from_slice(&bits.to_le_bytes());
+            }
+            out[128..132].copy_from_slice(&(if beat { 1u32 } else { 0u32 }).to_le_bytes());
+            let ms = if beat { shared.beat_ms.load(Ordering::Acquire) } else { epoch_ms() };
+            out[132..140].copy_from_slice(&ms.to_le_bytes());
+            let mut stdout = std::io::stdout().lock();
+            let _ = stdout.write_all(&out);
+            let _ = stdout.flush();
+            if beat { last_seq = seq; } else { last_analog = now; }
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+}
 
 type AnyFn = Option<unsafe extern "C" fn()>;
 #[repr(C)]
@@ -158,21 +239,14 @@ unsafe extern "C" fn on_process(d: *mut State) {
             let nsamp = (*sd.chunk).size as usize / 4;
             let p = std::slice::from_raw_parts(sd.data as *const f32, nsamp);
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
-            if let Some((bars, beat)) = st.analyze.process(p, now) {
-                let emit = beat || (st.out_count % 2 == 1);
-                st.out_count = st.out_count.wrapping_add(1);
-                if emit {
-                    for i in 0..BINS {
-                        let off = i * 4;
-                        st.out[off..off + 4].copy_from_slice(&bars[i].to_le_bytes());
-                    }
-                    st.out[128..132].copy_from_slice(&(if beat { 1u32 } else { 0u32 }).to_le_bytes());
-                    let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
-                    st.out[132..140].copy_from_slice(&ms.to_le_bytes());
-                    let mut stdout = std::io::stdout().lock();
-                    let _ = stdout.write_all(&st.out);
-                    let _ = stdout.flush();
+            if let Some((bars, _beat)) = st.analyze.process(p, now) {
+                for i in 0..BINS {
+                    st.shared.bars[i].store(bars[i].to_bits(), Ordering::Relaxed);
                 }
+            }
+            if st.fast.process(p, now) {
+                st.shared.beat_ms.store(epoch_ms(), Ordering::Release);
+                st.shared.beat_seq.fetch_add(1, Ordering::Release);
             }
         }
     }
@@ -189,7 +263,10 @@ fn main() {
         let loop_ = pw_main_loop_new(std::ptr::null_mut());
         let props = CString::new("media.type=Audio\nmedia.category=Capture\nmedia.role=Music\nstream.capture.sink=true\nnode.latency=32/48000\n").unwrap();
         let props = pw_properties_new_string(props.as_ptr());
-        let mut st = State { stream: std::ptr::null_mut(), analyze: Analyze::new(), out: [0u8; 140], out_count: 0 };
+        let shared = Arc::new(Shared::new());
+        let writer_shared = shared.clone();
+        thread::spawn(move || writer_loop(writer_shared));
+        let mut st = State { stream: std::ptr::null_mut(), analyze: Analyze::new(), fast: FastOnset::new(), shared };
         let name = CString::new("aw-rust-probe").unwrap();
         let stream = pw_stream_new_simple(pw_main_loop_get_loop(loop_), name.as_ptr(), props, &EVENTS, &mut st as *mut State as *mut c_void);
         st.stream = stream;
