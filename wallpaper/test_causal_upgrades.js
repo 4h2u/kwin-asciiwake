@@ -33,7 +33,7 @@ const end = field.indexOf("    function fluidPower()", start)
 assert.ok(start >= 0 && end > start)
 const context = {
     Math, Number, isFinite, Date,
-    musicReactive: true, musicSmoothness: 0, musicDynamics: 0, musicBassBoost: 1,
+    musicReactive: true, musicSmooth: true, musicSmoothness: 0, musicDynamics: 0, musicBassBoost: 1,
     musicWritesBlocked: () => false,
     musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
     musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
@@ -134,5 +134,19 @@ context.musicBlastWarmupUntil = 0
 context.musicLastAudio = Date.now() - 50
 audio(0.3)
 assert.strictEqual(context.musicBlastDrive, 0, "silence-to-tone must be rejected by base strength")
+
+// Turning Smooth audio visualization off must bypass the one-pole filter.
+context.musicSmooth = true
+context.musicSmoothness = 1
+context.musicSmoothLevel = 0
+context.musicLevel = 0
+context.musicLastAudio = Date.now() - 45
+context.applyAudio({ level: 0.5, low: 0.5, mid: 0.5, high: 0.5 })
+context.musicSmooth = false
+context.musicLastAudio = Date.now() - 45
+context.applyAudio({ level: 0.1, low: 0.1, mid: 0.1, high: 0.1 })
+assert.ok(Math.abs(context.musicSmoothLevel - 0.1) < 1e-9,
+          "Smooth audio visualization off must use direct response")
+assert.ok(Math.abs(context.musicLevel - 0.1) < 1e-9, "visual level must follow directly")
 
 console.log("Line-art bypass, exact hue math, Canvas batching and real audio deadband OK")

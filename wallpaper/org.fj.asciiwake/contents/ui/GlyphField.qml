@@ -746,9 +746,10 @@ Item {
         var dt = musicLastAudio > 0
             ? Math.max(0.001, Math.min(0.25, (now - musicLastAudio) / 1000))
             : 1 / 30
-        var smooth = Math.max(0, Math.min(1, Number(musicSmoothness) || 0))
+        var smooth = musicSmooth === false
+            ? 0 : Math.max(0, Math.min(1, Number(musicSmoothness) || 0))
         // Time-based one-pole attack/release, once per packet. Zero is exact
-        // direct response. Beat pulses below deliberately bypass this filter.
+        // direct response; the global Smooth checkbox bypasses the filter.
         var alpha = smooth <= 0 ? 1 : 1 - Math.exp(-dt / (0.35 * smooth))
         var level = Number(audio.level)
         var nextLevel = isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
