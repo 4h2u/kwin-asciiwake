@@ -53,6 +53,8 @@ layout(std140, binding = 0) uniform buf {
     float motionPulse;
     float musicColorSensitivity;
     float musicColorStrength;
+    float musicBlastEnabled;
+    float musicBlastThreshold;
     float musicVibrationStrength;
     float musicVibrateSpeed;
     float musicRepelSway;
@@ -227,6 +229,31 @@ float musicStrength(vec2 cell) {
     flicker += 0.12 * colorPulse * fastSin(audioTime * 17.0 + h * 17.0);
     flicker = clamp(flicker, 0.15, 1.15);
     return atten * drive * flicker * clamp(musicColorStrength, 0.2, 2.5);
+}
+// Loudness-only glow: no beat/pulse input. While the shaped level is above
+// the threshold an outward ring and a hot core expand from the selected
+// music origin; audioTime supplies the motion even for sustained loud music.
+float loudnessBlast(vec2 cell) {
+    if (musicBlastEnabled < 0.5 || musicActive < 0.5)
+        return 0.0;
+    float threshold = clamp(musicBlastThreshold, 0.05, 0.99);
+    float level = clamp(audioLevel, 0.0, 1.0);
+    float drive = smoothstep(threshold, min(1.0, threshold + 0.08), level);
+    if (drive <= 0.0)
+        return 0.0;
+    float scale = max(1.0, max(grid.x, grid.y) * 0.72);
+    float d = musicDistance(cell) / scale;
+    float cycle = fract(audioTime * 0.75 + 0.10);
+    float ring = fastExpNeg(abs(d - cycle) * 16.0) * (1.0 - cycle);
+    float core = fastExpNeg(d * 10.0);
+    float shimmer = 0.82 + 0.18 * fastSin(audioTime * 9.0
+                                         + cell.x * 0.2 + cell.y * 0.13);
+    return drive * (0.75 * ring + 0.35 * core) * shimmer;
+}
+vec3 loudnessBlastColor() {
+    // Palette 4 plus a little white-hot so the blast is distinct from the
+    // regular music light, but still respects the user's palette.
+    return mix(musicColor4.rgb, vec3(1.0), 0.35);
 }
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
@@ -556,6 +583,11 @@ void main() {
             float strength = musicStrength(cellIndex);
             edgeColor = clamp(edgeColor + musicColorAt(cellIndex) * strength, 0.0, 1.0);
         }
+        if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
+            float blast = loudnessBlast(cellIndex);
+            edgeColor = clamp(edgeColor + loudnessBlastColor() * blast * 0.95,
+                              0.0, 1.0);
+        }
         fragColor = vec4(mix(lineBackground.rgb, edgeColor, edge), 1.0) * qt_Opacity;
         return;
     }
@@ -580,6 +612,13 @@ void main() {
         // old magenta test was removed this needs enough presence to stay
         // visible against a tinted base without replacing that base colour.
         ascii = clamp(ascii + mc * strength * (1.00 + 0.45 * asciiLuma) * inkMask,
+                      0.0, 1.0);
+    }
+    if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
+        float blast = loudnessBlast(cellIndex);
+        float blastLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
+        float blastMask = step(0.004, blastLuma);
+        ascii = clamp(ascii + loudnessBlastColor() * blast * 0.95 * blastMask,
                       0.0, 1.0);
     }
     vec3 real = vec3(0.0);

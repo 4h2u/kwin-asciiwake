@@ -28,6 +28,8 @@ Kirigami.FormLayout {
     property bool cfg_MusicReactive: true
     property bool cfg_MusicPauseUnderWindows: true
     property bool cfg_MusicCapture: false
+    property bool cfg_MusicBlast: false
+    property real cfg_MusicBlastThreshold: 0.85
     property int cfg_MusicOrigin: 6
     property int cfg_MusicMode: 4
     property int cfg_MusicColor: 3
@@ -585,6 +587,27 @@ Kirigami.FormLayout {
         text: "Native low-latency audio capture (Cava fallback)"
         checked: root.cfg_MusicCapture
         onClicked: root.cfg_MusicCapture = checked
+    }
+    CheckBox {
+        id: musicBlastBox
+        visible: root.cfg_MusicReactive
+        text: "Loudness blast glow (no beat required)"
+        checked: root.cfg_MusicBlast
+        onClicked: root.cfg_MusicBlast = checked
+    }
+    Slider {
+        id: musicBlastThresholdSlider
+        Kirigami.FormData.label: "Blast threshold:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        from: 0.5
+        to: 0.99
+        stepSize: 0.01
+        value: root.cfg_MusicBlastThreshold
+        onMoved: root.cfg_MusicBlastThreshold = value
+    }
+    Label {
+        visible: musicBlastThresholdSlider.visible
+        text: Number(musicBlastThresholdSlider.value).toFixed(2)
     }
     ComboBox {
         id: musicPresetBox

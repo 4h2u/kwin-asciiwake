@@ -453,6 +453,19 @@ Item {
         if (JSON.parse(backend.readSaved()).MusicCapture !== true)
             throw new Error("saved native capture mismatch")
         root.set("MusicCapture", false)
+        if (settings.MusicBlast !== false || !musicBlastCheck.visible)
+            throw new Error("loudness blast default/visibility mismatch")
+        root.set("MusicBlast", true)
+        if (settings.MusicBlast !== true || !musicBlastThresholdField.visible)
+            throw new Error("loudness blast did not enable")
+        root.set("MusicBlastThreshold", 0.92)
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("loudness blast save failed")
+        var blastSaved = JSON.parse(backend.readSaved())
+        if (blastSaved.MusicBlast !== true || Math.abs(blastSaved.MusicBlastThreshold - 0.92) > 0.001)
+            throw new Error("saved loudness blast mismatch")
+        root.set("MusicBlast", false)
+        root.set("MusicBlastThreshold", 0.85)
         root.set("MusicColor1", "#010203")
         root.set("MusicColor2", "#040506")
         root.set("MusicColor3", "#070809")
@@ -1750,6 +1763,21 @@ Item {
                         text: "Native low-latency audio capture (Cava fallback)"
                         checked: settings.MusicCapture === true
                         onClicked: root.set("MusicCapture", !settings.MusicCapture)
+                    }
+                    Check {
+                        id: musicBlastCheck
+                        visible: settings.MusicReactive === true
+                        text: "Loudness blast glow (no beat required)"
+                        checked: settings.MusicBlast === true
+                        onClicked: root.set("MusicBlast", !settings.MusicBlast)
+                    }
+                    RealSlider {
+                        id: musicBlastThresholdField
+                        visible: settings.MusicReactive === true && settings.MusicBlast === true
+                        label: "Blast threshold"
+                        from: 0.5; to: 0.99; stepSize: 0.01
+                        value: settings.MusicBlastThreshold === undefined ? 0.85 : Number(settings.MusicBlastThreshold)
+                        onModified: root.set("MusicBlastThreshold", value)
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true

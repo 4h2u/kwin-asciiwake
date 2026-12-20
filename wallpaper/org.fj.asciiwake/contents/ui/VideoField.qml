@@ -66,6 +66,8 @@ Item {
     property real musicGradient: 1.0
     property real musicColorSensitivity: 1.0
     property real musicColorStrength: 1.0
+    property bool musicBlast: false
+    property real musicBlastThreshold: 0.85
     property real musicVibrationStrength: 1.0
     property real musicVibrateSpeed: 1.0
     property real musicRepelSway: 1.0
@@ -428,6 +430,8 @@ Item {
         property real musicGradient: root.musicGradient
         property real musicColorSensitivity: root.musicColorSensitivity
         property real musicColorStrength: root.musicColorStrength
+        property real musicBlastEnabled: root.musicBlast ? 1.0 : 0.0
+        property real musicBlastThreshold: root.musicBlastThreshold
         property real musicVibrationStrength: root.musicVibrationStrength
         property real musicVibrateSpeed: root.musicVibrateSpeed
         property real musicRepelSway: root.musicRepelSway
