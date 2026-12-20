@@ -647,6 +647,7 @@ async def audio_loop() -> None:
 
         async def publish(result: dict, beat: bool) -> None:
             nonlocal last_emit, pending_pulse
+            global AUDIO_BEAT
             pending_pulse = bool(beat) or pending_pulse
             now = time.monotonic()
             if not audio_emit_allowed(now, last_emit, pending_pulse):

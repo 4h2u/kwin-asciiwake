@@ -176,6 +176,12 @@ def test_set_covered_does_not_refresh_audio() -> None:
 
 
 def main() -> int:
+    # Regression: native publish() increments AUDIO_BEAT from a nested function;
+    # without the global declaration the first beat restarts the capture loop.
+    bridge_source = (Path(__file__).resolve().parent / "asciiwake_bridge.py").read_text()
+    native_loop = bridge_source[bridge_source.index("async def audio_loop"):]
+    publish = native_loop[native_loop.index("async def publish"):]
+    assert "global AUDIO_BEAT" in publish[:300]
     test_monitor_selection()
     test_covered_does_not_gate_audio()
     test_dead_task_recovers_without_new_client()
