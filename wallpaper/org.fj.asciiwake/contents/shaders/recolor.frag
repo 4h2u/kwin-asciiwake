@@ -54,7 +54,7 @@ layout(std140, binding = 0) uniform buf {
     float musicColorSensitivity;
     float musicColorStrength;
     float musicBlastEnabled;
-    float musicBlastThreshold;
+    float audioBlast;
     float musicVibrationStrength;
     float musicVibrateSpeed;
     float musicRepelSway;
@@ -230,15 +230,13 @@ float musicStrength(vec2 cell) {
     flicker = clamp(flicker, 0.15, 1.15);
     return atten * drive * flicker * clamp(musicColorStrength, 0.2, 2.5);
 }
-// Loudness-only glow: no beat/pulse input. While the shaped level is above
-// the threshold an outward ring and a hot core expand from the selected
-// music origin; audioTime supplies the motion even for sustained loud music.
+// Loudness-rise glow: no beat/pulse input. The QML envelope supplies a
+// short-lived rise drive; an outward ring and hot core expand from the
+// selected music origin, with audioTime supplying the motion.
 float loudnessBlast(vec2 cell) {
     if (musicBlastEnabled < 0.5 || musicActive < 0.5)
         return 0.0;
-    float threshold = clamp(musicBlastThreshold, 0.05, 0.99);
-    float level = clamp(audioLevel, 0.0, 1.0);
-    float drive = smoothstep(threshold, min(1.0, threshold + 0.08), level);
+    float drive = clamp(audioBlast, 0.0, 1.0);
     if (drive <= 0.0)
         return 0.0;
     float scale = max(1.0, max(grid.x, grid.y) * 0.72);

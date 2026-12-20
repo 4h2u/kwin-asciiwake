@@ -597,7 +597,7 @@ Kirigami.FormLayout {
     }
     Slider {
         id: musicBlastThresholdSlider
-        Kirigami.FormData.label: "Blast threshold:"
+        Kirigami.FormData.label: "Blast rise threshold:"
         visible: root.cfg_MusicReactive && root.cfg_MusicBlast
         from: 0.5
         to: 0.99

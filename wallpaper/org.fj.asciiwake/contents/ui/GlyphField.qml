@@ -696,6 +696,9 @@ Item {
     property real musicSmoothHigh: 0
     property real musicPulse: 0
     property real musicAge: 0
+    property real musicBlastDrive: 0
+    property real musicBlastBaseline: 0
+    property real musicBlastLastTrigger: 0
     property int musicBeatId: 0
     property real musicLastFrame: 0
     property real musicLastAudio: 0
@@ -713,6 +716,9 @@ Item {
         musicSmoothMid = 0
         musicSmoothHigh = 0
         musicPulse = 0
+        musicBlastDrive = 0
+        musicBlastBaseline = 0
+        musicBlastLastTrigger = 0
         musicLastFrame = 0
         musicLastAudio = 0
     }
@@ -755,6 +761,25 @@ Item {
         var shapedLow = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothLow)), exponent) * bassBoost)
         var shapedMid = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothMid)), exponent))
         var shapedHigh = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothHigh)), exponent))
+        var hadAudio = musicLastAudio > 0 && now - musicLastAudio <= 250
+        if (!hadAudio) {
+            musicBlastDrive = 0
+            musicBlastBaseline = shapedLevel
+        } else if (musicBlast) {
+            var blastThreshold = Math.max(0.5, Math.min(0.99, Number(musicBlastThreshold) || 0.61))
+            var baseline = Math.max(0.02, musicBlastBaseline)
+            var rise = shapedLevel > 0.08 ? (shapedLevel - baseline) / baseline : 0
+            if (rise >= blastThreshold && now - musicBlastLastTrigger >= 280) {
+                var power = Math.min(1, 0.55 + 0.45 * Math.min(1, rise / Math.max(0.1, blastThreshold * 2)))
+                musicBlastDrive = Math.max(musicBlastDrive, power)
+                musicBlastLastTrigger = now
+            }
+            var baselineAlpha = Math.max(0.02, Math.min(0.5, dt * 3.5))
+            musicBlastBaseline += (shapedLevel - baseline) * baselineAlpha
+        } else {
+            musicBlastDrive = 0
+            musicBlastBaseline = shapedLevel
+        }
         // One 8-bit level of deadband avoids redundant QML/uniform churn from
         // steady Cava values. Beat handling below is deliberately not gated.
         if (Math.abs(shapedLevel - musicLevel) > 1 / 255)
@@ -1125,6 +1150,7 @@ Item {
             root.musicLastFrame = now
             root.musicAge += dt
             root.musicPulse *= Math.exp(-dt * 4.5)
+            root.musicBlastDrive *= Math.exp(-dt * 3.2)
             if (root.musicLastAudio > 0 && now - root.musicLastAudio > 250) {
                 root.musicLevel = 0
                 root.musicLow = 0
@@ -1134,9 +1160,14 @@ Item {
                 root.musicSmoothLow = 0
                 root.musicSmoothMid = 0
                 root.musicSmoothHigh = 0
+                root.musicBlastDrive = 0
+                root.musicBlastBaseline = 0
+                root.musicBlastLastTrigger = 0
             }
             if (root.musicPulse < 0.01)
                 root.musicPulse = 0
+            if (root.musicBlastDrive < 0.01)
+                root.musicBlastDrive = 0
             if (!root.musicSignalActive) {
                 root.musicAge = 0
                 root.musicLastFrame = 0
@@ -1298,7 +1329,7 @@ Item {
         musicColorSensitivity: root.musicColorSensitivity
         musicColorStrength: root.musicColorStrength
         musicBlast: root.musicBlast
-        musicBlastThreshold: root.musicBlastThreshold
+        musicBlastDrive: root.musicBlastDrive
         musicVibrationStrength: root.musicVibrationStrength
         musicVibrateSpeed: root.musicVibrateSpeed
         musicRepelSway: root.musicRepelSway
@@ -1377,7 +1408,7 @@ Item {
         musicColorSensitivity: root.musicColorSensitivity
         musicColorStrength: root.musicColorStrength
         musicBlast: root.musicBlast
-        musicBlastThreshold: root.musicBlastThreshold
+        musicBlastDrive: root.musicBlastDrive
         musicVibrationStrength: root.musicVibrationStrength
         musicVibrateSpeed: root.musicVibrateSpeed
         musicRepelSway: root.musicRepelSway
