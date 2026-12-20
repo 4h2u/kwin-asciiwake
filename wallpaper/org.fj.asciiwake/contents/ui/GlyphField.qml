@@ -1186,7 +1186,9 @@ Item {
                 isFinite(Number(root.musicSmoothness))
                     ? Number(root.musicSmoothness) : 0.15))
             var releaseRate = 0.6 + (1.0 - smoothValue) * 2.5
-            root.musicPulse *= Math.exp(-dt * (smoothOn ? releaseRate : 4.5))
+            // Faster beat release keeps pulses visible without letting fast
+            // bass hits hold the Repel effect permanently high.
+            root.musicPulse *= Math.exp(-dt * (smoothOn ? releaseRate : 7.5))
             root.musicBlastDrive *= Math.exp(-dt * 2.5)
             if (root.musicLastAudio > 0 && now - root.musicLastAudio > 250) {
                 if (smoothOn) {
