@@ -680,8 +680,12 @@ async def audio_loop() -> None:
                             continue
                         bars, beat = parsed
                         result = analyzer.process_bars([value * 96.0 for value in bars])
-                        result.pop("beat", None)
-                        await publish(result, beat)
+                        # The Rust fast-onset helper catches sharp transients,
+                        # while the analyzer's spectral-flux detector catches
+                        # dense/continuous hardtekk patterns the helper misses.
+                        # Keep both so fast beats do not disappear.
+                        analyzer_beat = bool(result.pop("beat", False))
+                        await publish(result, beat or analyzer_beat)
                 except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError,
                         ValueError):
                     await broadcast({"audio": dict(AUDIO_ZERO)}, "music")
