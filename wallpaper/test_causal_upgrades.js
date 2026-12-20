@@ -38,6 +38,8 @@ const context = {
     musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
     musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
     musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
+    musicBlast: false, musicBlastThreshold: 0.61, musicBlastDrive: 0,
+    musicBlastBaseline: 0, musicBlastLastTrigger: 0,
 }
 vm.createContext(context)
 vm.runInContext(field.slice(start, end), context)
@@ -59,5 +61,28 @@ context.applyAudio({ level: 0.51, low: 0.51, mid: 0.51, high: 0.51,
                      pulse: true, beat: 7 })
 assert.strictEqual(context.musicBeatId, 7)
 assert.strictEqual(context.musicPulse, 1, "beat fidelity must bypass deadband")
+
+// Loudness blast trigger: one raw-level jump, not a slow ramp or sustained level.
+context.musicBlast = true
+context.musicBlastThreshold = 0.61
+context.musicBlastDrive = 0
+context.musicBlastBaseline = 0.1
+context.musicBlastLastTrigger = 0
+context.musicLastAudio = Date.now() - 50
+audio(0.8)
+assert.ok(context.musicBlastDrive > 0, "sudden +0.7 level jump must trigger blast")
+const driveAfterJump = context.musicBlastDrive
+context.musicLastAudio = Date.now() - 50
+audio(0.8)
+assert.ok(context.musicBlastDrive <= driveAfterJump, "sustained high level must not re-trigger")
+context.musicBlastDrive = 0
+context.musicBlastBaseline = 0.1
+context.musicBlastLastTrigger = 0
+context.musicLastAudio = Date.now() - 50
+for (var step = 1; step <= 10; ++step) {
+    context.musicLastAudio = Date.now() - 50
+    audio(Math.min(0.5, 0.1 + step * 0.04))
+}
+assert.strictEqual(context.musicBlastDrive, 0, "slow ramp must not trigger blast")
 
 console.log("Line-art bypass, exact hue math, Canvas batching and real audio deadband OK")

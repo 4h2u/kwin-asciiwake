@@ -1778,7 +1778,7 @@ Item {
                     RealSlider {
                         id: musicBlastThresholdField
                         visible: settings.MusicReactive === true && settings.MusicBlast === true
-                        label: "Blast rise threshold"
+                        label: "Blast jump threshold"
                         from: 0.5; to: 0.99; stepSize: 0.01
                         value: settings.MusicBlastThreshold === undefined ? 0.61 : Number(settings.MusicBlastThreshold)
                         onModified: root.set("MusicBlastThreshold", value)

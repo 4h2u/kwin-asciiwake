@@ -762,23 +762,25 @@ Item {
         var shapedMid = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothMid)), exponent))
         var shapedHigh = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothHigh)), exponent))
         var hadAudio = musicLastAudio > 0 && now - musicLastAudio <= 250
+        // Trigger on a sudden full-scale jump in the raw packet level, not on
+        // absolute loudness and not on the smoothed visual level. A slow ramp
+        // changes only a fraction per packet and must not fire the blast.
         if (!hadAudio) {
             musicBlastDrive = 0
-            musicBlastBaseline = shapedLevel
+            musicBlastBaseline = nextLevel
         } else if (musicBlast) {
             var blastThreshold = Math.max(0.5, Math.min(0.99, Number(musicBlastThreshold) || 0.61))
-            var baseline = Math.max(0.02, musicBlastBaseline)
-            var rise = shapedLevel > 0.08 ? (shapedLevel - baseline) / baseline : 0
-            if (rise >= blastThreshold && now - musicBlastLastTrigger >= 280) {
-                var power = Math.min(1, 0.55 + 0.45 * Math.min(1, rise / Math.max(0.1, blastThreshold * 2)))
+            var jump = nextLevel - musicBlastBaseline
+            if (nextLevel > 0.08 && jump >= blastThreshold
+                    && now - musicBlastLastTrigger >= 280) {
+                var power = Math.min(1, 0.55 + 0.45 * Math.min(1, jump / Math.max(0.1, blastThreshold * 2)))
                 musicBlastDrive = Math.max(musicBlastDrive, power)
                 musicBlastLastTrigger = now
             }
-            var baselineAlpha = Math.max(0.02, Math.min(0.5, dt * 3.5))
-            musicBlastBaseline += (shapedLevel - baseline) * baselineAlpha
+            musicBlastBaseline = nextLevel
         } else {
             musicBlastDrive = 0
-            musicBlastBaseline = shapedLevel
+            musicBlastBaseline = nextLevel
         }
         // One 8-bit level of deadband avoids redundant QML/uniform churn from
         // steady Cava values. Beat handling below is deliberately not gated.
