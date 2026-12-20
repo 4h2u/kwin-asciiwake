@@ -165,6 +165,7 @@ fi
 
 # Wallpaper, script, or effect QML only. The running compositor stays.
 if [[ "$need_wall" -eq 1 || "$need_bridge" -eq 1 ]]; then
+  ensure_system_dependencies || exit 1
   if ! ensure_cava; then
     echo "cava is required for music reactivity; install it and run the update again" >&2
     exit 1

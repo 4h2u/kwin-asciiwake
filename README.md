@@ -118,7 +118,7 @@ Enable **Music reactive (system output)** in the Music section. The bridge reads
 
 **Pause under windows** is enabled by default. The KWin script checks the active normal window on the current desktop against `clientArea(FullScreenArea, activeScreen, currentDesktop)`, so maximized, borderless, and fullscreen-like windows pause music even when KWin does not set `fullScreen`. Smaller windows do not count. This is separate from cursor-over-window coverage and does not pause video playback. Turning the option off resumes music promptly; an actual fullscreen window still pauses regardless.
 
-**Native capture** is an optional, user-local PipeWire capture helper (`MusicCapture`, default off). It requests a 32-sample graph latency and sends fixed 140-byte frames (32 bars + beat + timestamp) from the default output monitor, never a microphone. Its beat path combines a sliding 512-sample energy onset evaluated every 64 samples with the helper's spectral-flux beat, so dense hardtekk patterns are not lost; the bridge additionally ORs in the Python `AudioAnalyzer` beat. Output is written by a lock-free writer outside the PipeWire callback. The bridge falls back to Cava automatically when the helper is missing, exits, or is disabled; Cava remains the default. Building it requires `rustc`, `cc`, and the PipeWire development headers; the installer builds it under `~/.local` when available and skips it otherwise. The helper follows the default sink and is paused by the same music pause gates.
+**Native capture** is an optional, user-local PipeWire capture helper (`MusicCapture`, default off). It requests a 32-sample graph latency and sends fixed 140-byte frames (32 bars + beat + timestamp) from the default output monitor, never a microphone. Its beat path combines a sliding 512-sample energy onset evaluated every 64 samples with the helper's spectral-flux beat, so dense hardtekk patterns are not lost; the bridge additionally ORs in the Python `AudioAnalyzer` beat. Output is written by a lock-free writer outside the PipeWire callback. The bridge falls back to Cava automatically when the helper is missing, exits, or is disabled; Cava remains the default. Building it requires `rustc`, `cc`, and the PipeWire development headers; the Arch/EndeavourOS installer installs those packages automatically and builds it under `~/.local` (if the build still fails, Cava fallback stays). The helper follows the default sink and is paused by the same music pause gates.
 
 **Loudness fire** (`MusicBlast`, default on) reacts to a **sudden relative loudness jump** in the **mid/voice band** (`audio.mid`), not on absolute volume and not on a slow ramp. Bass and high percussion therefore do not trigger it on their own; if mid is absent the trigger falls back to the unsaturated raw RMS (`levelRaw`). **Difference to Base Tone Strength** (`MusicBlastThreshold`, default 0.61) means a +61 % rise relative to the previous packet (0.1–0.99); it also requires a real onset (`level ≥ 0.18`, absolute mid rise `≥ 0.05`) and a 300 ms warm-up after a cold start, so quiet noise/start artifacts cannot trigger it. **Base Tone Strength** (`MusicBlastBase`, default 0.12, 0–0.5) requires both the previous and current mid level to be above the base tone, so silence/noise-to-tone transitions do not trigger. The fire envelope is triggered by this jump and decays independently of beat/pulse. Animated glyph flames extend outward from the bright figure contour into the black (for example the angel's wings/dress). The visible fire is rendered from the active glyph atlas, not as filled pixel cells. The **Flame gradient** (`MusicBlastFlameGradient`, 0–1, default 0.6) controls reach/falloff; **Flame colors** (`MusicBlastFlameColor1` ember `#ff2e05`, `MusicBlastFlameColor2` hot `#ffa82e`, `MusicBlastFlameColor3` core `#fff2c7`) are blended by heat. There is no additive ring/core glow; deep black interior and the rest of the background stay black. It is shader-only and works with every music color mode (including Off).
 
@@ -245,7 +245,20 @@ Plasma 6. The wallpaper plugin needs a Plasma 6 session. The installer prefers `
 
 Already part of that session: `kwin`, plasmashell, and a user systemd instance.
 
-Build, once:
+On Arch/EndeavourOS, `install.sh` installs all missing build, runtime and
+native-helper packages automatically through `pacman` (using `sudo` or `doas`):
+`cmake`, `ninja`, `extra-cmake-modules`, `git`, `patchelf`, `python`,
+`plasma-wayland-protocols`, `wayland-protocols`, `vulkan-headers`,
+`qt6-websockets`, `qt6-tools`, `imagemagick`, `cava`, `rust`, `gcc`, `binutils`,
+`pkgconf`, `libpipewire`, and `pipewire`. The project itself still stays under
+`~/.local`; only the package manager touches `/usr`.
+
+`install.sh --dry-run` prints missing packages without installing them.
+`install.sh --skip-deps` skips automatic package installation and leaves the
+manual checks in charge. On other distributions the installer reports the
+missing tools and package list instead of guessing package names.
+
+Manual package reference for non-Arch systems / `--skip-deps`:
 
 ```bash
 sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf \
@@ -254,13 +267,12 @@ sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf \
 
 The KWin headers come with the `kwin` package. `vulkan-headers` is required by the KWin CMake build even though this patch does not use Vulkan.
 
-Runtime, for the wallpaper and the pointer bridge:
+Runtime, for the wallpaper, pointer bridge and native helper:
 
 ```bash
-sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick
+sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick cava \
+  rust gcc binutils pkgconf libpipewire pipewire
 ```
-
-`cava` is required for music reactivity. `install.sh` installs it automatically when it is missing (using the system package manager); the manual update path checks it too.
 
 `qt6-websockets` is the QML `WebSocket` the wallpaper uses; the installer checks the Arch package, `pkg-config`, and Qt's QML installation directories. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs the version ranges in `requirements.txt` with pip; it does not install Python packages into `/usr`. The bridge listens on loopback and refuses browser `Origin` headers. See [SECURITY.md](SECURITY.md). This needs network access on the first install (like the KWin source build).
 

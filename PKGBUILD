@@ -10,10 +10,11 @@ pkgdesc='User-local KWin alpha patch and ASCII wake installer (does not replace 
 arch=('any')
 url='https://github.com/4h2u/kwin-asciiwake'
 license=('GPL-2.0-or-later')
-depends=('kwin' 'bash' 'cmake' 'ninja' 'extra-cmake-modules' 'git' 'patchelf' 'qt6-tools')
-optdepends=('plasma-wayland-protocols: rebuild against the installed kwin'
-            'wayland-protocols: rebuild against the installed kwin'
-            'noto-fonts-cjk: Kanji, Katakana and Hiragana glyph sets')
+depends=('kwin' 'bash' 'cmake' 'ninja' 'extra-cmake-modules' 'git' 'patchelf'
+         'python' 'plasma-wayland-protocols' 'wayland-protocols' 'vulkan-headers'
+         'qt6-websockets' 'qt6-tools' 'imagemagick' 'cava'
+         'rust' 'gcc' 'binutils' 'pkgconf' 'libpipewire' 'pipewire')
+optdepends=('noto-fonts-cjk: Kanji, Katakana and Hiragana glyph sets')
 provides=()
 conflicts=()
 install=kwin-asciiwake.install

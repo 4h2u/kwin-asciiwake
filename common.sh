@@ -114,9 +114,9 @@ ensure_cava() {
   local elevate=()
   if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
     if command -v sudo >/dev/null 2>&1; then
-      elevate=(sudo)
+      elevate=("$(command -v sudo)")
     elif command -v doas >/dev/null 2>&1; then
-      elevate=(doas)
+      elevate=("$(command -v doas)")
     else
       echo "cava is missing and neither sudo nor doas is available to install it" >&2
       return 1
@@ -149,6 +149,79 @@ ensure_cava() {
   fi
   if ! command -v cava >/dev/null 2>&1; then
     echo "cava is still not available after installation" >&2
+    return 1
+  fi
+}
+
+# Install all system packages needed for the KWin build, wallpaper runtime and
+# the native PipeWire helper. The project itself still stays under ~/.local;
+# only the distro package manager touches /usr. Arch/EndeavourOS (pacman) are
+# the tested target; other package managers keep the manual instructions.
+ensure_system_dependencies() {
+  local dry_run="${1:-0}"
+  if ! command -v pacman >/dev/null 2>&1; then
+    local missing=()
+    command -v cmake >/dev/null 2>&1 || missing+=(cmake)
+    command -v ninja >/dev/null 2>&1 || missing+=(ninja)
+    command -v git >/dev/null 2>&1 || missing+=(git)
+    command -v patchelf >/dev/null 2>&1 || missing+=(patchelf)
+    command -v python3 >/dev/null 2>&1 || missing+=(python3)
+    command -v rustc >/dev/null 2>&1 || missing+=(rustc)
+    command -v cc >/dev/null 2>&1 || missing+=(cc)
+    command -v pkg-config >/dev/null 2>&1 || missing+=(pkg-config)
+    command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1 || missing+=(imagemagick)
+    command -v qdbus6 >/dev/null 2>&1 || missing+=(qdbus6)
+    if ! qt6_websockets_available; then missing+=(Qt6WebSockets); fi
+    if ! command -v cava >/dev/null 2>&1; then missing+=(cava); fi
+    if [[ ${#missing[@]} -gt 0 ]]; then
+      echo "Automatic dependency install is implemented for pacman (Arch/EndeavourOS)." >&2
+      echo "Missing system dependencies: ${missing[*]}" >&2
+      echo "Install CMake, Ninja, extra-cmake-modules, Git, patchelf, Python 3, Rust, C compiler," >&2
+      echo "PipeWire headers, Qt6 WebSockets, Qt6 tools (qdbus6), ImageMagick and Cava" >&2
+      echo "with your package manager, then rerun install.sh." >&2
+      return 1
+    fi
+    return 0
+  fi
+
+  local -a packages=(
+    cmake ninja extra-cmake-modules git patchelf python
+    plasma-wayland-protocols wayland-protocols vulkan-headers
+    qt6-websockets qt6-tools imagemagick cava
+    rust gcc binutils pkgconf libpipewire pipewire
+  )
+  local -a missing=()
+  local -a elevate=()
+  local pkg
+  local pacman_bin
+  pacman_bin="$(command -v pacman)"
+  for pkg in "${packages[@]}"; do
+    if ! "$pacman_bin" -Q "$pkg" >/dev/null 2>&1; then
+      missing+=("$pkg")
+    fi
+  done
+  if [[ ${#missing[@]} -eq 0 ]]; then
+    echo "System dependencies already installed."
+    return 0
+  fi
+  echo "Missing system dependencies: ${missing[*]}" >&2
+  echo "Installing them with pacman (the installer itself still only writes to ~/.local)..." >&2
+  if [[ "$dry_run" == "1" || "$dry_run" == "--dry-run" ]]; then
+    echo "dry-run: would run: ${elevate[*]:-sudo} $pacman_bin -S --needed --noconfirm ${missing[*]}"
+    return 0
+  fi
+  if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
+    if command -v sudo >/dev/null 2>&1; then
+      elevate=("$(command -v sudo)")
+    elif command -v doas >/dev/null 2>&1; then
+      elevate=("$(command -v doas)")
+    else
+      echo "missing packages and neither sudo nor doas is available; install them manually" >&2
+      return 1
+    fi
+  fi
+  if ! "${elevate[@]}" "$pacman_bin" -S --needed --noconfirm "${missing[@]}"; then
+    echo "could not install the missing system packages with pacman" >&2
     return 1
   fi
 }

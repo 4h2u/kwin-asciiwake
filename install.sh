@@ -8,9 +8,10 @@ source "$ROOT/common.sh"
 DRY=0
 REBUILD=0
 ENABLE=1
+SKIP_DEPS=0
 usage() {
   cat <<'EOF'
-usage: install.sh [--dry-run] [--rebuild] [--no-enable]
+usage: install.sh [--dry-run] [--rebuild] [--no-enable] [--skip-deps]
 
 Builds the patched libkwin and asciiwakeclick under ~/.local only, and installs
 the launcher, the systemd drop-in, and the hash marker. It does not restart
@@ -19,6 +20,7 @@ KWin. Log out and back in afterwards.
   --dry-run    print the plan, write nothing
   --rebuild    rebuild libkwin even when the version and hash already match
   --no-enable  do not touch kwinrc
+  --skip-deps  do not install missing system packages automatically
 EOF
 }
 
@@ -27,6 +29,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY=1 ;;
     --rebuild) REBUILD=1 ;;
     --no-enable) ENABLE=0 ;;
+    --skip-deps) SKIP_DEPS=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -72,15 +75,22 @@ fi
 echo "Wallpaper org.fj.asciiwake -> ~/.local/share/plasma/wallpapers"
 
 if [[ "$DRY" -eq 1 ]]; then
+  if [[ "$SKIP_DEPS" -eq 0 ]]; then
+    ensure_system_dependencies --dry-run || true
+  fi
   echo "dry-run: nothing written"
   exit 0
 fi
 
-for cmd in cmake ninja git patchelf python3; do
+if [[ "$SKIP_DEPS" -eq 0 ]]; then
+  ensure_system_dependencies
+fi
+
+for cmd in cmake ninja git patchelf python3 rustc cc ar pkg-config; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "missing: $cmd" >&2
     if command -v pacman >/dev/null 2>&1; then
-      echo "pacman -S --needed cmake ninja extra-cmake-modules git patchelf python plasma-wayland-protocols wayland-protocols vulkan-headers" >&2
+      echo "sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf python plasma-wayland-protocols wayland-protocols vulkan-headers rust gcc binutils pkgconf libpipewire pipewire" >&2
     else
       echo "install CMake, Ninja, Git, patchelf, Python 3, extra-cmake-modules and Wayland protocol headers with your package manager" >&2
     fi
@@ -91,6 +101,15 @@ missing=0
 if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
   echo "missing: imagemagick" >&2
   missing=1
+fi
+if ! pkg-config --exists libpipewire-0.3; then
+  echo "missing: PipeWire development headers (libpipewire-0.3)" >&2
+  if command -v pacman >/dev/null 2>&1; then
+    echo "sudo pacman -S --needed libpipewire pipewire" >&2
+  else
+    echo "install the PipeWire development headers with your package manager" >&2
+  fi
+  exit 1
 fi
 if ! qt6_websockets_available; then
   echo "missing: Qt6 WebSockets (QML module QtWebSockets)" >&2
