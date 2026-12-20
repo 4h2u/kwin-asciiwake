@@ -2,6 +2,22 @@
 # Shared paths. Source this file, do not run it.
 # The greeter loads libkwin and effect plugins from /usr. Nothing may land there.
 
+trusted_binary() {
+  local name="$1" path mode
+  for path in "/usr/bin/$name" "/usr/sbin/$name" "/bin/$name" "/sbin/$name"; do
+    [[ -f "$path" && ! -L "$path" && -x "$path" ]] || continue
+    [[ "$(/usr/bin/stat -c '%u' -- "$path" 2>/dev/null)" == "0" ]] || continue
+    mode="$(/usr/bin/stat -c '%a' -- "$path" 2>/dev/null || true)"
+    [[ -n "$mode" ]] || continue
+    if (( 8#$mode & 8#022 )); then
+      continue
+    fi
+    printf '%s\n' "$path"
+    return 0
+  done
+  return 1
+}
+
 # Print a safe upstream KWin version, without epoch or package revision.
 normalize_kwin_version() {
   local raw="${1##*:}"
@@ -14,9 +30,9 @@ normalize_kwin_version() {
 }
 
 kwin_version() {
-  local ver="" raw="" candidate base dir
-  if command -v pacman >/dev/null 2>&1; then
-    raw="$(pacman -Q kwin 2>/dev/null | awk 'NR==1 {print $2; exit}' || true)"
+  local ver="" raw="" candidate base dir pacman_bin
+  if pacman_bin="$(trusted_binary pacman)"; then
+    raw="$("$pacman_bin" -Q kwin 2>/dev/null | awk 'NR==1 {print $2; exit}' || true)"
     ver="$(normalize_kwin_version "$raw" || true)"
   fi
   if [[ -z "$ver" ]] && command -v kwin_wayland >/dev/null 2>&1; then
@@ -53,8 +69,11 @@ kwin_version() {
 }
 
 qt6_websockets_available() {
-  if command -v pacman >/dev/null 2>&1 && pacman -Q qt6-websockets >/dev/null 2>&1; then
-    return 0
+  local pacman_bin
+  if pacman_bin="$(trusted_binary pacman)"; then
+    if "$pacman_bin" -Q qt6-websockets >/dev/null 2>&1; then
+      return 0
+    fi
   fi
   if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists Qt6WebSockets >/dev/null 2>&1; then
     return 0
@@ -95,10 +114,17 @@ refuse_prefix() {
 }
 
 refuse_dest() {
-  local dest="$1"
+  local dest="$1" canon
+  canon="$(realpath -m "$dest" 2>/dev/null || true)"
   case "$dest" in
     /usr|/usr/*|/usr/local|/usr/local/*)
       echo "Destination $dest is under /usr — refused (greeter)." >&2
+      return 2
+      ;;
+  esac
+  case "$canon" in
+    /usr|/usr/*|/usr/local|/usr/local/*)
+      echo "Destination $dest resolves to $canon under /usr — refused (greeter)." >&2
       return 2
       ;;
   esac
@@ -113,33 +139,35 @@ ensure_cava() {
   fi
   local elevate=()
   if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
-    if command -v sudo >/dev/null 2>&1; then
-      elevate=("$(command -v sudo)")
-    elif command -v doas >/dev/null 2>&1; then
-      elevate=("$(command -v doas)")
+    local sudo_bin doas_bin
+    if sudo_bin="$(trusted_binary sudo)"; then
+      elevate=("$sudo_bin")
+    elif doas_bin="$(trusted_binary doas)"; then
+      elevate=("$doas_bin")
     else
       echo "cava is missing and neither sudo nor doas is available to install it" >&2
       return 1
     fi
   fi
   echo "cava is missing; installing it for music reactivity..." >&2
-  if command -v pacman >/dev/null 2>&1; then
-    if ! "${elevate[@]}" pacman -S --needed --noconfirm cava; then
+  local pm
+  if pm="$(trusted_binary pacman)"; then
+    if ! "${elevate[@]}" "$pm" -S --needed --noconfirm cava; then
       echo "could not install cava with pacman" >&2
       return 1
     fi
-  elif command -v apt-get >/dev/null 2>&1; then
-    if ! "${elevate[@]}" apt-get update -qq || ! "${elevate[@]}" apt-get install -y cava; then
+  elif pm="$(trusted_binary apt-get)"; then
+    if ! "${elevate[@]}" "$pm" update -qq || ! "${elevate[@]}" "$pm" install -y cava; then
       echo "could not install cava with apt-get" >&2
       return 1
     fi
-  elif command -v dnf >/dev/null 2>&1; then
-    if ! "${elevate[@]}" dnf install -y cava; then
+  elif pm="$(trusted_binary dnf)"; then
+    if ! "${elevate[@]}" "$pm" install -y cava; then
       echo "could not install cava with dnf" >&2
       return 1
     fi
-  elif command -v zypper >/dev/null 2>&1; then
-    if ! "${elevate[@]}" zypper --non-interactive install cava; then
+  elif pm="$(trusted_binary zypper)"; then
+    if ! "${elevate[@]}" "$pm" --non-interactive install cava; then
       echo "could not install cava with zypper" >&2
       return 1
     fi
@@ -159,7 +187,8 @@ ensure_cava() {
 # the tested target; other package managers keep the manual instructions.
 ensure_system_dependencies() {
   local dry_run="${1:-0}"
-  if ! command -v pacman >/dev/null 2>&1; then
+  local pacman_bin
+  if ! pacman_bin="$(trusted_binary pacman)"; then
     local missing=()
     command -v cmake >/dev/null 2>&1 || missing+=(cmake)
     command -v ninja >/dev/null 2>&1 || missing+=(ninja)
@@ -193,8 +222,6 @@ ensure_system_dependencies() {
   local -a missing=()
   local -a elevate=()
   local pkg
-  local pacman_bin
-  pacman_bin="$(command -v pacman)"
   for pkg in "${packages[@]}"; do
     if ! "$pacman_bin" -Q "$pkg" >/dev/null 2>&1; then
       missing+=("$pkg")
@@ -211,10 +238,11 @@ ensure_system_dependencies() {
     return 0
   fi
   if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
-    if command -v sudo >/dev/null 2>&1; then
-      elevate=("$(command -v sudo)")
-    elif command -v doas >/dev/null 2>&1; then
-      elevate=("$(command -v doas)")
+    local sudo_bin doas_bin
+    if sudo_bin="$(trusted_binary sudo)"; then
+      elevate=("$sudo_bin")
+    elif doas_bin="$(trusted_binary doas)"; then
+      elevate=("$doas_bin")
     else
       echo "missing packages and neither sudo nor doas is available; install them manually" >&2
       return 1
