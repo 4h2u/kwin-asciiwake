@@ -255,27 +255,6 @@ vec3 loudnessBlastColor() {
     // regular music light, but still respects the user's palette.
     return mix(musicColor4.rgb, vec3(1.0), 0.55);
 }
-// Border fire: flame tongues along the four screen edges, driven by the same
-// loudness-rise envelope as the blast. No beat, texture or loop; the ink
-// masks at the call sites keep black backgrounds and empty cells black.
-float edgeFire(vec2 cellIndex) {
-    if (musicBlastEnabled < 0.5 || musicActive < 0.5)
-        return 0.0;
-    float drive = clamp(audioBlast, 0.0, 1.0);
-    if (drive <= 0.0)
-        return 0.0;
-    vec2 uv = qt_TexCoord0;
-    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    float h = fract(fastSin(dot(cellIndex, vec2(12.9898, 78.233))) * 43758.5453);
-    float lick = 0.5 + 0.5 * fastSin(uv.x * 57.0 + uv.y * 43.0
-                                     + audioTime * 9.0 + h * 6.283185);
-    float height = 0.035 + 0.070 * lick;
-    float body = fastExpNeg(edge / height);
-    float core = fastExpNeg(edge / (height * 0.35));
-    float flicker = 0.72 + 0.28 * fastSin(audioTime * 17.0 + h * 6.283185
-                                         + cellIndex.y * 0.2);
-    return drive * (0.85 * body + 0.65 * core) * flicker;
-}
 vec3 edgeFireColor(float heat) {
     vec3 ember = vec3(1.0, 0.18, 0.02);
     vec3 hot = vec3(1.0, 0.66, 0.18);
@@ -305,6 +284,31 @@ float cellLuma(vec2 src) {
         return 0.0;
     vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
     return dot(col, vec3(0.299, 0.587, 0.114));
+}
+// Figure-edge fire: flame tongues on black cells touching the bright contour
+// of the rendered figure, driven by the same loudness-rise envelope as the
+// blast. No beat, no loop; the luma mask keeps the black interior untouched.
+float edgeFire(vec2 cellIndex) {
+    if (musicBlastEnabled < 0.5 || musicActive < 0.5)
+        return 0.0;
+    float drive = clamp(audioBlast, 0.0, 1.0);
+    if (drive <= 0.0)
+        return 0.0;
+    float c = cellLuma(cellIndex);
+    float n = max(max(cellLuma(cellIndex + vec2(1.0, 0.0)),
+                      cellLuma(cellIndex - vec2(1.0, 0.0))),
+                  max(cellLuma(cellIndex + vec2(0.0, 1.0)),
+                      cellLuma(cellIndex - vec2(0.0, 1.0))));
+    float blackSide = (1.0 - smoothstep(0.03, 0.18, c))
+                    * smoothstep(0.06, 0.30, n);
+    if (blackSide <= 0.0)
+        return 0.0;
+    float h = fract(fastSin(dot(cellIndex, vec2(12.9898, 78.233))) * 43758.5453);
+    float lick = 0.5 + 0.5 * fastSin(cellIndex.x * 0.9 + cellIndex.y * 0.5
+                                     + audioTime * 9.0 + h * 6.283185);
+    float flicker = 0.72 + 0.28 * fastSin(audioTime * 17.0 + h * 6.283185
+                                         + cellIndex.y * 0.2);
+    return drive * blackSide * (0.55 + 0.45 * lick) * flicker;
 }
 float atlasInkLocal(vec2 local, float luma, vec2 src) {
     float levels = max(atlasLevels, 2.0);
@@ -657,8 +661,8 @@ void main() {
                       0.0, 1.0);
     }
     if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
-        // Fire deliberately burns on the black background at the screen edges;
-        // the interior still keeps its original black cells.
+        // Fire burns on black cells touching the figure contour; deep black
+        // interior/background cells still keep their original black.
         float fire = edgeFire(cellIndex);
         ascii = clamp(ascii + edgeFireColor(fire) * fire * 1.55, 0.0, 1.0);
     }
