@@ -19,7 +19,7 @@ assert.ok(start >= 0 && end > start && radiusStart >= 0 && radiusEnd > radiusSta
 let now = 1000
 const context = {
     Math, Number, isFinite, Date: { now: () => now },
-    musicReactive: true, musicSmoothness: 1,
+    musicReactive: true, musicSmooth: true, musicSmoothness: 1,
     musicWritesBlocked: () => false,
     musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
     musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,

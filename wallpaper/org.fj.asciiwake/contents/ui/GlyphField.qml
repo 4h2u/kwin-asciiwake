@@ -155,8 +155,8 @@ Item {
         var pulse = Math.max(0, Math.min(1, (Number(pulseValue) || 0) * sens))
         var power = Math.max(0.2, Math.min(2.5, Number(powerValue) || 1.0))
         var intensity = (Number(modeValue) > 0
-            ? 0.035 + 0.20 * level + 0.12 * low + 0.60 * pulse
-            : 0.06 + 0.24 * level + 0.18 * low + 0.34 * pulse) * power
+            ? 0.035 + 0.22 * level + 0.30 * low + 0.65 * pulse
+            : 0.06 + 0.26 * level + 0.34 * low + 0.38 * pulse) * power
         // Shader offsets are clamped to one JS unit and then use the fixed
         // displaceScale=3. Round the actual maximum reach up, capped at 3.
         return Math.max(1, Math.min(3, Math.ceil(Math.min(1, intensity) * 3)))
