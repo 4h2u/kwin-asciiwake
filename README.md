@@ -27,7 +27,7 @@ Interactive colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin pat
 |---|---|
 | ![ASCII Wake settings](docs/screenshots/ascii-wake-settings.jpg) | ![ASCII Wake performance](docs/screenshots/ascii-wake-performance.jpg) |
 
-## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human have reading this ig its just an in depth description of all the stuff and not necessary
+## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
 ## 🌸 What it does
 
