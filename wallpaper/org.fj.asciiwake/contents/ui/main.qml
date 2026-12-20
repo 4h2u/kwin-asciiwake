@@ -616,6 +616,7 @@ WallpaperItem {
         musicBlastThreshold: { root.configEpoch; return root.clampMusicBlastThreshold(root.configuration.MusicBlastThreshold) }
         musicBlastFlameGradient: { root.configEpoch; return root.clampMusicBlastFlameGradient(root.configuration.MusicBlastFlameGradient) }
         musicBlastBase: { root.configEpoch; return root.clampMusicBlastBase(root.configuration.MusicBlastBase) }
+        musicSmooth: { root.configEpoch; return root.configuration.MusicSmooth !== false }
         musicBlastFlameColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicBlastFlameColor1, "#ff2e05")

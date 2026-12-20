@@ -462,6 +462,8 @@ Item {
             throw new Error("flame gradient default mismatch")
         if (Math.abs(Number(settings.MusicBlastBase) - 0.12) > 0.001)
             throw new Error("blast base default mismatch")
+        if (settings.MusicSmooth !== true || !musicSmoothCheck.visible)
+            throw new Error("smooth audio default/visibility mismatch")
         if (settings.MusicBlastFlameColor1 !== "#ff2e05"
                 || settings.MusicBlastFlameColor2 !== "#ffa82e"
                 || settings.MusicBlastFlameColor3 !== "#fff2c7")
@@ -1806,6 +1808,13 @@ Item {
                         from: 0.0; to: 0.5; stepSize: 0.01
                         value: settings.MusicBlastBase === undefined ? 0.12 : Number(settings.MusicBlastBase)
                         onModified: root.set("MusicBlastBase", value)
+                    }
+                    Check {
+                        id: musicSmoothCheck
+                        visible: settings.MusicReactive === true
+                        text: "Smooth audio visualization"
+                        checked: settings.MusicSmooth !== false
+                        onClicked: root.set("MusicSmooth", !settings.MusicSmooth)
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true && settings.MusicBlast === true

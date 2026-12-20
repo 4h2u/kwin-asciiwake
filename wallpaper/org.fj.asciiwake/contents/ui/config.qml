@@ -32,6 +32,7 @@ Kirigami.FormLayout {
     property real cfg_MusicBlastThreshold: 0.61
     property real cfg_MusicBlastFlameGradient: 0.6
     property real cfg_MusicBlastBase: 0.12
+    property bool cfg_MusicSmooth: true
     property string cfg_MusicBlastFlameColor1: "#ff2e05"
     property string cfg_MusicBlastFlameColor2: "#ffa82e"
     property string cfg_MusicBlastFlameColor3: "#fff2c7"
@@ -637,6 +638,13 @@ Kirigami.FormLayout {
     Label {
         visible: musicBlastBaseSlider.visible
         text: Number(musicBlastBaseSlider.value).toFixed(2)
+    }
+    CheckBox {
+        id: musicSmoothBox
+        text: "Smooth audio visualization"
+        visible: root.cfg_MusicReactive
+        checked: root.cfg_MusicSmooth
+        onClicked: root.cfg_MusicSmooth = checked
     }
     RowLayout {
         Kirigami.FormData.label: "Flame colors:"

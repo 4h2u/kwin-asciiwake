@@ -47,6 +47,7 @@ def main() -> int:
     assert DEFAULTS["MusicBlastThreshold"] == 0.61
     assert DEFAULTS["MusicBlastFlameGradient"] == 0.6
     assert DEFAULTS["MusicBlastBase"] == 0.12
+    assert DEFAULTS["MusicSmooth"] is True
     assert DEFAULTS["MusicBlastFlameColor1"] == "#ff2e05"
     assert DEFAULTS["MusicBlastFlameColor2"] == "#ffa82e"
     assert DEFAULTS["MusicBlastFlameColor3"] == "#fff2c7"

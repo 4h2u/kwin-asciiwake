@@ -668,6 +668,7 @@ Item {
     property real musicBlastThreshold: 0.61
     property real musicBlastFlameGradient: 0.6
     property real musicBlastBase: 0.12
+    property bool musicSmooth: true
     property color musicBlastFlameColor1: "#ff2e05"
     property color musicBlastFlameColor2: "#ffa82e"
     property color musicBlastFlameColor3: "#fff2c7"
@@ -781,7 +782,6 @@ Item {
         // loudness and not on the smoothed visual level. A slow ramp changes
         // only a fraction per packet and must not fire the blast.
         if (!hadAudio) {
-            musicBlastDrive = 0
             musicBlastBaseline = nextBlastLevel
             musicBlastWarmupUntil = now + 300
         } else if (musicBlast) {
@@ -1180,22 +1180,50 @@ Item {
                 : Math.min(cap, interval / 1000)
             root.musicLastFrame = now
             root.musicAge += dt
-            root.musicPulse *= Math.exp(-dt * 4.5)
+            var smoothOn = root.musicSmooth !== false
+            var smoothValue = Math.max(0.0, Math.min(1.0,
+                isFinite(Number(root.musicSmoothness))
+                    ? Number(root.musicSmoothness) : 0.15))
+            var releaseRate = 0.6 + (1.0 - smoothValue) * 2.5
+            root.musicPulse *= Math.exp(-dt * (smoothOn ? releaseRate : 4.5))
             root.musicBlastDrive *= Math.exp(-dt * 2.5)
             if (root.musicLastAudio > 0 && now - root.musicLastAudio > 250) {
-                root.musicLevel = 0
-                root.musicLow = 0
-                root.musicMid = 0
-                root.musicHigh = 0
-                root.musicSmoothLevel = 0
-                root.musicSmoothLow = 0
-                root.musicSmoothMid = 0
-                root.musicSmoothHigh = 0
+                if (smoothOn) {
+                    var decay = Math.exp(-dt * releaseRate)
+                    root.musicLevel *= decay
+                    root.musicLow *= decay
+                    root.musicMid *= decay
+                    root.musicHigh *= decay
+                    root.musicSmoothLevel *= decay
+                    root.musicSmoothLow *= decay
+                    root.musicSmoothMid *= decay
+                    root.musicSmoothHigh *= decay
+                } else {
+                    root.musicLevel = 0
+                    root.musicLow = 0
+                    root.musicMid = 0
+                    root.musicHigh = 0
+                    root.musicSmoothLevel = 0
+                    root.musicSmoothLow = 0
+                    root.musicSmoothMid = 0
+                    root.musicSmoothHigh = 0
+                    root.musicPulse = 0
+                }
+                // Fire is deliberately not held by the global audio fade:
+                // when the audio is gone, the flames cut off.
                 root.musicBlastDrive = 0
                 root.musicBlastBaseline = 0
                 root.musicBlastLastTrigger = 0
                 root.musicBlastWarmupUntil = 0
             }
+            if (root.musicLevel < 0.005)
+                root.musicLevel = 0
+            if (root.musicLow < 0.005)
+                root.musicLow = 0
+            if (root.musicMid < 0.005)
+                root.musicMid = 0
+            if (root.musicHigh < 0.005)
+                root.musicHigh = 0
             if (root.musicPulse < 0.01)
                 root.musicPulse = 0
             if (root.musicBlastDrive < 0.01)

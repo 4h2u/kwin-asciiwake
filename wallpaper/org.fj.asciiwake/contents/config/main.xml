@@ -162,6 +162,10 @@
       <label>Base tone strength</label>
       <default>0.12</default>
     </entry>
+    <entry name="MusicSmooth" type="Bool">
+      <label>Smooth audio visualization</label>
+      <default>true</default>
+    </entry>
     <entry name="MusicBlastFlameColor1" type="String"><default>#ff2e05</default></entry>
     <entry name="MusicBlastFlameColor2" type="String"><default>#ffa82e</default></entry>
     <entry name="MusicBlastFlameColor3" type="String"><default>#fff2c7</default></entry>

@@ -39,6 +39,7 @@ DEFAULTS = {
     'MusicPauseUnderWindows': True, 'MusicCapture': False,
     'MusicBlast': True, 'MusicBlastThreshold': 0.61, 'MusicBlastFlameGradient': 0.6,
     'MusicBlastBase': 0.12,
+    'MusicSmooth': True,
     'MusicBlastFlameColor1': '#ff2e05',
     'MusicBlastFlameColor2': '#ffa82e',
     'MusicBlastFlameColor3': '#fff2c7',
