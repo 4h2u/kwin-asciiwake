@@ -302,7 +302,7 @@ float edgeFire(vec2 cellIndex) {
     if (best > 3.2)
         return 0.0;
     float gradient = clamp(musicBlastFlameGradient, 0.0, 1.0);
-    float reach = mix(1.15, 3.0, gradient);
+    float reach = mix(1.25, 3.6, gradient);
     float h = fract(fastSin(dot(cellIndex, vec2(12.9898, 78.233))) * 43758.5453);
     float lick = 0.5 + 0.5 * fastSin(cellIndex.x * 0.9 + cellIndex.y * 0.5
                                      + audioTime * 9.0 + h * 6.283185);
@@ -501,6 +501,7 @@ float cellHole(vec2 src) {
 void main() {
     vec2 cellIndex = floor(qt_TexCoord0 * grid);
     vec2 cell = (cellIndex + 0.5) / grid;
+    vec2 localCoord = qt_TexCoord0 * grid - cellIndex;
     vec4 video = vec4(0.0);
     vec3 gradedVideo = vec3(0.0);
     if (lineArt < 0.5) {
@@ -621,8 +622,12 @@ void main() {
         vec3 lineResult = mix(lineBackground.rgb, edgeColor, edge);
         if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
             float fire = edgeFire(cellIndex);
-            lineResult = clamp(lineResult + edgeFireColor(fire) * fire * 1.55,
-                               0.0, 1.0);
+            if (fire > 0.004) {
+                float fireGlyph = atlasInkRandom(
+                    localCoord, clamp(0.12 + fire * 0.90, 0.0, 1.0), cellIndex);
+                lineResult = clamp(lineResult + edgeFireColor(fire) * fire
+                                   * 1.80 * fireGlyph, 0.0, 1.0);
+            }
         }
         fragColor = vec4(lineResult, 1.0) * qt_Opacity;
         return;
@@ -651,10 +656,15 @@ void main() {
                       0.0, 1.0);
     }
     if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
-        // Fire burns on black cells touching the figure contour; deep black
-        // interior/background cells still keep their original black.
+        // Glyph flames burn on black cells near the figure contour; the glyph
+        // mask supplies the flame detail instead of filled pixel blocks.
         float fire = edgeFire(cellIndex);
-        ascii = clamp(ascii + edgeFireColor(fire) * fire * 1.55, 0.0, 1.0);
+        if (fire > 0.004) {
+            float fireGlyph = atlasInkRandom(
+                localCoord, clamp(0.12 + fire * 0.90, 0.0, 1.0), cellIndex);
+            ascii = clamp(ascii + edgeFireColor(fire) * fire * 1.80
+                          * fireGlyph, 0.0, 1.0);
+        }
     }
     vec3 real = vec3(0.0);
     float m = 1.0;
