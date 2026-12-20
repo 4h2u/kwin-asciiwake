@@ -4,6 +4,16 @@ var lastCovered = false;
 var coveredCandidate = false, coveredVotes = 0;
 var lastActivity = 0, lastCoverCheck = 0, lastFullscreenCheck = 0, lastResend = 0;
 
+function toggleMicMute() {
+    callDBus("org.fj.AsciiWake", "/org/fj/AsciiWake", "org.fj.AsciiWake",
+             "ToggleMicMute");
+}
+// KMix is optional/absent on some Plasma installs, leaving the KDE
+// kmix/mic_mute action inert. Register a local fallback on the same key.
+if (typeof registerShortcut === "function")
+    registerShortcut("AsciiWakeToggleMicMute", "Toggle microphone mute",
+                     "Microphone Mute", toggleMicMute);
+
 function windowOnDesktop(w, desktop) {
     try {
         if (w.onAllDesktops === true) return true;

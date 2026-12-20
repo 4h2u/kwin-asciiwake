@@ -819,6 +819,18 @@ class Cursor(ServiceInterface):
         return ""
 
     @method()
+    def ToggleMicMute(self) -> "s":
+        """Toggle the default PipeWire source from the KWin mic-mute shortcut."""
+        try:
+            subprocess.run(
+                ["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=2, check=False)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return ""
+
+    @method()
     def Note(self, text: "s") -> "s":
         print(f"asciiwake-script: {text}", flush=True)
         return ""
