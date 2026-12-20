@@ -22,6 +22,7 @@ def main() -> int:
     quiet(silent)
     result = silent.process_bars(frame(), now=0.5)
     assert result["level"] == result["low"] == result["mid"] == result["high"] == 0
+    assert result["levelRaw"] == 0
     assert result["beat"] is False
 
     bass = AudioAnalyzer()

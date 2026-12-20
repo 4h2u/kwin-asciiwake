@@ -699,6 +699,7 @@ Item {
     property real musicBlastDrive: 0
     property real musicBlastBaseline: 0
     property real musicBlastLastTrigger: 0
+    property real musicBlastWarmupUntil: 0
     property int musicBeatId: 0
     property real musicLastFrame: 0
     property real musicLastAudio: 0
@@ -719,6 +720,7 @@ Item {
         musicBlastDrive = 0
         musicBlastBaseline = 0
         musicBlastLastTrigger = 0
+        musicBlastWarmupUntil = 0
         musicLastFrame = 0
         musicLastAudio = 0
     }
@@ -744,6 +746,9 @@ Item {
         var alpha = smooth <= 0 ? 1 : 1 - Math.exp(-dt / (0.35 * smooth))
         var level = Number(audio.level)
         var nextLevel = isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
+        var rawLevel = Number(audio.levelRaw)
+        var nextBlastLevel = isFinite(rawLevel)
+            ? Math.max(0, Math.min(1, rawLevel)) : nextLevel
         var low = Number(audio.low)
         var nextLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
         var mid = Number(audio.mid)
@@ -767,28 +772,30 @@ Item {
         // changes only a fraction per packet and must not fire the blast.
         if (!hadAudio) {
             musicBlastDrive = 0
-            musicBlastBaseline = nextLevel
+            musicBlastBaseline = nextBlastLevel
+            musicBlastWarmupUntil = now + 300
         } else if (musicBlast) {
-            var blastThreshold = Math.max(0.5, Math.min(0.99, Number(musicBlastThreshold) || 0.61))
+            var blastThreshold = Math.max(0.1, Math.min(0.99, Number(musicBlastThreshold) || 0.61))
             // Relative change against the previous raw packet: audible jumps
             // still trigger at the low RMS levels typical for music, while a
             // slow ramp changes only a small fraction per packet.
             var baseline = Math.max(0.02, musicBlastBaseline)
-            var delta = nextLevel - baseline
+            var delta = nextBlastLevel - baseline
             var jump = delta / baseline
             // A relative jump alone would fire on quiet noise (0.05 -> 0.09).
             // Require a real loud onset too: a minimum level and a minimum
             // absolute packet-to-packet rise.
-            if (nextLevel >= 0.18 && delta >= 0.10 && jump >= blastThreshold
+            if (now >= musicBlastWarmupUntil && nextLevel >= 0.18
+                    && delta >= 0.05 && jump >= blastThreshold
                     && now - musicBlastLastTrigger >= 280) {
                 var power = Math.min(1, 0.75 + 0.25 * Math.min(1, jump / Math.max(0.1, blastThreshold * 2)))
                 musicBlastDrive = Math.max(musicBlastDrive, power)
                 musicBlastLastTrigger = now
             }
-            musicBlastBaseline = nextLevel
+            musicBlastBaseline = nextBlastLevel
         } else {
             musicBlastDrive = 0
-            musicBlastBaseline = nextLevel
+            musicBlastBaseline = nextBlastLevel
         }
         // One 8-bit level of deadband avoids redundant QML/uniform churn from
         // steady Cava values. Beat handling below is deliberately not gated.
@@ -1173,6 +1180,7 @@ Item {
                 root.musicBlastDrive = 0
                 root.musicBlastBaseline = 0
                 root.musicBlastLastTrigger = 0
+                root.musicBlastWarmupUntil = 0
             }
             if (root.musicPulse < 0.01)
                 root.musicPulse = 0

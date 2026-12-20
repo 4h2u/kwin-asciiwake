@@ -599,7 +599,7 @@ Kirigami.FormLayout {
         id: musicBlastThresholdSlider
         Kirigami.FormData.label: "Blast jump threshold:"
         visible: root.cfg_MusicReactive && root.cfg_MusicBlast
-        from: 0.5
+        from: 0.1
         to: 0.99
         stepSize: 0.01
         value: root.cfg_MusicBlastThreshold

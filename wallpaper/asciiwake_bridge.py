@@ -376,6 +376,7 @@ class AudioAnalyzer:
             "level": min(1.0, level * 3.0), "low": min(1.0, low),
             "mid": min(1.0, band(220, 2000)),
             "high": min(1.0, band(2000, 7000)), "beat": beat,
+            "levelRaw": min(1.0, level),
         }
 
     def process_bars(self, values, now: float | None = None) -> dict:
@@ -439,6 +440,7 @@ class AudioAnalyzer:
         return {
             "level": min(1.0, rms(bars) * 2.0), "low": low,
             "mid": mid, "high": high, "beat": beat,
+            "levelRaw": min(1.0, rms(bars)),
         }
 
 
@@ -452,6 +454,7 @@ AUDIO_FRAME = 512
 NATIVE_FRAME_BYTES = 140
 CAPTURE_BIN = TOOLS / "asciiwake-capture"
 AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
+              "levelRaw": 0.0,
               "beat": 0, "pulse": False}
 
 

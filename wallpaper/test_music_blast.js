@@ -32,4 +32,7 @@ assert.match(main, /musicBlast: \{ root\.configEpoch; return root\.configuration
 assert.match(main, /clampMusicBlastThreshold/)
 assert.match(glyph, /musicBlastBaseline/)
 assert.match(glyph, /var jump = delta \/ baseline/)
+assert.match(glyph, /nextBlastLevel/)
+assert.match(glyph, /musicBlastWarmupUntil/)
+assert.match(glyph, /Number\(audio\.levelRaw\)/)
 console.log("Loudness blast shader/uniform/binding checks OK")

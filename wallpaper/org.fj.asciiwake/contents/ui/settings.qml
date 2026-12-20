@@ -1779,7 +1779,7 @@ Item {
                         id: musicBlastThresholdField
                         visible: settings.MusicReactive === true && settings.MusicBlast === true
                         label: "Blast jump threshold"
-                        from: 0.5; to: 0.99; stepSize: 0.01
+                        from: 0.1; to: 0.99; stepSize: 0.01
                         value: settings.MusicBlastThreshold === undefined ? 0.61 : Number(settings.MusicBlastThreshold)
                         onModified: root.set("MusicBlastThreshold", value)
                     }

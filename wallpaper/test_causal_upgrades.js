@@ -39,7 +39,7 @@ const context = {
     musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
     musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
     musicBlast: false, musicBlastThreshold: 0.61, musicBlastDrive: 0,
-    musicBlastBaseline: 0, musicBlastLastTrigger: 0,
+    musicBlastBaseline: 0, musicBlastLastTrigger: 0, musicBlastWarmupUntil: 0,
 }
 vm.createContext(context)
 vm.runInContext(field.slice(start, end), context)
@@ -68,6 +68,7 @@ context.musicBlastThreshold = 0.61
 context.musicBlastDrive = 0
 context.musicBlastBaseline = 0.1
 context.musicBlastLastTrigger = 0
+context.musicBlastWarmupUntil = 0
 context.musicLastAudio = Date.now() - 50
 audio(0.8)
 assert.ok(context.musicBlastDrive > 0, "sudden +0.7 level jump must trigger blast")
@@ -97,8 +98,18 @@ assert.ok(context.musicBlastDrive > 0, "relative jump at music RMS levels must t
 context.musicBlastDrive = 0
 context.musicBlastBaseline = 0.05
 context.musicBlastLastTrigger = 0
+context.musicBlastWarmupUntil = 0
 context.musicLastAudio = Date.now() - 50
 audio(0.09)
 assert.strictEqual(context.musicBlastDrive, 0, "quiet relative noise must not trigger")
+
+// The bridge's unsaturated levelRaw must drive the blast even when the
+// visual level is saturated at 1.0.
+context.musicBlastDrive = 0
+context.musicBlastBaseline = 0.1
+context.musicBlastLastTrigger = 0
+context.musicLastAudio = Date.now() - 50
+context.applyAudio({ level: 1.0, levelRaw: 0.3, low: 1, mid: 1, high: 1 })
+assert.ok(context.musicBlastDrive > 0, "unsaturated levelRaw must trigger a saturated visual level")
 
 console.log("Line-art bypass, exact hue math, Canvas batching and real audio deadband OK")
