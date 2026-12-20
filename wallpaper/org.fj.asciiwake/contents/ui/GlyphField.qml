@@ -667,6 +667,7 @@ Item {
     property bool musicBlast: true
     property real musicBlastThreshold: 0.61
     property real musicBlastFlameGradient: 0.6
+    property real musicBlastBase: 0.12
     property real musicVibrationStrength: 2.0
     property real musicSmoothness: 0.15
     property real musicVibrateSpeed: 1.0
@@ -777,6 +778,9 @@ Item {
             musicBlastWarmupUntil = now + 300
         } else if (musicBlast) {
             var blastThreshold = Math.max(0.1, Math.min(0.99, Number(musicBlastThreshold) || 0.61))
+            var baseValue = Number(musicBlastBase)
+            var blastBase = isFinite(baseValue)
+                ? Math.max(0.0, Math.min(0.5, baseValue)) : 0.12
             // Relative change against the previous raw packet: audible jumps
             // still trigger at the low RMS levels typical for music, while a
             // slow ramp changes only a small fraction per packet.
@@ -786,7 +790,8 @@ Item {
             // A relative jump alone would fire on quiet noise (0.05 -> 0.09).
             // Require a real loud onset too: a minimum level and a minimum
             // absolute packet-to-packet rise.
-            if (now >= musicBlastWarmupUntil && nextLevel >= 0.18
+            if (now >= musicBlastWarmupUntil && baseline >= blastBase
+                    && nextBlastLevel >= blastBase && nextLevel >= 0.18
                     && delta >= 0.05 && jump >= blastThreshold
                     && now - musicBlastLastTrigger >= 280) {
                 var power = Math.min(1, 0.75 + 0.25 * Math.min(1, jump / Math.max(0.1, blastThreshold * 2)))

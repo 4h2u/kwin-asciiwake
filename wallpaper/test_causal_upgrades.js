@@ -40,6 +40,7 @@ const context = {
     musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
     musicBlast: false, musicBlastThreshold: 0.61, musicBlastDrive: 0,
     musicBlastBaseline: 0, musicBlastLastTrigger: 0, musicBlastWarmupUntil: 0,
+    musicBlastBase: 0.0,
 }
 vm.createContext(context)
 vm.runInContext(field.slice(start, end), context)
@@ -111,5 +112,15 @@ context.musicBlastLastTrigger = 0
 context.musicLastAudio = Date.now() - 50
 context.applyAudio({ level: 1.0, levelRaw: 0.3, low: 1, mid: 1, high: 1 })
 assert.ok(context.musicBlastDrive > 0, "unsaturated levelRaw must trigger a saturated visual level")
+
+// A silence/noise-to-tone transition must not trigger above the base tone.
+context.musicBlastDrive = 0
+context.musicBlastBase = 0.12
+context.musicBlastBaseline = 0.02
+context.musicBlastLastTrigger = 0
+context.musicBlastWarmupUntil = 0
+context.musicLastAudio = Date.now() - 50
+audio(0.3)
+assert.strictEqual(context.musicBlastDrive, 0, "silence-to-tone must be rejected by base strength")
 
 console.log("Line-art bypass, exact hue math, Canvas batching and real audio deadband OK")

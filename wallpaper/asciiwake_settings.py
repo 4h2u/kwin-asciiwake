@@ -38,6 +38,7 @@ DEFAULTS = {
     'MusicReactive': True, 'MusicOrigin': 6, 'MusicMode': 4, 'MusicColor': 3,
     'MusicPauseUnderWindows': True, 'MusicCapture': False,
     'MusicBlast': True, 'MusicBlastThreshold': 0.61, 'MusicBlastFlameGradient': 0.6,
+    'MusicBlastBase': 0.12,
     'MusicGradient': 2.0, 'MusicSensitivity': 1.0, 'MusicStrength': 1.0,
     'MusicColorSensitivity': 1.2, 'MusicVibrationSensitivity': 1.0,
     'MusicColorStrength': 1.5, 'MusicVibrationStrength': 2.0, 'MusicSmoothness': 0.15,

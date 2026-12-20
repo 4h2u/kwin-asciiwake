@@ -31,6 +31,7 @@ Kirigami.FormLayout {
     property bool cfg_MusicBlast: true
     property real cfg_MusicBlastThreshold: 0.61
     property real cfg_MusicBlastFlameGradient: 0.6
+    property real cfg_MusicBlastBase: 0.12
     property int cfg_MusicOrigin: 6
     property int cfg_MusicMode: 4
     property int cfg_MusicColor: 3
@@ -619,6 +620,20 @@ Kirigami.FormLayout {
     Label {
         visible: musicBlastFlameGradientSlider.visible
         text: Number(musicBlastFlameGradientSlider.value).toFixed(2)
+    }
+    Slider {
+        id: musicBlastBaseSlider
+        Kirigami.FormData.label: "Blast base strength:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        from: 0.0
+        to: 0.5
+        stepSize: 0.01
+        value: root.cfg_MusicBlastBase
+        onMoved: root.cfg_MusicBlastBase = value
+    }
+    Label {
+        visible: musicBlastBaseSlider.visible
+        text: Number(musicBlastBaseSlider.value).toFixed(2)
     }
     Label {
         visible: musicBlastThresholdSlider.visible

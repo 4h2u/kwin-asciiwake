@@ -460,6 +460,8 @@ Item {
             throw new Error("loudness blast default threshold mismatch")
         if (Math.abs(Number(settings.MusicBlastFlameGradient) - 0.6) > 0.001)
             throw new Error("flame gradient default mismatch")
+        if (Math.abs(Number(settings.MusicBlastBase) - 0.12) > 0.001)
+            throw new Error("blast base default mismatch")
         root.set("MusicBlast", false)
         if (settings.MusicBlast !== false || musicBlastThresholdField.visible)
             throw new Error("loudness blast did not disable")
@@ -1792,6 +1794,14 @@ Item {
                         from: 0.0; to: 1.0; stepSize: 0.01
                         value: settings.MusicBlastFlameGradient === undefined ? 0.6 : Number(settings.MusicBlastFlameGradient)
                         onModified: root.set("MusicBlastFlameGradient", value)
+                    }
+                    RealSlider {
+                        id: musicBlastBaseField
+                        visible: settings.MusicReactive === true && settings.MusicBlast === true
+                        label: "Blast base strength"
+                        from: 0.0; to: 0.5; stepSize: 0.01
+                        value: settings.MusicBlastBase === undefined ? 0.12 : Number(settings.MusicBlastBase)
+                        onModified: root.set("MusicBlastBase", value)
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true
