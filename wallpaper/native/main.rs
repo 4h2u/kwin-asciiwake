@@ -239,12 +239,19 @@ unsafe extern "C" fn on_process(d: *mut State) {
             let nsamp = (*sd.chunk).size as usize / 4;
             let p = std::slice::from_raw_parts(sd.data as *const f32, nsamp);
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
-            if let Some((bars, _beat)) = st.analyze.process(p, now) {
+            let mut beat = false;
+            if let Some((bars, flux_beat)) = st.analyze.process(p, now) {
                 for i in 0..BINS {
                     st.shared.bars[i].store(bars[i].to_bits(), Ordering::Relaxed);
                 }
+                beat = flux_beat;
             }
+            // Keep the low-latency energy onset and the spectral-flux beat:
+            // dense hardtekk patterns are missed by the energy-only detector.
             if st.fast.process(p, now) {
+                beat = true;
+            }
+            if beat {
                 st.shared.beat_ms.store(epoch_ms(), Ordering::Release);
                 st.shared.beat_seq.fetch_add(1, Ordering::Release);
             }

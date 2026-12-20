@@ -185,6 +185,8 @@ def main() -> int:
     publish = native_loop[native_loop.index("async def publish"):]
     assert "global AUDIO_BEAT" in publish[:300]
     assert "analyzer_beat" in native_loop and "beat or analyzer_beat" in native_loop
+    native_source = (Path(__file__).resolve().parent / "native" / "main.rs").read_text()
+    assert "flux_beat" in native_source and "let mut beat = false" in native_source
     test_monitor_selection()
     test_covered_does_not_gate_audio()
     test_dead_task_recovers_without_new_client()
