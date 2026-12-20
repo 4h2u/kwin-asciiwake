@@ -93,4 +93,12 @@ context.musicLastAudio = Date.now() - 50
 audio(0.32)
 assert.ok(context.musicBlastDrive > 0, "relative jump at music RMS levels must trigger")
 
+// Quiet noise must not trigger even when its relative change is large.
+context.musicBlastDrive = 0
+context.musicBlastBaseline = 0.05
+context.musicBlastLastTrigger = 0
+context.musicLastAudio = Date.now() - 50
+audio(0.09)
+assert.strictEqual(context.musicBlastDrive, 0, "quiet relative noise must not trigger")
+
 console.log("Line-art bypass, exact hue math, Canvas batching and real audio deadband OK")

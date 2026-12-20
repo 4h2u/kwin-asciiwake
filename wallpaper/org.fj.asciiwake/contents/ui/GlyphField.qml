@@ -774,8 +774,12 @@ Item {
             // still trigger at the low RMS levels typical for music, while a
             // slow ramp changes only a small fraction per packet.
             var baseline = Math.max(0.02, musicBlastBaseline)
-            var jump = (nextLevel - baseline) / baseline
-            if (nextLevel > 0.08 && jump >= blastThreshold
+            var delta = nextLevel - baseline
+            var jump = delta / baseline
+            // A relative jump alone would fire on quiet noise (0.05 -> 0.09).
+            // Require a real loud onset too: a minimum level and a minimum
+            // absolute packet-to-packet rise.
+            if (nextLevel >= 0.18 && delta >= 0.10 && jump >= blastThreshold
                     && now - musicBlastLastTrigger >= 280) {
                 var power = Math.min(1, 0.75 + 0.25 * Math.min(1, jump / Math.max(0.1, blastThreshold * 2)))
                 musicBlastDrive = Math.max(musicBlastDrive, power)
