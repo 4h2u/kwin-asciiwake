@@ -255,6 +255,35 @@ vec3 loudnessBlastColor() {
     // regular music light, but still respects the user's palette.
     return mix(musicColor4.rgb, vec3(1.0), 0.55);
 }
+// Border fire: flame tongues along the four screen edges, driven by the same
+// loudness-rise envelope as the blast. No beat, texture or loop; the ink
+// masks at the call sites keep black backgrounds and empty cells black.
+float edgeFire(vec2 cellIndex) {
+    if (musicBlastEnabled < 0.5 || musicActive < 0.5)
+        return 0.0;
+    float drive = clamp(audioBlast, 0.0, 1.0);
+    if (drive <= 0.0)
+        return 0.0;
+    vec2 uv = qt_TexCoord0;
+    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    float h = fract(fastSin(dot(cellIndex, vec2(12.9898, 78.233))) * 43758.5453);
+    float lick = 0.5 + 0.5 * fastSin(uv.x * 57.0 + uv.y * 43.0
+                                     + audioTime * 9.0 + h * 6.283185);
+    float height = 0.035 + 0.070 * lick;
+    float body = fastExpNeg(edge / height);
+    float core = fastExpNeg(edge / (height * 0.35));
+    float flicker = 0.72 + 0.28 * fastSin(audioTime * 17.0 + h * 6.283185
+                                         + cellIndex.y * 0.2);
+    return drive * (0.85 * body + 0.65 * core) * flicker;
+}
+vec3 edgeFireColor(float heat) {
+    vec3 ember = vec3(1.0, 0.18, 0.02);
+    vec3 hot = vec3(1.0, 0.66, 0.18);
+    vec3 white = vec3(1.0, 0.95, 0.78);
+    vec3 c = mix(ember, hot, clamp(heat, 0.0, 1.0));
+    c = mix(c, white, 0.25 * heat * heat);
+    return mix(musicColor4.rgb, c, 0.78);
+}
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -587,6 +616,9 @@ void main() {
             float blast = loudnessBlast(cellIndex);
             edgeColor = clamp(edgeColor + loudnessBlastColor() * blast * 1.45,
                               0.0, 1.0);
+            float fire = edgeFire(cellIndex);
+            edgeColor = clamp(edgeColor + edgeFireColor(fire) * fire * 1.35,
+                              0.0, 1.0);
         }
         fragColor = vec4(mix(lineBackground.rgb, edgeColor, edge), 1.0) * qt_Opacity;
         return;
@@ -619,6 +651,9 @@ void main() {
         float blastLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         float blastMask = step(0.004, blastLuma);
         ascii = clamp(ascii + loudnessBlastColor() * blast * 1.45 * blastMask,
+                      0.0, 1.0);
+        float fire = edgeFire(cellIndex);
+        ascii = clamp(ascii + edgeFireColor(fire) * fire * 1.35 * blastMask,
                       0.0, 1.0);
     }
     vec3 real = vec3(0.0);
