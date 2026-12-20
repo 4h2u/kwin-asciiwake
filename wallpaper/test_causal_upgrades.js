@@ -67,7 +67,8 @@ assert.strictEqual(context.musicPulse, 1, "beat fidelity must bypass deadband")
 context.musicBlast = true
 context.musicBlastThreshold = 0.61
 context.musicBlastDrive = 0
-context.musicBlastBaseline = 0.1
+context.musicBlastBase = 0.0
+context.musicBlastBaseline = 0.15
 context.musicBlastLastTrigger = 0
 context.musicBlastWarmupUntil = 0
 context.musicLastAudio = Date.now() - 50
@@ -112,6 +113,17 @@ context.musicBlastLastTrigger = 0
 context.musicLastAudio = Date.now() - 50
 context.applyAudio({ level: 1.0, levelRaw: 0.3, low: 1, mid: 1, high: 1 })
 assert.ok(context.musicBlastDrive > 0, "unsaturated levelRaw must trigger a saturated visual level")
+
+// The trigger must follow the mid/voice band, not bass/high instruments.
+context.musicBlastDrive = 0
+context.musicBlastBaseline = 0.1
+context.musicBlastLastTrigger = 0
+context.musicBlastWarmupUntil = 0
+context.musicLastAudio = Date.now() - 50
+context.applyAudio({ level: 1.0, levelRaw: 0.6, low: 0.9, mid: 0.1, high: 0.9 })
+assert.strictEqual(context.musicBlastDrive, 0, "bass/high-only jump must not trigger")
+context.applyAudio({ level: 1.0, levelRaw: 0.3, low: 0.9, mid: 0.3, high: 0.9 })
+assert.ok(context.musicBlastDrive > 0, "mid/voice jump must trigger")
 
 // A silence/noise-to-tone transition must not trigger above the base tone.
 context.musicBlastDrive = 0

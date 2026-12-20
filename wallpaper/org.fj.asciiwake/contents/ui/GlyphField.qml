@@ -752,8 +752,13 @@ Item {
         var level = Number(audio.level)
         var nextLevel = isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
         var rawLevel = Number(audio.levelRaw)
-        var nextBlastLevel = isFinite(rawLevel)
-            ? Math.max(0, Math.min(1, rawLevel)) : nextLevel
+        var midLevel = Number(audio.mid)
+        // Voice/guitar/keys live in the mid band; bass and cymbals dominate
+        // the full mix and must not trigger the fire on their own.
+        var nextBlastLevel = isFinite(midLevel)
+            ? Math.max(0, Math.min(1, midLevel))
+            : (isFinite(rawLevel)
+                ? Math.max(0, Math.min(1, rawLevel)) : nextLevel)
         var low = Number(audio.low)
         var nextLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
         var mid = Number(audio.mid)
@@ -772,9 +777,9 @@ Item {
         var shapedMid = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothMid)), exponent))
         var shapedHigh = softMusicLevel(Math.pow(Math.max(0, Math.min(1, musicSmoothHigh)), exponent))
         var hadAudio = musicLastAudio > 0 && now - musicLastAudio <= 250
-        // Trigger on a sudden full-scale jump in the raw packet level, not on
-        // absolute loudness and not on the smoothed visual level. A slow ramp
-        // changes only a fraction per packet and must not fire the blast.
+        // Trigger on a sudden jump in the mid (voice) band, not on absolute
+        // loudness and not on the smoothed visual level. A slow ramp changes
+        // only a fraction per packet and must not fire the blast.
         if (!hadAudio) {
             musicBlastDrive = 0
             musicBlastBaseline = nextBlastLevel
