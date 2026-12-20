@@ -253,6 +253,11 @@ WallpaperItem {
         return isFinite(n) ? Math.max(0.1, Math.min(0.99, n)) : 0.61
     }
 
+    function clampMusicBlastFlameGradient(v) {
+        var n = Number(v)
+        return isFinite(n) ? Math.max(0.0, Math.min(1.0, n)) : 0.6
+    }
+
     function clampBassBoost(v) {
         var n = Number(v)
         return isFinite(n) ? Math.max(0.5, Math.min(2.5, n)) : 2.2
@@ -604,6 +609,7 @@ WallpaperItem {
         musicBassBoost: { root.configEpoch; return root.clampBassBoost(root.configuration.MusicBassBoost) }
         musicBlast: { root.configEpoch; return root.configuration.MusicBlast === true }
         musicBlastThreshold: { root.configEpoch; return root.clampMusicBlastThreshold(root.configuration.MusicBlastThreshold) }
+        musicBlastFlameGradient: { root.configEpoch; return root.clampMusicBlastFlameGradient(root.configuration.MusicBlastFlameGradient) }
         musicVibrateSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicVibrateSpeed) }
         musicRepelSway: { root.configEpoch; return root.clampMotionAmount(root.configuration.MusicRepelSway) }
         musicRepelFalloff: { root.configEpoch; return root.clampRepelFalloff(root.configuration.MusicRepelFalloff) }

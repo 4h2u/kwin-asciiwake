@@ -55,6 +55,7 @@ layout(std140, binding = 0) uniform buf {
     float musicColorStrength;
     float musicBlastEnabled;
     float audioBlast;
+    float musicBlastFlameGradient;
     float musicVibrationStrength;
     float musicVibrateSpeed;
     float musicRepelSway;
@@ -230,31 +231,6 @@ float musicStrength(vec2 cell) {
     flicker = clamp(flicker, 0.15, 1.15);
     return atten * drive * flicker * clamp(musicColorStrength, 0.2, 2.5);
 }
-// Loudness-rise glow: no beat/pulse input. The QML envelope supplies a
-// short-lived rise drive; an outward ring and hot core expand from the
-// selected music origin, with audioTime supplying the motion.
-float loudnessBlast(vec2 cell) {
-    if (musicBlastEnabled < 0.5 || musicActive < 0.5)
-        return 0.0;
-    float drive = clamp(audioBlast, 0.0, 1.0);
-    if (drive <= 0.0)
-        return 0.0;
-    float scale = max(1.0, max(grid.x, grid.y) * 0.72);
-    float d = musicDistance(cell) / scale;
-    float cycle = fract(audioTime * 1.15 + 0.10);
-    float ring = fastExpNeg(abs(d - cycle) * 22.0) * (1.0 - cycle);
-    float shock = fastExpNeg(abs(d - fract(cycle + 0.30)) * 28.0)
-                * (1.0 - cycle);
-    float core = fastExpNeg(d * 7.0);
-    float shimmer = 0.72 + 0.28 * fastSin(audioTime * 13.0
-                                         + cell.x * 0.2 + cell.y * 0.13);
-    return drive * (1.05 * ring + 0.75 * core + 0.55 * shock) * shimmer;
-}
-vec3 loudnessBlastColor() {
-    // Palette 4 plus a little white-hot so the blast is distinct from the
-    // regular music light, but still respects the user's palette.
-    return mix(musicColor4.rgb, vec3(1.0), 0.55);
-}
 vec3 edgeFireColor(float heat) {
     vec3 ember = vec3(1.0, 0.18, 0.02);
     vec3 hot = vec3(1.0, 0.66, 0.18);
@@ -285,30 +261,56 @@ float cellLuma(vec2 src) {
     vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
     return dot(col, vec3(0.299, 0.587, 0.114));
 }
-// Figure-edge fire: flame tongues on black cells touching the bright contour
-// of the rendered figure, driven by the same loudness-rise envelope as the
-// blast. No beat, no loop; the luma mask keeps the black interior untouched.
+float fireLuma(vec2 src) {
+    if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
+        return 0.0;
+    return dot(texture(videoTexture, (src + 0.5) / grid).rgb,
+               vec3(0.299, 0.587, 0.114));
+}
+float figureDistance(vec2 cellIndex) {
+    float best = 4.0;
+    for (int r = 1; r <= 3; ++r) {
+        float fr = float(r);
+        float m = 0.0;
+        m = max(m, fireLuma(cellIndex + vec2(fr, 0.0)));
+        m = max(m, fireLuma(cellIndex - vec2(fr, 0.0)));
+        m = max(m, fireLuma(cellIndex + vec2(0.0, fr)));
+        m = max(m, fireLuma(cellIndex - vec2(0.0, fr)));
+        m = max(m, fireLuma(cellIndex + vec2(fr, fr)));
+        m = max(m, fireLuma(cellIndex + vec2(fr, -fr)));
+        m = max(m, fireLuma(cellIndex + vec2(-fr, fr)));
+        m = max(m, fireLuma(cellIndex - vec2(fr, fr)));
+        if (m > 0.08)
+            best = min(best, fr);
+    }
+    return best;
+}
+// Figure-edge fire: tongues extend from black cells near the bright figure
+// contour into the black (or dark dress) interior; the gradient setting
+// controls how far they reach. No beat; no loop at the caller.
 float edgeFire(vec2 cellIndex) {
     if (musicBlastEnabled < 0.5 || musicActive < 0.5)
         return 0.0;
     float drive = clamp(audioBlast, 0.0, 1.0);
     if (drive <= 0.0)
         return 0.0;
-    float c = cellLuma(cellIndex);
-    float n = max(max(cellLuma(cellIndex + vec2(1.0, 0.0)),
-                      cellLuma(cellIndex - vec2(1.0, 0.0))),
-                  max(cellLuma(cellIndex + vec2(0.0, 1.0)),
-                      cellLuma(cellIndex - vec2(0.0, 1.0))));
-    float blackSide = (1.0 - smoothstep(0.03, 0.18, c))
-                    * smoothstep(0.06, 0.30, n);
-    if (blackSide <= 0.0)
+    float c = fireLuma(cellIndex);
+    float black = 1.0 - smoothstep(0.02, 0.12, c);
+    if (black <= 0.0)
         return 0.0;
+    float best = figureDistance(cellIndex);
+    if (best > 3.2)
+        return 0.0;
+    float gradient = clamp(musicBlastFlameGradient, 0.0, 1.0);
+    float reach = mix(1.15, 3.0, gradient);
     float h = fract(fastSin(dot(cellIndex, vec2(12.9898, 78.233))) * 43758.5453);
     float lick = 0.5 + 0.5 * fastSin(cellIndex.x * 0.9 + cellIndex.y * 0.5
                                      + audioTime * 9.0 + h * 6.283185);
+    float height = reach * (0.30 + 0.70 * lick);
+    float body = fastExpNeg(best / max(0.25, height));
     float flicker = 0.72 + 0.28 * fastSin(audioTime * 17.0 + h * 6.283185
                                          + cellIndex.y * 0.2);
-    return drive * blackSide * (0.55 + 0.45 * lick) * flicker;
+    return drive * black * body * (0.65 + 0.35 * lick) * flicker;
 }
 float atlasInkLocal(vec2 local, float luma, vec2 src) {
     float levels = max(atlasLevels, 2.0);
@@ -616,11 +618,6 @@ void main() {
             float strength = musicStrength(cellIndex);
             edgeColor = clamp(edgeColor + musicColorAt(cellIndex) * strength, 0.0, 1.0);
         }
-        if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
-            float blast = loudnessBlast(cellIndex);
-            edgeColor = clamp(edgeColor + loudnessBlastColor() * blast * 1.45,
-                              0.0, 1.0);
-        }
         vec3 lineResult = mix(lineBackground.rgb, edgeColor, edge);
         if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
             float fire = edgeFire(cellIndex);
@@ -651,13 +648,6 @@ void main() {
         // old magenta test was removed this needs enough presence to stay
         // visible against a tinted base without replacing that base colour.
         ascii = clamp(ascii + mc * strength * (1.00 + 0.45 * asciiLuma) * inkMask,
-                      0.0, 1.0);
-    }
-    if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
-        float blast = loudnessBlast(cellIndex);
-        float blastLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
-        float blastMask = step(0.004, blastLuma);
-        ascii = clamp(ascii + loudnessBlastColor() * blast * 1.45 * blastMask,
                       0.0, 1.0);
     }
     if (musicBlastEnabled > 0.5 && musicActive > 0.5) {

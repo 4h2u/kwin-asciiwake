@@ -45,6 +45,7 @@ def main() -> int:
     assert DEFAULTS["MusicCapture"] is False
     assert DEFAULTS["MusicBlast"] is True
     assert DEFAULTS["MusicBlastThreshold"] == 0.61
+    assert DEFAULTS["MusicBlastFlameGradient"] == 0.6
     assert DEFAULTS["MusicOrigin"] == 6
     assert DEFAULTS["MusicMode"] == 4
     assert DEFAULTS["MusicColor"] == 3

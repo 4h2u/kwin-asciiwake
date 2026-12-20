@@ -30,6 +30,7 @@ Kirigami.FormLayout {
     property bool cfg_MusicCapture: false
     property bool cfg_MusicBlast: true
     property real cfg_MusicBlastThreshold: 0.61
+    property real cfg_MusicBlastFlameGradient: 0.6
     property int cfg_MusicOrigin: 6
     property int cfg_MusicMode: 4
     property int cfg_MusicColor: 3
@@ -591,7 +592,7 @@ Kirigami.FormLayout {
     CheckBox {
         id: musicBlastBox
         visible: root.cfg_MusicReactive
-        text: "Loudness blast glow (no beat required)"
+        text: "Loudness fire at figure edges (no beat required)"
         checked: root.cfg_MusicBlast
         onClicked: root.cfg_MusicBlast = checked
     }
@@ -604,6 +605,20 @@ Kirigami.FormLayout {
         stepSize: 0.01
         value: root.cfg_MusicBlastThreshold
         onMoved: root.cfg_MusicBlastThreshold = value
+    }
+    Slider {
+        id: musicBlastFlameGradientSlider
+        Kirigami.FormData.label: "Flame gradient (reach):"
+        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        from: 0.0
+        to: 1.0
+        stepSize: 0.01
+        value: root.cfg_MusicBlastFlameGradient
+        onMoved: root.cfg_MusicBlastFlameGradient = value
+    }
+    Label {
+        visible: musicBlastFlameGradientSlider.visible
+        text: Number(musicBlastFlameGradientSlider.value).toFixed(2)
     }
     Label {
         visible: musicBlastThresholdSlider.visible

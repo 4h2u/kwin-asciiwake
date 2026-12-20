@@ -154,6 +154,10 @@
       <label>Loudness blast threshold</label>
       <default>0.61</default>
     </entry>
+    <entry name="MusicBlastFlameGradient" type="Double">
+      <label>Flame gradient / reach</label>
+      <default>0.6</default>
+    </entry>
     <entry name="MusicOrigin" type="Int">
       <label>Beat origin, 0 Canvas line/center horizontal, 1 Top, 2 Bottom, 3 Left, 4 Right, 5 Diagonal, 6 Center</label>
       <default>6</default>
