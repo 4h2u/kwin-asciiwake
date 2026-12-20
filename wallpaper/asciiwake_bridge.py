@@ -165,10 +165,10 @@ def gui_env() -> dict[str, str]:
             pass
     return env
 TOOLS = Path(__file__).resolve().parent
-ROOT = Path(os.environ.get("AW_ROOT", HOME / ".local/share/camoufox-mcp"))
 PLUGIN = Path(os.environ.get("AW_PLUGIN",
     HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui"))
-VENV = Path(os.environ.get("AW_VENV", ROOT / "vendor/ascii-venv/bin/python"))
+ROOT = Path(os.environ.get("AW_ROOT", TOOLS.parent))
+VENV = Path(os.environ.get("AW_VENV", ROOT / "venv/bin/python"))
 if not VENV.is_file():
     VENV = Path(sys.executable)
 def state_path() -> Path:

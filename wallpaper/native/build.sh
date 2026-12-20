@@ -9,5 +9,6 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 cc -O2 -fPIC -c $(pkg-config --cflags libpipewire-0.3) -o "$TMP/helper.o" "$HERE/helper.c"
 ar rcs "$TMP/libawhelper.a" "$TMP/helper.o"
-rustc -O "$HERE/main.rs" -L "$TMP" -l static=awhelper -L /usr/lib -l pipewire-0.3 -o "$TMP/asciiwake-capture"
+PW_LIBDIR="$(pkg-config --variable=libdir libpipewire-0.3)"
+rustc -O "$HERE/main.rs" -L "$TMP" -l static=awhelper -L "$PW_LIBDIR" -l pipewire-0.3 -o "$TMP/asciiwake-capture"
 install -Dm755 "$TMP/asciiwake-capture" "$OUT"

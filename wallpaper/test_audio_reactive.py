@@ -179,6 +179,8 @@ def main() -> int:
     # Regression: native publish() increments AUDIO_BEAT from a nested function;
     # without the global declaration the first beat restarts the capture loop.
     bridge_source = (Path(__file__).resolve().parent / "asciiwake_bridge.py").read_text()
+    assert "camoufox-mcp" not in bridge_source
+    assert "/home/fj" not in bridge_source
     native_loop = bridge_source[bridge_source.index("async def audio_loop"):]
     publish = native_loop[native_loop.index("async def publish"):]
     assert "global AUDIO_BEAT" in publish[:300]
