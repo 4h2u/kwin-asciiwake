@@ -241,17 +241,19 @@ float loudnessBlast(vec2 cell) {
         return 0.0;
     float scale = max(1.0, max(grid.x, grid.y) * 0.72);
     float d = musicDistance(cell) / scale;
-    float cycle = fract(audioTime * 0.75 + 0.10);
-    float ring = fastExpNeg(abs(d - cycle) * 16.0) * (1.0 - cycle);
-    float core = fastExpNeg(d * 10.0);
-    float shimmer = 0.82 + 0.18 * fastSin(audioTime * 9.0
+    float cycle = fract(audioTime * 1.15 + 0.10);
+    float ring = fastExpNeg(abs(d - cycle) * 22.0) * (1.0 - cycle);
+    float shock = fastExpNeg(abs(d - fract(cycle + 0.30)) * 28.0)
+                * (1.0 - cycle);
+    float core = fastExpNeg(d * 7.0);
+    float shimmer = 0.72 + 0.28 * fastSin(audioTime * 13.0
                                          + cell.x * 0.2 + cell.y * 0.13);
-    return drive * (0.75 * ring + 0.35 * core) * shimmer;
+    return drive * (1.05 * ring + 0.75 * core + 0.55 * shock) * shimmer;
 }
 vec3 loudnessBlastColor() {
     // Palette 4 plus a little white-hot so the blast is distinct from the
     // regular music light, but still respects the user's palette.
-    return mix(musicColor4.rgb, vec3(1.0), 0.35);
+    return mix(musicColor4.rgb, vec3(1.0), 0.55);
 }
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
@@ -583,7 +585,7 @@ void main() {
         }
         if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
             float blast = loudnessBlast(cellIndex);
-            edgeColor = clamp(edgeColor + loudnessBlastColor() * blast * 0.95,
+            edgeColor = clamp(edgeColor + loudnessBlastColor() * blast * 1.45,
                               0.0, 1.0);
         }
         fragColor = vec4(mix(lineBackground.rgb, edgeColor, edge), 1.0) * qt_Opacity;
@@ -616,7 +618,7 @@ void main() {
         float blast = loudnessBlast(cellIndex);
         float blastLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         float blastMask = step(0.004, blastLuma);
-        ascii = clamp(ascii + loudnessBlastColor() * blast * 0.95 * blastMask,
+        ascii = clamp(ascii + loudnessBlastColor() * blast * 1.45 * blastMask,
                       0.0, 1.0);
     }
     vec3 real = vec3(0.0);

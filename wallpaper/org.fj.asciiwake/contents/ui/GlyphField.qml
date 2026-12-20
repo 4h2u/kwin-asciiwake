@@ -773,7 +773,7 @@ Item {
             var jump = nextLevel - musicBlastBaseline
             if (nextLevel > 0.08 && jump >= blastThreshold
                     && now - musicBlastLastTrigger >= 280) {
-                var power = Math.min(1, 0.55 + 0.45 * Math.min(1, jump / Math.max(0.1, blastThreshold * 2)))
+                var power = Math.min(1, 0.75 + 0.25 * Math.min(1, jump / Math.max(0.1, blastThreshold * 2)))
                 musicBlastDrive = Math.max(musicBlastDrive, power)
                 musicBlastLastTrigger = now
             }
@@ -1152,7 +1152,7 @@ Item {
             root.musicLastFrame = now
             root.musicAge += dt
             root.musicPulse *= Math.exp(-dt * 4.5)
-            root.musicBlastDrive *= Math.exp(-dt * 3.2)
+            root.musicBlastDrive *= Math.exp(-dt * 2.5)
             if (root.musicLastAudio > 0 && now - root.musicLastAudio > 250) {
                 root.musicLevel = 0
                 root.musicLow = 0
