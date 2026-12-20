@@ -27,6 +27,7 @@ Kirigami.FormLayout {
     property real cfg_GlitchStrength: 2.0
     property bool cfg_MusicReactive: true
     property bool cfg_MusicPauseUnderWindows: true
+    property bool cfg_MusicCapture: false
     property int cfg_MusicOrigin: 6
     property int cfg_MusicMode: 4
     property int cfg_MusicColor: 3
@@ -577,6 +578,13 @@ Kirigami.FormLayout {
         text: "Pause music under covering windows"
         checked: root.cfg_MusicPauseUnderWindows
         onClicked: root.cfg_MusicPauseUnderWindows = checked
+    }
+    CheckBox {
+        id: musicCaptureBox
+        visible: root.cfg_MusicReactive
+        text: "Native low-latency audio capture (Cava fallback)"
+        checked: root.cfg_MusicCapture
+        onClicked: root.cfg_MusicCapture = checked
     }
     ComboBox {
         id: musicPresetBox

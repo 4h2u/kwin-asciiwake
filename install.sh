@@ -203,6 +203,11 @@ grep -q 'contextualActions' "$WALL/contents/ui/main.qml" || {
   exit 1
 }
 install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.py"
+if "$ROOT/wallpaper/native/build.sh" "$BRIDGE/asciiwake-capture" >/dev/null 2>&1; then
+  echo "Native audio capture helper installed; Cava remains the default."
+else
+  echo "WARN: native audio capture helper not built (missing rustc/cc/PipeWire headers); Cava fallback stays." >&2
+fi
 install -Dm755 "$ROOT/wallpaper/glyph_cells.py" "$BRIDGE/glyph_cells.py"
 install -Dm755 "$ROOT/wallpaper/glyph_png.py" "$BRIDGE/glyph_png.py"
 install -Dm755 "$ROOT/wallpaper/glyph_atlas.py" "$BRIDGE/glyph_atlas.py"

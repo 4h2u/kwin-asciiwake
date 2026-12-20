@@ -171,6 +171,11 @@ if [[ "$need_wall" -eq 1 || "$need_bridge" -eq 1 ]]; then
   fi
 fi
 install -Dm755 "$SOURCE/wallpaper/asciiwake_bridge.py" "$SHARE/bridge/asciiwake_bridge.py"
+if "$SOURCE/wallpaper/native/build.sh" "$SHARE/bridge/asciiwake-capture" >/dev/null 2>&1; then
+  echo "Native audio capture helper updated; Cava remains the default."
+else
+  echo "WARN: native audio capture helper not built; Cava fallback stays." >&2
+fi
 install -Dm755 "$SOURCE/wallpaper/glyph_cells.py" "$SHARE/bridge/glyph_cells.py"
 install -Dm755 "$SOURCE/wallpaper/glyph_png.py" "$SHARE/bridge/glyph_png.py"
 install -Dm755 "$SOURCE/wallpaper/glyph_atlas.py" "$SHARE/bridge/glyph_atlas.py"

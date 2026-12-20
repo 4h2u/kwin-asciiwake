@@ -42,6 +42,7 @@ def main() -> int:
     assert DEFAULTS["GlitchStrength"] == 2.0
     assert DEFAULTS["MusicReactive"] is True
     assert DEFAULTS["MusicPauseUnderWindows"] is True
+    assert DEFAULTS["MusicCapture"] is False
     assert DEFAULTS["MusicOrigin"] == 6
     assert DEFAULTS["MusicMode"] == 4
     assert DEFAULTS["MusicColor"] == 3

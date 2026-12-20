@@ -443,6 +443,16 @@ Item {
         root.set("MusicPauseUnderWindows", true)
         if (settings.MusicPauseUnderWindows !== true)
             throw new Error("music covering pause did not resume")
+        if (settings.MusicCapture !== false || !musicCaptureCheck.visible)
+            throw new Error("native capture default/visibility mismatch")
+        root.set("MusicCapture", true)
+        if (settings.MusicCapture !== true)
+            throw new Error("native capture did not enable")
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("native capture save failed")
+        if (JSON.parse(backend.readSaved()).MusicCapture !== true)
+            throw new Error("saved native capture mismatch")
+        root.set("MusicCapture", false)
         root.set("MusicColor1", "#010203")
         root.set("MusicColor2", "#040506")
         root.set("MusicColor3", "#070809")
@@ -1733,6 +1743,13 @@ Item {
                         text: "Pause music under covering windows"
                         checked: settings.MusicPauseUnderWindows !== false
                         onClicked: root.set("MusicPauseUnderWindows", !settings.MusicPauseUnderWindows)
+                    }
+                    Check {
+                        id: musicCaptureCheck
+                        visible: settings.MusicReactive === true
+                        text: "Native low-latency audio capture (Cava fallback)"
+                        checked: settings.MusicCapture === true
+                        onClicked: root.set("MusicCapture", !settings.MusicCapture)
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true

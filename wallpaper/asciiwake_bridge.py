@@ -20,6 +20,7 @@ import json
 import math
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 import sys
@@ -442,11 +443,14 @@ class AudioAnalyzer:
 
 
 MUSIC_CLIENTS: set = set()
+MUSIC_NATIVE_CLIENTS: set = set()
 AUDIO_TASK = None
 AUDIO_PROCESS = None
 AUDIO_BEAT = 0
 AUDIO_RATE = 16000
 AUDIO_FRAME = 512
+NATIVE_FRAME_BYTES = 140
+CAPTURE_BIN = TOOLS / "asciiwake-capture"
 AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
               "beat": 0, "pulse": False}
 
@@ -488,6 +492,33 @@ def apply_music_interest(ws, enabled: bool) -> bool:
     else:
         MUSIC_CLIENTS.discard(ws)
     return had != (ws in MUSIC_CLIENTS)
+
+
+def parse_native_capture_frame(raw: bytes):
+    """Parse one fixed native-helper frame: 32 f32 bars, u32 beat, u64 ms."""
+    if len(raw) != NATIVE_FRAME_BYTES:
+        return None
+    bars = struct.unpack_from("<32f", raw, 0)
+    if not all(math.isfinite(value) for value in bars):
+        return None
+    beat = bool(struct.unpack_from("<I", raw, 128)[0])
+    return [min(1.0, max(0.0, value)) for value in bars], beat
+
+
+def native_capture_requested() -> bool:
+    """Use the optional helper only when requested and installed/executable."""
+    return (bool(MUSIC_NATIVE_CLIENTS)
+            and CAPTURE_BIN.is_file()
+            and os.access(CAPTURE_BIN, os.X_OK))
+
+
+def apply_native_capture_interest(ws, enabled: bool) -> bool:
+    had = ws in MUSIC_NATIVE_CLIENTS
+    if enabled:
+        MUSIC_NATIVE_CLIENTS.add(ws)
+    else:
+        MUSIC_NATIVE_CLIENTS.discard(ws)
+    return had != (ws in MUSIC_NATIVE_CLIENTS)
 
 
 def client_report() -> dict:
@@ -597,6 +628,13 @@ def refresh_audio() -> None:
                 pass
 
 
+def restart_audio() -> None:
+    """Restart the capture task after switching the optional backend."""
+    if AUDIO_TASK is not None and not AUDIO_TASK.done():
+        AUDIO_TASK.cancel()
+    refresh_audio()
+
+
 async def audio_loop() -> None:
     global AUDIO_PROCESS, AUDIO_TASK, AUDIO_BEAT
     process = None
@@ -605,7 +643,54 @@ async def audio_loop() -> None:
         last_emit = 0.0
         pending_pulse = False
         config_path = None
+        use_native = native_capture_requested()
+
+        async def publish(result: dict, beat: bool) -> None:
+            nonlocal last_emit, pending_pulse
+            pending_pulse = bool(beat) or pending_pulse
+            now = time.monotonic()
+            if not audio_emit_allowed(now, last_emit, pending_pulse):
+                return
+            last_emit = now
+            pulse = pending_pulse
+            pending_pulse = False
+            if pulse:
+                AUDIO_BEAT += 1
+            result["beat"] = AUDIO_BEAT
+            result["pulse"] = pulse
+            await broadcast({"audio": result}, "music")
+
         while audio_relevant():
+            if use_native:
+                try:
+                    process = await asyncio.create_subprocess_exec(
+                        str(CAPTURE_BIN),
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.DEVNULL)
+                    AUDIO_PROCESS = process
+                    while audio_relevant() and process.returncode is None:
+                        raw = await asyncio.wait_for(
+                            process.stdout.readexactly(NATIVE_FRAME_BYTES), timeout=2)
+                        parsed = parse_native_capture_frame(raw)
+                        if parsed is None:
+                            continue
+                        bars, beat = parsed
+                        result = analyzer.process_bars([value * 96.0 for value in bars])
+                        result.pop("beat", None)
+                        await publish(result, beat)
+                except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError,
+                        ValueError):
+                    await broadcast({"audio": dict(AUDIO_ZERO)}, "music")
+                finally:
+                    await stop_audio_process(process)
+                    AUDIO_PROCESS = None
+                    process = None
+                if not audio_relevant():
+                    break
+                # A missing/crashed helper falls back to Cava for this task.
+                use_native = False
+                continue
+
             monitor = await default_sink_monitor()
             if not monitor or not shutil.which("cava"):
                 await broadcast({"audio": dict(AUDIO_ZERO)}, "music")
@@ -630,18 +715,8 @@ async def audio_loop() -> None:
                     if len(bars) < 8:
                         continue
                     result = analyzer.process_bars(bars)
-                    pending_pulse = bool(result.pop("beat")) or pending_pulse
-                    now = time.monotonic()
-                    if not audio_emit_allowed(now, last_emit, pending_pulse):
-                        continue
-                    last_emit = now
-                    pulse = pending_pulse
-                    pending_pulse = False
-                    if pulse:
-                        AUDIO_BEAT += 1
-                    result["beat"] = AUDIO_BEAT
-                    result["pulse"] = pulse
-                    await broadcast({"audio": result}, "music")
+                    beat = bool(result.pop("beat"))
+                    await publish(result, beat)
             except (OSError, asyncio.TimeoutError, ValueError):
                 await broadcast({"audio": dict(AUDIO_ZERO)}, "music")
             finally:
@@ -1373,6 +1448,11 @@ async def ws_handler(ws) -> None:
                     await broadcast(client_report())
                 elif audio_needs_restart():
                     nudge_audio()
+            if "musicCapture" in data:
+                changed = apply_native_capture_interest(
+                    ws, data.get("musicCapture") is True)
+                if changed:
+                    restart_audio()
             if "perfWatch" in data:
                 if data.get("perfWatch"):
                     PERF_WATCHERS.add(ws)
@@ -1465,12 +1545,16 @@ async def ws_handler(ws) -> None:
         MOTION_CLIENTS.discard(ws)
         was_music = ws in MUSIC_CLIENTS
         MUSIC_CLIENTS.discard(ws)
+        was_native = ws in MUSIC_NATIVE_CLIENTS
+        MUSIC_NATIVE_CLIENTS.discard(ws)
         if was_music:
             refresh_audio()
             try:
                 await broadcast(client_report())
             except Exception:
                 pass
+        if was_native:
+            restart_audio()
 
 
 

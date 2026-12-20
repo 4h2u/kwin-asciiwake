@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import asyncio
 from collections import deque
+import struct
 import sys
 import types
 from unittest.mock import patch
@@ -33,7 +34,8 @@ if importlib.util.find_spec("dbus_next") is None:
 
 from asciiwake_bridge import (
     AudioAnalyzer, apply_music_interest, audio_emit_allowed, audio_needs_restart, audio_should_run,
-    broadcast, client_report, default_sink_monitor, nudge_audio, wallpaper_occluded,
+    broadcast, client_report, default_sink_monitor, nudge_audio, parse_native_capture_frame,
+    wallpaper_occluded,
     CLIENTS, MUSIC_CLIENTS, MOTION_CLIENTS,
 )
 
@@ -250,6 +252,14 @@ def main() -> int:
     assert audio_emit_allowed(0.01, 0.0, True)
     assert audio_emit_allowed(0.045, 0.0, False)
     assert audio_emit_allowed(0.02, 0.0, True)
+    # Native helper frames are fixed-size, clamped and reject non-finite bars.
+    frame = struct.pack("<32fIQ", *([0.25] * 32), 1, 123456)
+    assert parse_native_capture_frame(frame) == ([0.25] * 32, True)
+    assert parse_native_capture_frame(frame[:-1]) is None
+    bad = struct.pack("<32fIQ", *([float("nan")] * 32), 0, 0)
+    assert parse_native_capture_frame(bad) is None
+    assert parse_native_capture_frame(
+        struct.pack("<32fIQ", *([2.0] * 32), 0, 0))[0] == [1.0] * 32
     print("audio PCM/Cava levels, spectral-flux onsets, clipped bass and refractory period OK")
     return 0
 

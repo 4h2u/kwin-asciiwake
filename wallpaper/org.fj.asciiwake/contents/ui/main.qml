@@ -911,7 +911,8 @@ WallpaperItem {
             return
         var payload = JSON.stringify({
             pollMs: root.clampPoll(root.configuration.PollMs),
-            musicReactive: root.musicEnabled()
+            musicReactive: root.musicEnabled(),
+            musicCapture: root.configuration.MusicCapture === true
         })
         // Identical steady-state polls must not re-enter the bridge audio
         // start path. A reconnect clears lastPollPayload and sends once.
