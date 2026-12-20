@@ -85,4 +85,12 @@ for (var step = 1; step <= 10; ++step) {
 }
 assert.strictEqual(context.musicBlastDrive, 0, "slow ramp must not trigger blast")
 
+// Realistic low-level audio (0.15→0.32) must also be able to trigger.
+context.musicBlastDrive = 0
+context.musicBlastBaseline = 0.15
+context.musicBlastLastTrigger = 0
+context.musicLastAudio = Date.now() - 50
+audio(0.32)
+assert.ok(context.musicBlastDrive > 0, "relative jump at music RMS levels must trigger")
+
 console.log("Line-art bypass, exact hue math, Canvas batching and real audio deadband OK")

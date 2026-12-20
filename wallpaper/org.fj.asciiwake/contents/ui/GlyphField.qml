@@ -770,7 +770,11 @@ Item {
             musicBlastBaseline = nextLevel
         } else if (musicBlast) {
             var blastThreshold = Math.max(0.5, Math.min(0.99, Number(musicBlastThreshold) || 0.61))
-            var jump = nextLevel - musicBlastBaseline
+            // Relative change against the previous raw packet: audible jumps
+            // still trigger at the low RMS levels typical for music, while a
+            // slow ramp changes only a small fraction per packet.
+            var baseline = Math.max(0.02, musicBlastBaseline)
+            var jump = (nextLevel - baseline) / baseline
             if (nextLevel > 0.08 && jump >= blastThreshold
                     && now - musicBlastLastTrigger >= 280) {
                 var power = Math.min(1, 0.75 + 0.25 * Math.min(1, jump / Math.max(0.1, blastThreshold * 2)))
