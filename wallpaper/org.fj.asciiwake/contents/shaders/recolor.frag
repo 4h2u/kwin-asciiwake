@@ -369,7 +369,7 @@ vec2 musicOffset(vec2 cell) {
     bool repel = musicMode > 0.5;
     float power = clamp(musicVibrationStrength, 0.2, 2.5);
     float intensity = (repel
-        ? 0.035 + 0.22 * level + 0.30 * low + 0.65 * pulse
+        ? 0.035 + 0.08 * level + 0.65 * low + 0.10 * pulse
         : 0.06 + 0.26 * level + 0.34 * low + 0.38 * pulse) * power;
     if (intensity < 0.012)
         return vec2(0.0);
