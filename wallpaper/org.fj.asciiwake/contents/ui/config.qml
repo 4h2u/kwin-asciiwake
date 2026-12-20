@@ -582,7 +582,7 @@ Kirigami.FormLayout {
     CheckBox {
         id: musicPauseUnderWindowsBox
         visible: root.cfg_MusicReactive
-        text: "Pause music under covering windows"
+        text: "Pause music visualization under covering windows"
         checked: root.cfg_MusicPauseUnderWindows
         onClicked: root.cfg_MusicPauseUnderWindows = checked
     }

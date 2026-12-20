@@ -71,7 +71,7 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave, Fluid | Glitch |
 | Click shockwave | on or off | on |
 | Music reactive | Reacts to beats from the default output monitor | on |
-| Pause under windows | Pause music when the active normal window covers the screen | on |
+| Pause under windows | Pause music visualization when the active normal window covers the screen | on |
 | Native capture | Optional low-latency PipeWire helper instead of Cava (Cava default/fallback) | off |
 | Loudness fire | Flame tongues at figure edges on loudness rises (no beat required) | on |
 | Beat origin | Canvas line, Top, Bottom, Left, Right, Diagonal, Center | Center |

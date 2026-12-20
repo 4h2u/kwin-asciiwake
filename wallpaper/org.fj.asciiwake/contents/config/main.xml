@@ -139,7 +139,7 @@
       <default>true</default>
     </entry>
     <entry name="MusicPauseUnderWindows" type="Bool">
-      <label>Pause music when an active normal window covers the screen</label>
+      <label>Pause music visualization when an active normal window covers the screen</label>
       <default>true</default>
     </entry>
     <entry name="MusicCapture" type="Bool">

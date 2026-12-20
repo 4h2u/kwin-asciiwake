@@ -1765,7 +1765,7 @@ Item {
                     Check {
                         id: musicPauseUnderWindowsCheck
                         visible: settings.MusicReactive === true
-                        text: "Pause music under covering windows"
+                        text: "Pause music visualization under covering windows"
                         checked: settings.MusicPauseUnderWindows !== false
                         onClicked: root.set("MusicPauseUnderWindows", !settings.MusicPauseUnderWindows)
                     }
