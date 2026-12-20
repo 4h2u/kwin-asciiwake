@@ -32,6 +32,9 @@ Kirigami.FormLayout {
     property real cfg_MusicBlastThreshold: 0.61
     property real cfg_MusicBlastFlameGradient: 0.6
     property real cfg_MusicBlastBase: 0.12
+    property string cfg_MusicBlastFlameColor1: "#ff2e05"
+    property string cfg_MusicBlastFlameColor2: "#ffa82e"
+    property string cfg_MusicBlastFlameColor3: "#fff2c7"
     property int cfg_MusicOrigin: 6
     property int cfg_MusicMode: 4
     property int cfg_MusicColor: 3
@@ -634,6 +637,80 @@ Kirigami.FormLayout {
     Label {
         visible: musicBlastBaseSlider.visible
         text: Number(musicBlastBaseSlider.value).toFixed(2)
+    }
+    RowLayout {
+        Kirigami.FormData.label: "Flame colors:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        spacing: 6
+        RowLayout {
+            spacing: 2
+            TextField {
+                id: musicBlastFlameColor1Field
+                Layout.preferredWidth: 78
+                text: root.cfg_MusicBlastFlameColor1
+                onEditingFinished: {
+                    root.cfg_MusicBlastFlameColor1 = root.validColor(text, "#ff2e05")
+                    text = root.cfg_MusicBlastFlameColor1
+                }
+            }
+            Button {
+                text: "…"
+                implicitWidth: 30
+                onClicked: musicBlastFlameColor1Dialog.open()
+                ToolTip.text: "Choose flame ember color"
+            }
+            ColorDialog {
+                id: musicBlastFlameColor1Dialog
+                selectedColor: root.cfg_MusicBlastFlameColor1
+                onAccepted: root.cfg_MusicBlastFlameColor1 = selectedColor.toString().toLowerCase()
+            }
+        }
+        RowLayout {
+            spacing: 2
+            TextField {
+                id: musicBlastFlameColor2Field
+                Layout.preferredWidth: 78
+                text: root.cfg_MusicBlastFlameColor2
+                onEditingFinished: {
+                    root.cfg_MusicBlastFlameColor2 = root.validColor(text, "#ffa82e")
+                    text = root.cfg_MusicBlastFlameColor2
+                }
+            }
+            Button {
+                text: "…"
+                implicitWidth: 30
+                onClicked: musicBlastFlameColor2Dialog.open()
+                ToolTip.text: "Choose flame hot color"
+            }
+            ColorDialog {
+                id: musicBlastFlameColor2Dialog
+                selectedColor: root.cfg_MusicBlastFlameColor2
+                onAccepted: root.cfg_MusicBlastFlameColor2 = selectedColor.toString().toLowerCase()
+            }
+        }
+        RowLayout {
+            spacing: 2
+            TextField {
+                id: musicBlastFlameColor3Field
+                Layout.preferredWidth: 78
+                text: root.cfg_MusicBlastFlameColor3
+                onEditingFinished: {
+                    root.cfg_MusicBlastFlameColor3 = root.validColor(text, "#fff2c7")
+                    text = root.cfg_MusicBlastFlameColor3
+                }
+            }
+            Button {
+                text: "…"
+                implicitWidth: 30
+                onClicked: musicBlastFlameColor3Dialog.open()
+                ToolTip.text: "Choose flame core color"
+            }
+            ColorDialog {
+                id: musicBlastFlameColor3Dialog
+                selectedColor: root.cfg_MusicBlastFlameColor3
+                onAccepted: root.cfg_MusicBlastFlameColor3 = selectedColor.toString().toLowerCase()
+            }
+        }
     }
     Label {
         visible: musicBlastThresholdSlider.visible

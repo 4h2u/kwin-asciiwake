@@ -39,6 +39,9 @@ layout(std140, binding = 0) uniform buf {
     vec4 musicColor2;
     vec4 musicColor3;
     vec4 musicColor4;
+    vec4 musicBlastFlameColor1;
+    vec4 musicBlastFlameColor2;
+    vec4 musicBlastFlameColor3;
     float musicMode;
     float canvasDisplacementActive;
     float searchRadius;
@@ -232,12 +235,9 @@ float musicStrength(vec2 cell) {
     return atten * drive * flicker * clamp(musicColorStrength, 0.2, 2.5);
 }
 vec3 edgeFireColor(float heat) {
-    vec3 ember = vec3(1.0, 0.18, 0.02);
-    vec3 hot = vec3(1.0, 0.66, 0.18);
-    vec3 white = vec3(1.0, 0.95, 0.78);
-    vec3 c = mix(ember, hot, clamp(heat, 0.0, 1.0));
-    c = mix(c, white, 0.25 * heat * heat);
-    return mix(musicColor4.rgb, c, 0.78);
+    vec3 c = mix(musicBlastFlameColor1.rgb, musicBlastFlameColor2.rgb,
+                 clamp(heat, 0.0, 1.0));
+    return mix(c, musicBlastFlameColor3.rgb, 0.25 * heat * heat);
 }
 vec3 graded(vec3 c) {
     c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;

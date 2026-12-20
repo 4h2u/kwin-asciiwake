@@ -162,6 +162,9 @@
       <label>Base tone strength</label>
       <default>0.12</default>
     </entry>
+    <entry name="MusicBlastFlameColor1" type="String"><default>#ff2e05</default></entry>
+    <entry name="MusicBlastFlameColor2" type="String"><default>#ffa82e</default></entry>
+    <entry name="MusicBlastFlameColor3" type="String"><default>#fff2c7</default></entry>
     <entry name="MusicOrigin" type="Int">
       <label>Beat origin, 0 Canvas line/center horizontal, 1 Top, 2 Bottom, 3 Left, 4 Right, 5 Diagonal, 6 Center</label>
       <default>6</default>

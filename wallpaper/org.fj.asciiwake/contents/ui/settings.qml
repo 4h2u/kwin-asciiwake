@@ -462,6 +462,10 @@ Item {
             throw new Error("flame gradient default mismatch")
         if (Math.abs(Number(settings.MusicBlastBase) - 0.12) > 0.001)
             throw new Error("blast base default mismatch")
+        if (settings.MusicBlastFlameColor1 !== "#ff2e05"
+                || settings.MusicBlastFlameColor2 !== "#ffa82e"
+                || settings.MusicBlastFlameColor3 !== "#fff2c7")
+            throw new Error("flame color defaults mismatch")
         root.set("MusicBlast", false)
         if (settings.MusicBlast !== false || musicBlastThresholdField.visible)
             throw new Error("loudness blast did not disable")
@@ -1802,6 +1806,55 @@ Item {
                         from: 0.0; to: 0.5; stepSize: 0.01
                         value: settings.MusicBlastBase === undefined ? 0.12 : Number(settings.MusicBlastBase)
                         onModified: root.set("MusicBlastBase", value)
+                    }
+                    RowLayout {
+                        visible: settings.MusicReactive === true && settings.MusicBlast === true
+                        Label { font.family: root.menuFont; text: "Flame colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
+                        RowLayout {
+                            spacing: 5
+                            Rectangle {
+                                width: 26; height: 26; radius: 1
+                                color: String(settings.MusicBlastFlameColor1 || "#ff2e05")
+                                border.color: "#c4a4ae"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.openColorPicker("Flame color (ember)", String(settings.MusicBlastFlameColor1 || "#ff2e05"), "MusicBlastFlameColor1")
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Choose flame ember color"
+                                }
+                            }
+                            InputField { Layout.preferredWidth: 82; text: settings.MusicBlastFlameColor1; onEditingFinished: { root.set("MusicBlastFlameColor1", text) } }
+                        }
+                        RowLayout {
+                            spacing: 5
+                            Rectangle {
+                                width: 26; height: 26; radius: 1
+                                color: String(settings.MusicBlastFlameColor2 || "#ffa82e")
+                                border.color: "#c4a4ae"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.openColorPicker("Flame color (hot)", String(settings.MusicBlastFlameColor2 || "#ffa82e"), "MusicBlastFlameColor2")
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Choose flame hot color"
+                                }
+                            }
+                            InputField { Layout.preferredWidth: 82; text: settings.MusicBlastFlameColor2; onEditingFinished: { root.set("MusicBlastFlameColor2", text) } }
+                        }
+                        RowLayout {
+                            spacing: 5
+                            Rectangle {
+                                width: 26; height: 26; radius: 1
+                                color: String(settings.MusicBlastFlameColor3 || "#fff2c7")
+                                border.color: "#c4a4ae"
+                                MouseArea {
+                                    anchors.fill: parent; hoverEnabled: true
+                                    onClicked: root.openColorPicker("Flame color (core)", String(settings.MusicBlastFlameColor3 || "#fff2c7"), "MusicBlastFlameColor3")
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Choose flame core color"
+                                }
+                            }
+                            InputField { Layout.preferredWidth: 82; text: settings.MusicBlastFlameColor3; onEditingFinished: { root.set("MusicBlastFlameColor3", text) } }
+                        }
                     }
                     RowLayout {
                         visible: settings.MusicReactive === true

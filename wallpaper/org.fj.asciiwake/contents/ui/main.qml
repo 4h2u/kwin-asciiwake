@@ -616,6 +616,18 @@ WallpaperItem {
         musicBlastThreshold: { root.configEpoch; return root.clampMusicBlastThreshold(root.configuration.MusicBlastThreshold) }
         musicBlastFlameGradient: { root.configEpoch; return root.clampMusicBlastFlameGradient(root.configuration.MusicBlastFlameGradient) }
         musicBlastBase: { root.configEpoch; return root.clampMusicBlastBase(root.configuration.MusicBlastBase) }
+        musicBlastFlameColor1: {
+            root.configEpoch
+            return root.clampHexColor(root.configuration.MusicBlastFlameColor1, "#ff2e05")
+        }
+        musicBlastFlameColor2: {
+            root.configEpoch
+            return root.clampHexColor(root.configuration.MusicBlastFlameColor2, "#ffa82e")
+        }
+        musicBlastFlameColor3: {
+            root.configEpoch
+            return root.clampHexColor(root.configuration.MusicBlastFlameColor3, "#fff2c7")
+        }
         musicVibrateSpeed: { root.configEpoch; return root.clampMotionSpeed(root.configuration.MusicVibrateSpeed) }
         musicRepelSway: { root.configEpoch; return root.clampMotionAmount(root.configuration.MusicRepelSway) }
         musicRepelFalloff: { root.configEpoch; return root.clampRepelFalloff(root.configuration.MusicRepelFalloff) }

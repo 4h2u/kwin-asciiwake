@@ -668,6 +668,9 @@ Item {
     property real musicBlastThreshold: 0.61
     property real musicBlastFlameGradient: 0.6
     property real musicBlastBase: 0.12
+    property color musicBlastFlameColor1: "#ff2e05"
+    property color musicBlastFlameColor2: "#ffa82e"
+    property color musicBlastFlameColor3: "#fff2c7"
     property real musicVibrationStrength: 2.0
     property real musicSmoothness: 0.15
     property real musicVibrateSpeed: 1.0
@@ -1355,6 +1358,9 @@ Item {
         musicBlast: root.musicBlast
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
+        musicBlastFlameColor1: root.musicBlastFlameColor1
+        musicBlastFlameColor2: root.musicBlastFlameColor2
+        musicBlastFlameColor3: root.musicBlastFlameColor3
         musicVibrationStrength: root.musicVibrationStrength
         musicVibrateSpeed: root.musicVibrateSpeed
         musicRepelSway: root.musicRepelSway
@@ -1435,6 +1441,9 @@ Item {
         musicBlast: root.musicBlast
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
+        musicBlastFlameColor1: root.musicBlastFlameColor1
+        musicBlastFlameColor2: root.musicBlastFlameColor2
+        musicBlastFlameColor3: root.musicBlastFlameColor3
         musicVibrationStrength: root.musicVibrationStrength
         musicVibrateSpeed: root.musicVibrateSpeed
         musicRepelSway: root.musicRepelSway
