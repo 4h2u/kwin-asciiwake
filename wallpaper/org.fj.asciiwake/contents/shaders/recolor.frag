@@ -616,11 +616,14 @@ void main() {
             float blast = loudnessBlast(cellIndex);
             edgeColor = clamp(edgeColor + loudnessBlastColor() * blast * 1.45,
                               0.0, 1.0);
-            float fire = edgeFire(cellIndex);
-            edgeColor = clamp(edgeColor + edgeFireColor(fire) * fire * 1.35,
-                              0.0, 1.0);
         }
-        fragColor = vec4(mix(lineBackground.rgb, edgeColor, edge), 1.0) * qt_Opacity;
+        vec3 lineResult = mix(lineBackground.rgb, edgeColor, edge);
+        if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
+            float fire = edgeFire(cellIndex);
+            lineResult = clamp(lineResult + edgeFireColor(fire) * fire * 1.55,
+                               0.0, 1.0);
+        }
+        fragColor = vec4(lineResult, 1.0) * qt_Opacity;
         return;
     }
     // Whole-image tint: only the glyph ink takes the hue, the black stays black.
@@ -652,9 +655,12 @@ void main() {
         float blastMask = step(0.004, blastLuma);
         ascii = clamp(ascii + loudnessBlastColor() * blast * 1.45 * blastMask,
                       0.0, 1.0);
+    }
+    if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
+        // Fire deliberately burns on the black background at the screen edges;
+        // the interior still keeps its original black cells.
         float fire = edgeFire(cellIndex);
-        ascii = clamp(ascii + edgeFireColor(fire) * fire * 1.35 * blastMask,
-                      0.0, 1.0);
+        ascii = clamp(ascii + edgeFireColor(fire) * fire * 1.55, 0.0, 1.0);
     }
     vec3 real = vec3(0.0);
     float m = 1.0;

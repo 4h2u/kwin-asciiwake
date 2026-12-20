@@ -29,6 +29,7 @@ assert.match(fire, /audioBlast/)
 assert.match(fire, /fastExpNeg/)
 assert.match(fire, /fastSin/)
 assert.match(shader, /edgeFireColor\(fire\)/)
+assert.match(shader, /Fire deliberately burns on the black background/)
 
 for (const prop of ["musicBlast", "musicBlastDrive"]) {
     const pattern = new RegExp("\\b" + prop + ": root\\." + prop + "\\b", "g")
