@@ -83,6 +83,11 @@ if [[ -f "$HOME/.local/share/icons/hicolor/256x256/apps/asciiwake-settings.png" 
 else
   bad "ASCII Wake Settings icon missing"
 fi
+if [[ -x "$PREFIX/bin/asciiwake-installer" && -f "$HOME/.local/share/applications/asciiwake-installer.desktop" ]]; then
+  ok "ASCII Wake Installer launcher"
+else
+  bad "ASCII Wake Installer launcher missing"
+fi
 if [[ -x "$PREFIX/bin/deskclear" && -f "$HOME/.local/share/applications/deskclear.desktop" ]]; then
   ok "Desk Clear"
 else

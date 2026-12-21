@@ -182,6 +182,7 @@ fi
 
 install -Dm755 "$ROOT/kwin-alpha-launch" "$PREFIX/bin/kwin-alpha-launch"
 install -Dm755 "$ROOT/asciiwake-installer" "$PREFIX/bin/asciiwake-installer"
+install -Dm644 "$ROOT/installer/asciiwake-installer.desktop" "$HOME/.local/share/applications/asciiwake-installer.desktop"
 install -Dm644 "$ROOT/common.sh" "$PREFIX/share/kwin-alpha/common.sh"
 
 mkdir -p "$(dirname "$DROPIN")" "$UNIT_D"

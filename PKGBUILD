@@ -58,6 +58,8 @@ EOF
 exec /usr/share/kwin-asciiwake/asciiwake-installer "$@"
 EOF
   chmod 755 "$pkgdir/usr/bin/kwin-asciiwake-install" "$pkgdir/usr/bin/kwin-asciiwake-uninstall" "$pkgdir/usr/bin/kwin-asciiwake-update" "$pkgdir/usr/bin/kwin-asciiwake-installer"
+  install -Dm644 "$startdir/installer/asciiwake-installer.desktop" "$pkgdir/usr/share/applications/kwin-asciiwake-installer.desktop"
+  sed -i 's/^Exec=asciiwake-installer$/Exec=kwin-asciiwake-installer/' "$pkgdir/usr/share/applications/kwin-asciiwake-installer.desktop"
 
   if find "$pkgdir" \( -name 'libkwin.so*' -o -name 'asciiwake*.so' -o -path '*/qt6/plugins/*' \) | grep -q .; then
     echo "Package would contain libkwin or an effect plugin — refused." >&2

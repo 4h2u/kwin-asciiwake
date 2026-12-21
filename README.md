@@ -367,6 +367,8 @@ It needs PyQt6 before the project venv
 exists (the Arch package list installs `python-pyqt6` before using this UI); the
 CLI installer and `install.sh --skip-deps` remain available. After a real
 install the launcher is available as `asciiwake-installer` in `~/.local/bin`.
+It also appears in the KDE application launcher as **ASCII Wake Installer**
+(installed desktop entry `asciiwake-installer.desktop`).
 
 `verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
 The first run clones the KWin tag that matches the detected version and compiles it. That takes several minutes and needs a network. It does not restart the running session.

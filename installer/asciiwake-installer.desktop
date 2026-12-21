@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ASCII Wake Installer
+Comment=Install or repair ASCII Wake and its dependencies
+Exec=asciiwake-installer
+Icon=asciiwake-settings
+Terminal=false
+Categories=Settings;
+StartupNotify=true
