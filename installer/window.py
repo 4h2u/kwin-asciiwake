@@ -187,11 +187,59 @@ class AnimatedButton(QPushButton, FillAnimation):
         painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
 
 
+class TitleBar(QFrame):
+    """Sakura title bar: draggable, with the cat mark and a custom close button."""
+
+    def __init__(self, window: "InstallerWindow") -> None:
+        super().__init__(window)
+        self.setObjectName("titlebar")
+        self.setFixedHeight(82)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(20, 8, 12, 8)
+        row.setSpacing(12)
+        cat_path = repo_root() / "wallpaper/org.fj.asciiwake/contents/ui/sakura-cat.webp"
+        if not cat_path.is_file():
+            cat_path = repo_root() / "wallpaper/asciiwake-settings-icon.png"
+        cat = QLabel()
+        pixmap = QPixmap(str(cat_path))
+        if not pixmap.isNull():
+            cat.setPixmap(pixmap.scaled(
+                58, 58, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+        row.addWidget(cat)
+        row.addStretch(1)
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
+        title = QLabel("ASCII WAKE")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setStyleSheet(f"color: {ACCENT}; font-size: 20px; font-weight: 700; letter-spacing: 5px;")
+        subtitle = QLabel("Sakura Editorial · user-local installer")
+        subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        subtitle.setStyleSheet(f"color: {MUTED}; font-size: 11px; letter-spacing: 1px;")
+        titles.addWidget(title)
+        titles.addWidget(subtitle)
+        row.addLayout(titles)
+        row.addStretch(1)
+        close = AnimatedButton("×")
+        close.setObjectName("windowCloseButton")
+        close.setFixedSize(38, 38)
+        close.clicked.connect(window.close)
+        row.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            handle = self.window().windowHandle()
+            if handle is not None:
+                handle.startSystemMove()
+        super().mousePressEvent(event)
+
+
 class InstallerWindow(QWidget):
     def __init__(self, facts: dict | None = None, install_script: Path | None = None) -> None:
         super().__init__()
         self.setWindowTitle("ASCII Wake Installer")
-        self.resize(1040, 700)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        self.resize(1040, 760)
         self.facts = facts if facts is not None else live_facts()
         self.install_script = install_script or (repo_root() / "install.sh")
         self.process: QProcess | None = None
@@ -215,6 +263,7 @@ class InstallerWindow(QWidget):
         self.setStyleSheet(
             f"QWidget {{ background: {CARD}; color: {INK}; }}"
             "QLabel { background: transparent; }"
+            f"QFrame#titlebar {{ background: {CARD}; border-bottom: 1px solid {LINE}; }}"
             f"QFrame#rail {{ background: {PINK}; }}"
             f"QFrame#hero {{ background: {PINK}; border: 1px solid {LINE}; border-radius: 3px; }}"
             f"QFrame#check {{ background: {CARD}; border-bottom: 1px solid {PINK}; }}"
@@ -228,20 +277,21 @@ class InstallerWindow(QWidget):
             f"QTextEdit {{ background: {CARD}; color: {INK}; border: 1px solid {LINE}; }}"
             f"QScrollArea {{ border: none; background: {CARD}; }}"
         )
-        outer = QHBoxLayout(self)
+        outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
+        self.titlebar = TitleBar(self)
+        outer.addWidget(self.titlebar)
+        content = QHBoxLayout()
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(0)
 
         self.rail = QFrame()
         self.rail.setObjectName("rail")
         self.rail.setFixedWidth(238)
         rail_layout = QVBoxLayout(self.rail)
-        rail_layout.setContentsMargins(26, 34, 22, 24)
+        rail_layout.setContentsMargins(26, 24, 22, 24)
         rail_layout.setSpacing(13)
-        brand = QLabel("ASCII\nWAKE")
-        brand.setStyleSheet(f"color: {ACCENT}; font-size: 22px; font-weight: 700; letter-spacing: 4px;")
-        rail_layout.addWidget(brand)
-        rail_layout.addSpacing(30)
         self.step_frames = []
         self.step_markers = []
         self.step_labels = []
@@ -254,29 +304,12 @@ class InstallerWindow(QWidget):
             self.step_markers.append(marker)
             self.step_labels.append(label)
         rail_layout.addStretch(1)
-        outer.addWidget(self.rail)
+        content.addWidget(self.rail)
 
         body = QVBoxLayout()
         body.setContentsMargins(30, 24, 30, 22)
         body.setSpacing(13)
-        header = QHBoxLayout()
-        logo = QLabel()
         icon_path = repo_root() / "wallpaper/asciiwake-settings-icon.png"
-        if icon_path.is_file():
-            logo.setPixmap(QPixmap(str(icon_path)).scaled(
-                44, 44, Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation))
-        header.addWidget(logo)
-        titles = QVBoxLayout()
-        title = QLabel("ASCII WAKE")
-        title.setStyleSheet(f"color: {ACCENT}; font-size: 19px; font-weight: 700; letter-spacing: 3px;")
-        subtitle = QLabel("Sakura Editorial · user-local installer")
-        subtitle.setStyleSheet(f"color: {MUTED}; font-size: 11px;")
-        titles.addWidget(title)
-        titles.addWidget(subtitle)
-        header.addLayout(titles)
-        header.addStretch(1)
-        body.addLayout(header)
 
         hero = QFrame()
         hero.setObjectName("hero")
@@ -347,7 +380,8 @@ class InstallerWindow(QWidget):
         self.eta_timer = QTimer(self)
         self.eta_timer.setInterval(500)
         self.eta_timer.timeout.connect(self.update_progress)
-        outer.addLayout(body, 1)
+        content.addLayout(body, 1)
+        outer.addLayout(content, 1)
         self.update_log_path()
 
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:

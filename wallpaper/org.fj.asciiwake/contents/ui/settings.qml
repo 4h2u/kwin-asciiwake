@@ -2326,6 +2326,16 @@ Item {
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 32; spacing: 14
                 RowLayout {
+                    Layout.fillWidth: true
+                    Item { Layout.fillWidth: true }
+                    AppButton {
+                        objectName: "openInstallerButton"
+                        text: "Open Installer"
+                        selected: true
+                        onClicked: if (!backend.openInstaller()) root.showResult("ASCII Wake Installer not found")
+                    }
+                }
+                RowLayout {
                     Layout.fillWidth: true; spacing: 34
                     Item {
                         width: 186; height: 186

@@ -449,6 +449,41 @@ class Backend(QObject):
             window.close()
         QGuiApplication.quit()
 
+    def _installer_path(self) -> Path | None:
+        candidates = [
+            HOME / ".local/bin/asciiwake-installer",
+            Path("/usr/bin/kwin-asciiwake-installer"),
+        ]
+        source = HOME / ".local/share/kwin-alpha/source"
+        try:
+            root = Path(source.read_text(encoding="utf-8").strip())
+        except OSError:
+            root = None
+        if root is not None:
+            candidates.append(root / "asciiwake-installer")
+        candidates.append(Path(__file__).resolve().parent.parent / "asciiwake-installer")
+        for candidate in candidates:
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
+        return None
+
+    @pyqtSlot(result=bool)
+    def openInstaller(self) -> bool:
+        path = self._installer_path()
+        if path is None:
+            return False
+        try:
+            subprocess.Popen(
+                [str(path)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True
+        except OSError:
+            return False
+
     def _apply_font_to_window(self, family: str) -> None:
         if self._window is None:
             return
