@@ -81,6 +81,78 @@ From a terminal, `./install.sh --ui` opens the same graphical installer.
 - **Custom settings and installer** — Sakura-styled windows, live preview, persistent logs and an **Open Installer** button in the Performance tab.
 - **Safe updates** — a timer checks for new commits; the settings window offers an update popup with **Later** and **Update now**.
 
+## 🌸 Extra tools
+
+The custom settings window bundles and wires the small companion tools we use:
+
+| Extra | Location | What it does |
+|---|---|---|
+| **System accent** | Settings → *System accent* | **Off / Wallpaper accent / Manual**. Applies live through `plasma-apply-colorscheme -a`; if the bundled `accent/` engine is present, it also recolors Plasma, Kitty, Konsole, Starship, fastfetch, cava, audio visualizer, Firefox tab edge, cursors, Aurorae, folder icons, panel bars and hexagon glow. Missing targets are skipped. |
+| **Desk Clear** | Settings → *Desk Clear* · `deskclear/` | Hides/shows desktop folders and loose files; panels and widgets stay. Restarts plasmashell once. MIT-licensed bundled tool. |
+| **Window Outline** | Settings → *Window outline* · `outline/` | Enable/disable the bundled KWin effect `winborder43` – a thin window outline in the current accent color. Toggle applies live. |
+| **Desktop context action** | Right-click desktop · `main.qml` | **ASCII Wake Settings…** via `WallpaperItem.contextualActions`; installed/verified by the installer. |
+| **Accent tool** | `accent/` | `akzent` + `darkwater` engine and templates, installed to `~/.local/bin` and `~/.local/share/akzent`. |
+
+All bundled extras are installed by `install.sh`, updated by `update.sh`, removed by `uninstall.sh`, packed by `PKGBUILD`, and checked by `verify.sh`.
+
+## 🌸 Settings at a glance
+
+| Setting | Range | Default |
+|---|---|---|
+| Detail | 24–300 cells on the longer side when Rows is Auto; disabled for fixed Rows | 84 |
+| Effect size | 8–32 | 13 at 1920 px wide, scaled on other screens |
+| Sample rate | 16–33 ms | 16 |
+| Smoothness | Fewer glyphs or Thinner stroke | Thinner stroke |
+| Contrast | −100–100 | 0, unchanged |
+| Hue | −180–180 degrees | 0, unchanged |
+| Saturation | −100–100 | 0, unchanged |
+| Fit | Keep aspect or Stretched | Stretched |
+| Downscale | 20–100 %, only with Keep aspect | 95 % |
+| Rows | 4–300, or auto | 93 |
+| Style | Shaded, Edges only, Edges + shading, or Line art | Edges + shading |
+| Line-art colors | Background color and Edge color, hex or color dialogs | white / black |
+| Glyph set | ASCII ramp, Kanji, Katakana, Hiragana, or Blocks | Kanji |
+| Random glyphs | Vary characters within ten measured ink-coverage bands; disabled for Edges only | on |
+| Partial style | 10 geometric layouts plus Contour ink, Texture mosaic, Heavy strokes, Shadow cut, Highlight cut, Subject spotlight, Directional hatch, Chroma pop | Scattered |
+| Partial rectangles | 4–60 | 60 |
+| Real photo share | 0–100 % | 30 % |
+| Edge threshold | 1–12 edge pixels before a cell takes an edge glyph | 3 |
+| Edge colours | 2–8 flat colours the edges are taken from | 8 |
+| Mouse effect | Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave, Fluid | Glitch |
+| Click shockwave | on or off | on |
+| Music reactive | Reacts to beats from the default output monitor | on |
+| Pause under windows | Pause music visualization when the active normal window covers the screen | on |
+| Native capture | Optional low-latency PipeWire helper instead of Cava (Cava default/fallback) | off |
+| Loudness fire | Glyph flames on the figure contour on loudness rises in the mid/voice band (no beat required) | on |
+| Difference to base tone strength | Relative mid/voice rise needed to trigger fire | 0.61 |
+| Base tone strength | Minimum previous and current mid/voice level for fire | 0.12 |
+| Flame gradient | 0–1 flame reach/falloff | 0.6 |
+| Flame colors | Ember, hot, and core hex colors for the glyph flames | #ff2e05, #ffa82e, #fff2c7 |
+| Beat origin | Canvas line, Top, Bottom, Left, Right, Diagonal, Center | Center |
+| Music effect | Vibrate, Repel, Ripple, Swirl, Shake, Wave, or Mosaic | Shake |
+| Vibrate speed | 0.5–2.5× phase rate | 1.0 |
+| Repel sway / falloff | 0–2× sway, 0.6–1.5× reach | 1.0 each |
+| Ripple speed / spacing | 0.5–2.5× time rate and distance phase | 1.0 each |
+| Swirl speed / radial | 0.5–2.5× phase, 0–2× radial component | 1.5 / 0.55 |
+| Shake speed / beat | 0.5–2.5× phase rate, 0–1 beat envelope | 1.0 each |
+| Wave speed / spacing | 0.5–2.5× time rate and distance phase | 1.0 each |
+| Mosaic size | 2–8 cells per random-direction block | 8 |
+| Music colors | Off, Cava gradient, Rainbow, Bands, Dominant, Aurora, Pulse | Bands |
+| Music gradient | 0.25–3.0 color gradient width | 2.0 |
+| Color sensitivity | 0.25–3.0, additive color response only | 1.2 |
+| Vibration sensitivity | 0.25–3.0, selected music motion response only | 1.0 |
+| Color strength | 0.2–2.5, additive color light only | 1.5 |
+| Vibration strength | 0.2–2.5, selected music motion only | 2.0 |
+| Music smoothness | 0–1 time-based analog attack/release; 0 is direct | 0.15 |
+| Smooth audio visualization | Checkbox: let levels, bands, and pulse fade out on audio loss instead of cutting; flames are excluded | on |
+| Dynamics | 0–1 loud/quiet contrast, `level^(1+dynamics)`; 0 is identity | 0.5 |
+| Bass boost | 0.5–2.5× low-band visual weight after dynamics | 2.2 |
+| Gradient colors | four color stops for Cava gradient | #ff3939, #0098ff, #ff4086, #a433ff |
+| On battery | Full, 3/4, half, paused | Full speed |
+| Effect color | None, or a neon hue 0–359 | None, photo color |
+| Image tint | on/off plus a hue 0–359 | off, hue 172° |
+| Color glow | Soft glow for bright, saturated glyph colors; line art stays flat | off |
+
 ## 🌸 Install
 
 As your user, not as root:
