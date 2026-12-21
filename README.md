@@ -46,17 +46,13 @@ have their green/cyan tones instead of the default palette.
 
 ### Line-art preview
 
-![Line art preview converted from cat.gif](docs/screenshots/style-line-art-cat.jpg)
+Line-art conversion of `cat.gif` with a pink (`#ffb6c1`) background and black
+line art. The original animated GIF is shown next to it; the **background
+color** and **line-art/edge color** are configurable in the settings.
 
-This still preview was converted from `cat.gif`. Line art runs as a video loop
-(an animated WebP, just like the GIF), so no video file is uploaded; the
-original animated source GIF is shown below. The **background color** and the
-**line-art/edge color** are configurable in the settings; this preview uses a
-white background and black line art.
-
-| Still preview | Animated source GIF |
+| Line-art preview | Original `cat.gif` |
 |---|---|
-| ![Line art still](docs/screenshots/style-line-art-cat.jpg) | ![Animated cat.gif source](docs/screenshots/style-line-art-cat.gif) |
+| ![Cat line-art preview](docs/screenshots/style-line-art-cat-pink.gif) | ![Original cat.gif](docs/screenshots/style-line-art-cat.gif) |
 
 ### Pink Girl line-art preview
 
