@@ -239,20 +239,33 @@ class ResizeGrip(QWidget):
 
     def __init__(self, window: "InstallerWindow") -> None:
         super().__init__(window)
-        self.setFixedSize(22, 22)
+        self.setFixedSize(28, 28)
         self.setCursor(Qt.CursorShape.SizeFDiagCursor)
         self.setToolTip("Resize window")
         self.setStyleSheet("background: transparent;")
         self._drag_start = None
         self._size_start = None
+        self._system_resize = False
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_start = event.globalPosition().toPoint()
             self._size_start = self.window().size()
+            handle = self.window().windowHandle()
+            if handle is not None and hasattr(handle, "startSystemResize"):
+                edges = Qt.Edge.RightEdge | Qt.Edge.BottomEdge
+                self._system_resize = bool(handle.startSystemResize(edges))
+                if self._system_resize:
+                    # Wayland owns the interactive resize; QWidget.resize()
+                    # must not fight the compositor's geometry updates.
+                    event.accept()
+                    return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
+        if self._system_resize:
+            event.accept()
+            return
         if self._drag_start is not None and event.buttons() & Qt.MouseButton.LeftButton:
             delta = event.globalPosition().toPoint() - self._drag_start
             minimum = self.window().minimumSize()
@@ -266,6 +279,7 @@ class ResizeGrip(QWidget):
     def mouseReleaseEvent(self, event) -> None:
         self._drag_start = None
         self._size_start = None
+        self._system_resize = False
         super().mouseReleaseEvent(event)
 
     def paintEvent(self, event) -> None:
