@@ -151,6 +151,7 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
 | Image tint | on/off plus a hue 0–359 | off, hue 172° |
+| Color glow | Soft glow for bright, saturated glyph colors; line art stays flat | off |
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
 
@@ -217,6 +218,15 @@ The effect only follows the pointer on the bare desktop; hidden or off-desktop w
 - **Edges + shading** – the border cells keep their edge glyph, every other cell falls back to the brightness ramp. Best of both: sharp outlines and a recognisable photo.
 
 Edge threshold controls how much edge a cell needs before it takes an edge glyph; Edge colours sets how many flat colours the borders come from (more colours = more detail, more lines, slower). Both only apply to the two edge styles and are static-image only. Video uses the brightness ramp unless **Random glyphs** is enabled.
+
+### Color glow
+
+**Color glow** (`Glow`, default off) is a menu toggle for a soft bloom around
+strong, saturated glyph colors. It reuses the existing glyph color samples, so
+dark, white, and grey areas stay quiet while vivid colors light up; the black
+background stays black. It works for static and video glyphs. **Line art** is
+excluded to keep its flat two-color palette. Pointer halo, music colors and
+fire are separate and unchanged.
 
 ### Line art (2D image space)
 
@@ -300,7 +310,7 @@ native-helper packages automatically through `pacman` (using `sudo` or `doas`):
 `cmake`, `ninja`, `extra-cmake-modules`, `git`, `patchelf`, `python`,
 `plasma-wayland-protocols`, `wayland-protocols`, `vulkan-headers`,
 `qt6-websockets`, `qt6-tools`, `imagemagick`, `cava`, `rust`, `gcc`, `binutils`,
-`pkgconf`, `libpipewire`, and `pipewire`. The project itself still stays under
+`pkgconf`, `libpipewire`, `pipewire`, and `python-pyqt6`. The project itself still stays under
 `~/.local`; only the package manager touches `/usr`.
 
 `install.sh --dry-run` prints missing packages without installing them.
@@ -321,7 +331,7 @@ Runtime, for the wallpaper, pointer bridge and native helper:
 
 ```bash
 sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick cava \
-  rust gcc binutils pkgconf libpipewire pipewire
+  rust gcc binutils pkgconf libpipewire pipewire python-pyqt6
 ```
 
 `qt6-websockets` is the QML `WebSocket` the wallpaper uses; the installer checks the Arch package, `pkg-config`, and Qt's QML installation directories. `qt6-tools` provides `qdbus6`. The bridge converts the chosen image with Pillow and ImageMagick. On first install, `install.sh` creates a user-local Python environment at `~/.local/share/kwin-alpha/venv` and installs the version ranges in `requirements.txt` with pip; it does not install Python packages into `/usr`. The bridge listens on loopback and refuses browser `Origin` headers. See [SECURITY.md](SECURITY.md). This needs network access on the first install (like the KWin source build).
@@ -334,6 +344,27 @@ As your user, not as root:
 ./install.sh
 ./verify.sh
 ```
+
+### Graphical installer
+
+Run the Sakura-styled installer window without touching the CLI path:
+
+```bash
+./asciiwake-installer
+# or
+./install.sh --ui
+```
+
+The window shows a requirement screen before allowing an install: it detects
+KWin/Plasma 6, the package manager, sudo/doas when packages are missing, Python
+and PyQt6. A failed requirement blocks the Install button and explains why.
+Missing packages are listed before installation; while the CLI runs in the
+background the window shows the current stage, the package names being
+installed, pacman output, and failures with exit code and the stage where it
+stopped. Retry runs the checks again. It needs PyQt6 before the project venv
+exists (the Arch package list installs `python-pyqt6` before using this UI); the
+CLI installer and `install.sh --skip-deps` remain available. After a real
+install the launcher is available as `asciiwake-installer` in `~/.local/bin`.
 
 `verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
 The first run clones the KWin tag that matches the detected version and compiles it. That takes several minutes and needs a network. It does not restart the running session.
