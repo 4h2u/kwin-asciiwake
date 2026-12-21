@@ -73,6 +73,10 @@ black line art. The original animated GIF is shown next to it.
 
 **Partial (photo + ASCII)** mixes the unchanged photo with the rendered ASCII image. Both **Real photo share** and **Partial style** can be configured; the screenshot shows the **Shattered** style (listed as **Scattered** in the style selector).
 
+### Installer preview
+
+![ASCII Wake Installer](docs/screenshots/asciiwake-installer.jpg)
+
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
 ## 🌸 What it does
