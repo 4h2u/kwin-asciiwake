@@ -371,6 +371,12 @@ install the launcher is available as `asciiwake-installer` in `~/.local/bin`.
 It also appears in the KDE application launcher as **ASCII Wake Installer**
 (installed desktop entry `asciiwake-installer.desktop`).
 
+When started from a terminal, `asciiwake-installer` detaches itself with
+`setsid -f` and returns the prompt immediately; no external `gui-detach` zsh
+plugin is required. Use `asciiwake-installer --foreground` (or
+`install.sh --ui`'s launcher with that flag) when you want to keep it attached
+for terminal logs.
+
 `verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
 The first run clones the KWin tag that matches the detected version and compiles it. That takes several minutes and needs a network. It does not restart the running session.
 

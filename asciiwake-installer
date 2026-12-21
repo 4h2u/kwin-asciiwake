@@ -13,11 +13,27 @@ if [[ ! -f "$ROOT/installer/window.py" ]]; then
   fi
 fi
 export ASCIIWAKE_INSTALLER_ROOT="$ROOT"
+FOREGROUND=0
+if [[ "${1:-}" == "--foreground" ]]; then
+  FOREGROUND=1
+  shift
+fi
 if ! python3 -c 'import PyQt6.QtWidgets' >/dev/null 2>&1; then
   echo "The installer window needs PyQt6, and it is not importable." >&2
   echo "Why: this window is drawn before the project virtualenv exists." >&2
   echo "Install it with: sudo pacman -S python-pyqt6" >&2
   echo "The command-line installer still works: $ROOT/install.sh" >&2
   exit 1
+fi
+# Terminal users do not need gui-detach: a normal terminal invocation returns
+# the prompt immediately. --foreground keeps logs attached for debugging.
+if [[ "$FOREGROUND" -eq 0 && -t 0 && -t 1
+        && "${ASCIIWAKE_INSTALLER_DETACHED:-0}" != "1" ]]; then
+  if command -v setsid >/dev/null 2>&1; then
+    ASCIIWAKE_INSTALLER_DETACHED=1 setsid -f "$0" "$@" </dev/null >/dev/null 2>&1
+    echo "ASCII Wake Installer started in the background. Use --foreground to keep it attached."
+    exit 0
+  fi
+  echo "setsid is unavailable; starting the installer attached." >&2
 fi
 exec python3 "$ROOT/installer/window.py" "$@"
