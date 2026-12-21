@@ -192,7 +192,7 @@ Kirigami.FormLayout {
         title: "Video or colour loop"
         fileMode: FileDialog.OpenFile
         options: FileDialog.ReadOnly
-        nameFilters: ["Video/WebP (*.webp *.mp4 *.mkv *.webm *.mov)", "All files (*)"]
+        nameFilters: ["Video/WebP (*.webp *.mp4 *.mkv *.webm *.mov *.gif)", "All files (*)"]
         onAccepted: {
             var f = selectedFiles.length > 0 ? selectedFiles[0].toString() : selectedFile.toString()
             var path = decodeURIComponent(f.replace(/^file:\/\//, ""))

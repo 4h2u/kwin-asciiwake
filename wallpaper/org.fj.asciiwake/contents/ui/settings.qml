@@ -2465,7 +2465,7 @@ Item {
         id: videoDialog
         title: "Video"
         fileMode: FileDialog.OpenFile
-        nameFilters: ["Video (*.mp4 *.mkv *.webm *.mov *.webp)", "All files (*)"]
+        nameFilters: ["Video (*.mp4 *.mkv *.webm *.mov *.webp *.gif)", "All files (*)"]
         onAccepted: { root.setVideoSource(choosePath(selectedFile)) }
     }
     function convertVideo() {

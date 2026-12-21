@@ -203,6 +203,8 @@ The static detector uses image-relative difference-of-Gaussians hysteresis, adap
 
 Video is supported by converting each frame to the same adaptive ink/contour grid and storing a synchronized lossless animated glyph-index WebP. Video follows the static Columns/Rows rule, including portrait and fixed-row aspect anchoring. A 4× ink mask is max-pooled into the vectorized 2× topology grid to retain thin strokes, while adjacent duplicate straight port rows are collapsed. QML samples it through the existing edge atlas, so animation uses only edge glyphs and the two current colors. Source/grid/edge changes reconvert the index; color changes are shader uniforms. A successful conversion atomically writes `video-cache.json` with the versioned key, original source, mtime/size and output paths. Runtime and shell restarts use this sidecar instead of treating wallpaper QML as the KConfig owner, so unchanged videos do not reconvert and replaced source files do. Other styles' video paths are unchanged.
 
+The video chooser accepts MP4, MKV, WebM, MOV, animated WebP, and animated GIF sources; ffmpeg decodes them before the grid conversion.
+
 ### Glyph sets
 
 **Glyph set** selects the ten-level brightness ramp used by **Shaded**, the fill cells of **Edges + shading**, and video. **ASCII ramp** is the original ` .:-=+*#%@`; **Kanji**, **Katakana**, and **Hiragana** use Noto Sans CJK JP Bold; **Blocks** uses DejaVu Sans Mono Bold. The non-ASCII characters are curated in measured ink-coverage order. **Edges only** always uses its box-drawing glyphs, so the glyph-set selector is disabled for that style.
