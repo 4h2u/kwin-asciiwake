@@ -2331,7 +2331,6 @@ Item {
                     AppButton {
                         objectName: "openInstallerButton"
                         text: "Open Installer"
-                        selected: true
                         onClicked: if (!backend.openInstaller()) root.showResult("ASCII Wake Installer not found")
                     }
                 }
