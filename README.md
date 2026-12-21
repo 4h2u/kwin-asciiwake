@@ -63,6 +63,10 @@ black line art. The original animated GIF is shown next to it.
 |---|---|
 | ![Pink Girl line-art preview](docs/screenshots/style-line-art-pinkgirl.gif) | <img src="docs/screenshots/style-line-art-pinkgirl-source.gif" width="400" alt="Original pinkgirl.gif"> |
 
+### Music preview
+
+[**Watch the music-reactive preview on r/ASCII**](https://www.reddit.com/r/ASCII/s/uNA8qng9Dd)
+
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
 ## 🌸 What it does
@@ -151,8 +155,6 @@ Every glyph the pointer moves takes the chosen effect color as a fully saturated
 Motion controls are shown only when applicable: **Wave intensity** (0.5–2.5) for Wave, **Scramble speed** (0.25–3.0, 1.0 = the 50 ms cycle) for Scramble, **Glitch strength** (0.5–2.5) for Glitch, and **Fluid strength** for Fluid. Effect size is hidden for Wave/Fluid, Smoothness is hidden for both, and Click shockwave is hidden for Fluid. Sample rate now rate-limits cursor forwarding in the bridge; the Performance TICK display uses the same value. Contour threshold is shown for Line art with Contour (DoG) and hidden for Sobel. Partial rectangles, Real photo %, and New random layout are enabled only for the partial styles that consume them.
 
 ### Music reactivity
-
-[**Music preview on r/ASCII**](https://www.reddit.com/r/ASCII/s/uNA8qng9Dd)
 
 Enable **Music reactive (system output)** in the Music section. The bridge reads the default PulseAudio/PipeWire **output monitor** through Cava's raw ASCII bars — never the microphone. From those bars it computes overall level plus low/mid/high bands and detects onsets with log-compressed positive spectral flux over bass/mid bars, an adaptive median threshold, and a 240 ms refractory period. Compact `audio` updates are sent at about 22 Hz; the Cava audio process runs only while the feature is enabled and not paused by fullscreen. A window under the cursor does not stop the audio monitor; pointer effects still pause. No microphone access or conversion cache is needed; the installer installs Cava automatically when it is missing.
 
