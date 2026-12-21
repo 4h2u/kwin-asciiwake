@@ -97,7 +97,11 @@ WallpaperItem {
 
     function clampStyle(v) {
         var n = Number(v)
-        return n === 1 || n === 2 || n === 3 ? n : 2
+        if (v === null || v === undefined || typeof v === "boolean"
+                || v === "" || !isFinite(n) || Math.floor(n) !== n
+                || n < 0 || n > 3)
+            return 2
+        return n
     }
 
     function clampGlyphSet(v) {
