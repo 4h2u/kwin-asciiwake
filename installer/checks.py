@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 # Same pacman set as common.sh. The project itself is never installed to /usr.
 PACMAN_PACKAGES = (
@@ -103,6 +104,13 @@ def evaluate(facts: dict) -> list[Check]:
             "No missing pacman packages were reported." if pacman
             else "Package presence was not queried because pacman is not available.",
         ))
+    installed = bool(facts.get("installed"))
+    rows.append(Check(
+        "installed", "Existing installation", installed, False,
+        "ASCII Wake is already installed under ~/.local. Install will repair or update it; "
+        "your current settings are kept." if installed
+        else "No existing ASCII Wake installation was found. Install will create it under ~/.local.",
+    ))
     return rows
 
 
@@ -294,7 +302,19 @@ def live_facts(env=None, trusted=None, run=None, libdirs=None,
         "pyqt": _pyqt_importable() if pyqt is None else bool(pyqt),
         "network": _network_open() if network is None else bool(network),
         "missing_packages": query_missing_packages(pacman, run=run),
+        "installed": installation_present(
+            Path(env.get("HOME", str(Path.home()))) if env else None),
     }
+
+
+def installation_present(root=None) -> bool:
+    """True when the user-local library marker and wallpaper plugin exist."""
+    home = Path(root) if root is not None else Path.home()
+    return (
+        (home / ".local/share/kwin-alpha/lib.sha256").is_file()
+        and (home / ".local/share/plasma/wallpapers/org.fj.asciiwake/metadata.json").is_file()
+        and (home / ".local/bin/kwin-alpha-launch").is_file()
+    )
 
 
 def _pyqt_importable() -> bool:

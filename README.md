@@ -361,7 +361,9 @@ and PyQt6. A failed requirement blocks the Install button and explains why.
 Missing packages are listed before installation; while the CLI runs in the
 background the window shows the current stage, the package names being
 installed, pacman output, and failures with exit code and the stage where it
-stopped. Retry runs the checks again. It needs PyQt6 before the project venv
+stopped. Retry runs the checks again. If ASCII Wake is already installed it
+reports **Existing installation** and labels the button **Reinstall / repair**.
+It needs PyQt6 before the project venv
 exists (the Arch package list installs `python-pyqt6` before using this UI); the
 CLI installer and `install.sh --skip-deps` remain available. After a real
 install the launcher is available as `asciiwake-installer` in `~/.local/bin`.

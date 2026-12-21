@@ -125,6 +125,8 @@ class InstallerWindow(QWidget):
             label.setStyleSheet(f"color: {color}; padding: 4px 0;")
             self.rows.addWidget(label)
         self.install_button.setEnabled(allowed and self.process is None)
+        self.install_button.setText(
+            "Reinstall / repair" if self.facts.get("installed") else "Install")
         if not allowed:
             self.stage = "Installation blocked"
             self.stage_label.setText(self.stage)

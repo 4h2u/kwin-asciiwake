@@ -31,6 +31,10 @@ def facts(**overrides):
 def test_ready() -> None:
     rows = evaluate(facts())
     assert installation_allowed(rows)
+    assert any(row.key == "installed" and not row.ok for row in rows)
+    installed_rows = evaluate(facts(installed=True))
+    assert any(row.key == "installed" and row.ok for row in installed_rows)
+    assert installation_allowed(installed_rows)
 
 
 def test_root_blocks() -> None:
