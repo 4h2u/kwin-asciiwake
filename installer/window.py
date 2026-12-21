@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Sakura Editorial installer window.
+"""Sakura Editorial wizard installer.
 
 Runs before the project virtualenv exists. It never writes Plasma config.
-The Install button starts install.sh; tests point that path at a fixture.
+Only the Install/Reinstall button on the Packages page starts install.sh.
 """
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ if os.environ.get("ASCIIWAKE_INSTALLER_OFFSCREEN"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PyQt6.QtCore import QProcess, Qt
-from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette, QPixmap
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QTextEdit,
-    QVBoxLayout, QWidget,
+    QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from checks import EventTracker, LineBuffer, evaluate, installation_allowed, live_facts
@@ -27,6 +27,8 @@ CARD = "#fffafb"
 INK = "#3d2730"
 ACCENT = "#7a173a"
 LINE = "#e7a3b4"
+MUTED = "#80656e"
+STEPS = ("Welcome", "Requirements", "Packages", "Installing", "Finish")
 
 
 def repo_root() -> Path:
@@ -49,7 +51,7 @@ class InstallerWindow(QWidget):
     def __init__(self, facts: dict | None = None, install_script: Path | None = None) -> None:
         super().__init__()
         self.setWindowTitle("ASCII Wake Installer")
-        self.resize(920, 640)
+        self.resize(1040, 700)
         self.facts = facts if facts is not None else live_facts()
         self.install_script = install_script or (repo_root() / "install.sh")
         self.process: QProcess | None = None
@@ -57,58 +59,286 @@ class InstallerWindow(QWidget):
         self.events = EventTracker()
         self.out_lines = LineBuffer()
         self.err_lines = LineBuffer()
+        self.checks = []
+        self.allowed = False
+        self.install_failed = False
         self._build()
         self.apply_checks(evaluate(self.facts))
+        self.show_page(0)
 
     def _build(self) -> None:
         self.setStyleSheet(
-            f"QWidget {{ background: {PINK}; color: {INK}; }}"
-            f"QFrame#card {{ background: {CARD}; border: 1px solid {LINE}; border-radius: 2px; }}"
-            f"QPushButton {{ background: {CARD}; color: {INK}; border: 1px solid {LINE}; padding: 8px 16px; }}"
-            f"QPushButton:disabled {{ color: #80656e; background: #f6e4e8; }}"
+            f"QWidget {{ background: {CARD}; color: {INK}; }}"
+            "QLabel { background: transparent; }"
+            f"QFrame#rail {{ background: {PINK}; }}"
+            f"QFrame#hero {{ background: {PINK}; border: 1px solid {LINE}; border-radius: 3px; }}"
+            f"QFrame#check {{ background: {CARD}; border-bottom: 1px solid {PINK}; }}"
+            f"QPushButton {{ background: {CARD}; color: {INK}; border: 1px solid {LINE}; padding: 9px 18px; }}"
+            f"QPushButton:hover {{ border-color: {ACCENT}; }}"
+            f"QPushButton:disabled {{ color: {MUTED}; background: #f6e4e8; }}"
+            f"QPushButton#primary {{ background: {ACCENT}; color: white; border-color: {ACCENT}; font-weight: 700; }}"
+            f"QPushButton#primary:disabled {{ background: #d7aab8; color: #fff7f9; }}"
+            "QPushButton#link { border: none; padding: 5px 0; text-align: left; color: "
+            f"{ACCENT}; background: transparent; }}"
             f"QTextEdit {{ background: {CARD}; color: {INK}; border: 1px solid {LINE}; }}"
+            f"QScrollArea {{ border: none; background: {CARD}; }}"
         )
-        root = QHBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        rail = QLabel("S\nA\nK\nU\nR\nA")
-        rail.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
-        rail.setFixedWidth(42)
-        rail.setStyleSheet(f"color: {ACCENT}; font-size: 11px; letter-spacing: 2px;")
-        root.addWidget(rail)
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        self.rail = QFrame()
+        self.rail.setObjectName("rail")
+        self.rail.setFixedWidth(238)
+        rail_layout = QVBoxLayout(self.rail)
+        rail_layout.setContentsMargins(26, 34, 22, 24)
+        rail_layout.setSpacing(13)
+        brand = QLabel("ASCII\nWAKE")
+        brand.setStyleSheet(f"color: {ACCENT}; font-size: 22px; font-weight: 700; letter-spacing: 4px;")
+        rail_layout.addWidget(brand)
+        rail_layout.addSpacing(30)
+        self.step_frames = []
+        self.step_markers = []
+        self.step_labels = []
+        for index, name in enumerate(STEPS):
+            frame = QFrame()
+            row = QHBoxLayout(frame)
+            row.setContentsMargins(10, 7, 8, 7)
+            row.setSpacing(13)
+            marker = QLabel(str(index + 1))
+            marker.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            marker.setFixedSize(27, 27)
+            label = QLabel(name)
+            label.setWordWrap(True)
+            row.addWidget(marker)
+            row.addWidget(label, 1)
+            rail_layout.addWidget(frame)
+            self.step_frames.append(frame)
+            self.step_markers.append(marker)
+            self.step_labels.append(label)
+        rail_layout.addStretch(1)
+        help_button = QPushButton("Need help?")
+        help_button.setObjectName("link")
+        help_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        help_button.clicked.connect(self.show_help)
+        rail_layout.addWidget(help_button)
+        outer.addWidget(self.rail)
+
         body = QVBoxLayout()
-        body.setContentsMargins(28, 24, 28, 20)
+        body.setContentsMargins(30, 24, 30, 22)
+        body.setSpacing(13)
+        header = QHBoxLayout()
+        logo = QLabel()
+        icon_path = repo_root() / "wallpaper/asciiwake-settings-icon.png"
+        if icon_path.is_file():
+            logo.setPixmap(QPixmap(str(icon_path)).scaled(
+                44, 44, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+        header.addWidget(logo)
+        titles = QVBoxLayout()
         title = QLabel("ASCII WAKE")
-        title.setStyleSheet(f"color: {ACCENT}; font-size: 28px; letter-spacing: 6px;")
-        subtitle = QLabel("Installer")
-        subtitle.setStyleSheet("font-size: 16px;")
-        body.addWidget(title)
-        body.addWidget(subtitle)
-        self.card = QFrame()
-        self.card.setObjectName("card")
-        card_layout = QVBoxLayout(self.card)
-        self.rows = QVBoxLayout()
-        card_layout.addLayout(self.rows)
-        body.addWidget(self.card)
+        title.setStyleSheet(f"color: {ACCENT}; font-size: 19px; font-weight: 700; letter-spacing: 3px;")
+        subtitle = QLabel("Sakura Editorial · user-local installer")
+        subtitle.setStyleSheet(f"color: {MUTED}; font-size: 11px;")
+        titles.addWidget(title)
+        titles.addWidget(subtitle)
+        header.addLayout(titles)
+        header.addStretch(1)
+        body.addLayout(header)
+
+        hero = QFrame()
+        hero.setObjectName("hero")
+        hero_layout = QHBoxLayout(hero)
+        hero_layout.setContentsMargins(22, 13, 22, 13)
+        hero_text = QLabel("A desktop with a pulse.\nGlyphs, colour and music — safely installed in your home.")
+        hero_text.setStyleSheet(f"color: {ACCENT}; font-size: 15px;")
+        hero_text.setWordWrap(True)
+        hero_layout.addWidget(hero_text, 1)
+        if icon_path.is_file():
+            hero_icon = QLabel()
+            hero_icon.setPixmap(QPixmap(str(icon_path)).scaled(
+                82, 82, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation))
+            hero_layout.addWidget(hero_icon)
+        body.addWidget(hero)
+
+        self.pages = QStackedWidget()
+        self.pages.setObjectName("wizardPages")
+        body.addWidget(self.pages, 1)
+        self._welcome_page()
+        self._requirements_page()
+        self._packages_page()
+        self._installing_page()
+        self._finish_page()
+
+        navigation = QHBoxLayout()
+        navigation.setSpacing(10)
+        self.back_button = QPushButton("Back")
+        self.back_button.clicked.connect(self.go_back)
+        self.next_button = QPushButton("Continue")
+        self.next_button.setObjectName("primary")
+        self.next_button.clicked.connect(self.go_next)
+        self.install_button = QPushButton("Install")
+        self.install_button.setObjectName("primary")
+        self.install_button.clicked.connect(self.start_install)
+        self.retry_button = QPushButton("Retry")
+        self.retry_button.clicked.connect(self.retry_install)
+        self.close_button = QPushButton("Close")
+        self.close_button.clicked.connect(self.close)
+        navigation.addWidget(self.back_button)
+        navigation.addStretch(1)
+        navigation.addWidget(self.retry_button)
+        navigation.addWidget(self.next_button)
+        navigation.addWidget(self.install_button)
+        navigation.addWidget(self.close_button)
+        body.addLayout(navigation)
+        outer.addLayout(body, 1)
+
+    def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(2, 5, 2, 2)
+        layout.setSpacing(10)
+        heading = QLabel(title)
+        heading.setStyleSheet("font-size: 24px; font-weight: 700;")
+        heading.setWordWrap(True)
+        layout.addWidget(heading)
+        text = QLabel(description)
+        text.setWordWrap(True)
+        text.setStyleSheet(f"color: {MUTED};")
+        layout.addWidget(text)
+        self.pages.addWidget(page)
+        return page, layout
+
+    def _welcome_page(self) -> None:
+        installed = bool(self.facts.get("installed"))
+        description = (
+            "An existing installation was found. Reinstall / repair keeps your current settings."
+            if installed else
+            "Welcome. This wizard checks your system, explains any missing packages and only then lets you install."
+        )
+        _, layout = self._page("Welcome to ASCII Wake", description)
+        note = QLabel(
+            "The project stays under ~/.local. Nothing changes until you choose Install on the Packages page. "
+            "KWin is not restarted automatically."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color: {ACCENT}; padding: 18px 0;")
+        layout.addWidget(note)
+        layout.addStretch(1)
+
+    def _requirements_page(self) -> None:
+        _, layout = self._page(
+            "Requirements",
+            "Read-only checks for KWin, privileges, Python, network, packages and an existing installation. "
+            "Blocked items explain what must be fixed before installation.",
+        )
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        holder = QWidget()
+        self.rows = QVBoxLayout(holder)
+        self.rows.setContentsMargins(0, 0, 0, 0)
+        self.rows.setSpacing(0)
+        scroll.setWidget(holder)
+        layout.addWidget(scroll, 1)
+        self.recheck_button = QPushButton("Check again")
+        self.recheck_button.clicked.connect(self.recheck)
+        layout.addWidget(self.recheck_button, 0, Qt.AlignmentFlag.AlignLeft)
+
+    def _packages_page(self) -> None:
+        _, layout = self._page(
+            "Packages",
+            "Missing system packages are installed by the trusted system package manager. "
+            "Project files still remain in your home directory.",
+        )
+        self.package_note = QLabel()
+        self.package_note.setWordWrap(True)
+        self.package_note.setStyleSheet(f"color: {ACCENT};")
+        layout.addWidget(self.package_note)
+        self.package_list = QTextEdit()
+        self.package_list.setReadOnly(True)
+        self.package_list.setPlaceholderText("No missing packages.")
+        layout.addWidget(self.package_list, 1)
+        safety = QLabel(
+            "Install starts install.sh as your user. Only the package manager may elevate for system packages. "
+            "No project artifacts are installed to /usr."
+        )
+        safety.setWordWrap(True)
+        layout.addWidget(safety)
+
+    def _installing_page(self) -> None:
+        _, layout = self._page(
+            "Installing",
+            "The current stage, package list and package-manager output appear here. "
+            "If something fails, the exit code and stage remain visible and you can retry.",
+        )
         self.stage_label = QLabel("Waiting")
+        self.stage_label.setWordWrap(True)
         self.stage_label.setStyleSheet(f"color: {ACCENT}; font-weight: 700;")
-        body.addWidget(self.stage_label)
+        layout.addWidget(self.stage_label)
+        self.install_packages = QLabel()
+        self.install_packages.setWordWrap(True)
+        layout.addWidget(self.install_packages)
         self.log = QTextEdit()
         self.log.setReadOnly(True)
-        self.log.setMinimumHeight(180)
-        body.addWidget(self.log, 1)
-        buttons = QHBoxLayout()
-        self.install_button = QPushButton("Install")
-        self.install_button.clicked.connect(self.start_install)
-        self.retry_button = QPushButton("Check again")
-        self.retry_button.clicked.connect(self.recheck)
-        close = QPushButton("Close")
-        close.clicked.connect(self.close)
-        buttons.addWidget(self.install_button)
-        buttons.addWidget(self.retry_button)
-        buttons.addStretch(1)
-        buttons.addWidget(close)
-        body.addLayout(buttons)
-        root.addLayout(body, 1)
+        layout.addWidget(self.log, 1)
+
+    def _finish_page(self) -> None:
+        _, layout = self._page(
+            "Finished",
+            "ASCII Wake was installed without restarting KWin. Log out and back in to load the patched compositor.",
+        )
+        done = QLabel("Your settings are preserved. You can close this wizard.")
+        done.setStyleSheet(f"color: {ACCENT}; font-size: 16px;")
+        done.setWordWrap(True)
+        layout.addWidget(done)
+        layout.addStretch(1)
+
+    def show_page(self, index: int) -> None:
+        index = max(0, min(len(STEPS) - 1, index))
+        self.pages.setCurrentIndex(index)
+        for i, frame in enumerate(self.step_frames):
+            current = i == index
+            completed = i < index
+            frame.setStyleSheet(
+                f"background: {ACCENT if current else 'transparent'}; border-radius: 3px;")
+            self.step_labels[i].setStyleSheet(
+                f"color: {'white' if current else ACCENT}; font-weight: {'700' if current else '400'};")
+            self.step_markers[i].setStyleSheet(
+                f"border-radius: 13px; border: 1px solid {ACCENT}; "
+                f"background: {ACCENT if current else (LINE if completed else 'transparent')}; "
+                f"color: {'white' if current else INK};")
+        running = self.process is not None
+        self.back_button.setVisible(index in (1, 2) and not running)
+        self.back_button.setEnabled(not running)
+        self.next_button.setVisible(index < 2)
+        self.next_button.setEnabled(not running)
+        self.install_button.setVisible(index == 2 and not running)
+        self.install_button.setEnabled(self.allowed and not running)
+        self.retry_button.setVisible(index == 3 and not running and self.install_failed)
+        self.close_button.setVisible(index == 4 or (index == 3 and not running))
+        self.close_button.setText("Finish" if index == 4 else "Cancel")
+        if index == 2:
+            self.install_button.setText(
+                "Reinstall / repair" if self.facts.get("installed") else "Install")
+
+    def go_next(self) -> None:
+        current = self.pages.currentIndex()
+        if current < 2 and self.process is None:
+            self.show_page(current + 1)
+
+    def go_back(self) -> None:
+        current = self.pages.currentIndex()
+        if current in (1, 2) and self.process is None:
+            self.show_page(current - 1)
+
+    def show_help(self) -> None:
+        QMessageBox.information(
+            self, "ASCII Wake help",
+            "Nothing changes on Welcome, Requirements or Packages until you choose Install.\n\n"
+            "Blocked requirements explain how to proceed. Missing packages use the trusted system package manager; "
+            "the project itself stays under ~/.local. KWin is not restarted automatically.",
+        )
 
     def apply_checks(self, rows) -> None:
         while self.rows.count():
@@ -116,21 +346,29 @@ class InstallerWindow(QWidget):
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
-        allowed = installation_allowed(rows)
+        self.checks = rows
+        self.allowed = installation_allowed(rows)
         for row in rows:
             mark = "OK" if row.ok else ("BLOCKED" if row.blocking else "NOTE")
-            color = "#2f6b45" if row.ok else ACCENT
+            color = "#2f6b45" if row.ok else (ACCENT if row.blocking else MUTED)
             label = QLabel(f"{mark}  {row.title}\n{row.why}")
             label.setWordWrap(True)
-            label.setStyleSheet(f"color: {color}; padding: 4px 0;")
+            label.setStyleSheet(f"color: {color}; padding: 9px 2px;")
             self.rows.addWidget(label)
-        self.install_button.setEnabled(allowed and self.process is None)
+        missing = list(self.facts.get("missing_packages") or [])
+        if missing:
+            self.package_note.setText(
+                "These packages will be installed before the user-local build. They provide the compiler, "
+                "KWin build headers, Qt WebSockets/tools, image conversion, Cava and native PipeWire capture.")
+            self.package_list.setPlainText("\n".join(missing))
+        else:
+            self.package_note.setText("All required packages are already installed; no package installation is needed.")
+            self.package_list.setPlainText("No missing packages.")
         self.install_button.setText(
             "Reinstall / repair" if self.facts.get("installed") else "Install")
-        if not allowed:
-            self.stage = "Installation blocked"
-            self.stage_label.setText(self.stage)
-            self.log.append("Installation is disabled until every blocked requirement is fixed.")
+        self.install_button.setEnabled(self.allowed and self.process is None)
+        if self.pages.currentIndex() >= 0:
+            self.show_page(self.pages.currentIndex())
 
     def recheck(self) -> None:
         if os.environ.get("ASCIIWAKE_CHECK_FACTS"):
@@ -138,24 +376,38 @@ class InstallerWindow(QWidget):
         self.facts = live_facts()
         self.apply_checks(evaluate(self.facts))
 
+    def retry_install(self) -> None:
+        if self.process is not None:
+            return
+        self.recheck()
+        self.start_install()
+
     def start_install(self) -> None:
         if not installation_allowed(evaluate(self.facts)):
             self.log.append("Refusing to start: a requirement is still blocked.")
+            self.show_page(1)
             return
         script = self.install_script
         if not script.is_file():
             self.log.append(f"Installer script is missing: {script}")
+            self.show_page(2)
             return
-        self.install_button.setEnabled(False)
-        self.stage_label.setText("Starting install.sh")
+        self.allowed = True
+        self.install_failed = False
+        self.stage = "Starting install.sh"
+        self.stage_label.setText(self.stage)
+        self.log.clear()
+        self.install_packages.setText(
+            "Packages: " + ", ".join(list(self.facts.get("missing_packages") or []))
+            if self.facts.get("missing_packages") else "No missing packages.")
         self.process = QProcess(self)
         self.process.setProgram("/bin/bash")
         self.process.setArguments([str(script)])
-        env = QProcessEnvironment_safe()
-        self.process.setProcessEnvironment(env)
+        self.process.setProcessEnvironment(QProcessEnvironment_safe())
         self.process.readyReadStandardOutput.connect(self._read)
         self.process.readyReadStandardError.connect(self._read)
         self.process.finished.connect(self._finished)
+        self.show_page(3)
         self.process.start()
 
     def _consume(self, raw: bytes, buffer: LineBuffer) -> None:
@@ -164,6 +416,8 @@ class InstallerWindow(QWidget):
             self.stage = self.events.stage
             self.stage_label.setText(self.stage[:180])
             self.log.append(line)
+            if self.events.packages:
+                self.install_packages.setText(self.events.packages_label())
 
     def _read(self) -> None:
         if self.process is None:
@@ -174,8 +428,14 @@ class InstallerWindow(QWidget):
     def _finished(self, code: int, _status) -> None:
         self.process = None
         self.stage_label.setText(self.events.finish(code))
-        if code != 0:
+        if code == 0:
+            self.install_failed = False
+            self.events.failed = ""
+            self.show_page(4)
+        else:
+            self.install_failed = True
             self.install_button.setEnabled(installation_allowed(evaluate(self.facts)))
+            self.show_page(3)
 
 
 def QProcessEnvironment_safe():

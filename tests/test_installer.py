@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -87,6 +88,124 @@ def test_offscreen_blocks_install() -> None:
     assert done.returncode == 0, done.stderr
     assert "blocked" in done.stdout
     assert not Path("/tmp/asciiwake-installer-must-not-run").exists()
+
+
+def run_wizard(code: str, fact_data: dict, script: str) -> subprocess.CompletedProcess:
+    env = os.environ.copy()
+    env["ASCIIWAKE_INSTALLER_OFFSCREEN"] = "1"
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["ASCIIWAKE_CHECK_FACTS"] = json.dumps(fact_data)
+    env["ASCIIWAKE_INSTALL_SH"] = script
+    probe = (
+        "import sys\n"
+        f"sys.path.insert(0, {str(ROOT / 'installer')!r})\n"
+        "from PyQt6.QtWidgets import QApplication\n"
+        "from window import InstallerWindow\n"
+        "import json, os\n"
+        "from pathlib import Path\n"
+        "app = QApplication([])\n"
+        "w = InstallerWindow(json.loads(os.environ['ASCIIWAKE_CHECK_FACTS']), Path(os.environ['ASCIIWAKE_INSTALL_SH']))\n"
+        + code
+    )
+    return subprocess.run(
+        [sys.executable, "-c", probe], cwd=ROOT, env=env,
+        capture_output=True, text=True, timeout=30)
+
+
+def test_wizard_navigation_and_installed_label() -> None:
+    code = """
+assert w.pages.count() == 5
+assert len(w.step_frames) == 5
+assert w.pages.currentIndex() == 0
+assert w.install_button.isHidden()
+w.go_next()
+assert w.pages.currentIndex() == 1
+assert len(w.checks) == 9
+w.go_next()
+assert w.pages.currentIndex() == 2
+assert w.install_button.text() == "Reinstall / repair"
+assert w.install_button.isEnabled()
+assert "cava" in w.package_list.toPlainText()
+w.go_back()
+assert w.pages.currentIndex() == 1
+print("wizard navigation and reinstall label OK")
+"""
+    done = run_wizard(code, facts(installed=True, missing_packages=["cava"]), "/tmp/not-run")
+    assert done.returncode == 0, done.stderr
+    assert "wizard navigation" in done.stdout
+
+
+def test_wizard_success_process() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp, "fixture.sh")
+        script.write_text(
+            "echo 'EVENT stage packages'\n"
+            "echo 'EVENT package cava'\n"
+            "echo 'EVENT done'\nexit 0\n", encoding="utf-8")
+        code = """
+from PyQt6.QtCore import QTimer
+w.go_next(); w.go_next()
+w.start_install()
+assert w.pages.currentIndex() == 3
+w.process.finished.connect(lambda *_: QTimer.singleShot(50, app.quit))
+QTimer.singleShot(10000, app.quit)
+app.exec()
+print("success-state", w.pages.currentIndex(), w.stage_label.text(), w.log.toPlainText())
+assert w.pages.currentIndex() == 4
+assert "Finished" in w.stage_label.text()
+print("wizard success and finish page OK")
+"""
+        done = run_wizard(code, facts(), str(script))
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert "wizard success" in done.stdout
+
+
+def test_wizard_failure_and_retry() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp, "fixture.sh")
+        script.write_text("echo 'EVENT fail pacman'\nexit 2\n", encoding="utf-8")
+        code = f"""
+from PyQt6.QtCore import QTimer
+from pathlib import Path
+w.go_next(); w.go_next()
+w.start_install()
+def first(*_):
+    assert w.pages.currentIndex() == 3
+    assert not w.retry_button.isHidden()
+    assert "exit 2" in w.stage_label.text()
+    Path({str(script)!r}).write_text("echo 'EVENT done'\\nexit 0\\n")
+    w.retry_install()
+    w.process.finished.connect(lambda *_: QTimer.singleShot(50, app.quit))
+w.process.finished.connect(first)
+QTimer.singleShot(10000, app.quit)
+app.exec()
+assert w.pages.currentIndex() == 4
+print("wizard failure, exit code and retry OK")
+"""
+        done = run_wizard(code, facts(), str(script))
+    assert done.returncode == 0, done.stderr
+    assert "wizard failure" in done.stdout
+
+
+def test_wizard_plain_failure_still_has_retry() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp, "fixture.sh")
+        script.write_text("exit 7\n", encoding="utf-8")
+        code = """
+from PyQt6.QtCore import QTimer
+w.go_next(); w.go_next()
+w.start_install()
+w.process.finished.connect(lambda *_: QTimer.singleShot(50, app.quit))
+QTimer.singleShot(10000, app.quit)
+app.exec()
+assert w.pages.currentIndex() == 3
+assert not w.retry_button.isHidden()
+assert "exit 7" in w.stage_label.text()
+print("plain failure exposes retry OK")
+"""
+        done = run_wizard(code, facts(), str(script))
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert "plain failure" in done.stdout
 
 
 def completed(cmd, code, out=""):
@@ -185,8 +304,12 @@ def main() -> int:
     test_missing_package_query()
     test_event_accumulation_and_partial_chunks()
     test_offscreen_blocks_install()
+    test_wizard_navigation_and_installed_label()
+    test_wizard_success_process()
+    test_wizard_failure_and_retry()
+    test_wizard_plain_failure_still_has_retry()
     test_shell_syntax()
-    print("installer requirements, events, offscreen block and shell syntax OK")
+    print("installer requirements, wizard navigation/process/retry and shell syntax OK")
     return 0
 
 
