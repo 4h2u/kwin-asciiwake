@@ -8,15 +8,16 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 if os.environ.get("ASCIIWAKE_INSTALLER_OFFSCREEN"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PyQt6.QtCore import QProcess, Qt
-from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette, QPixmap
+from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QTimer, Qt, pyqtProperty
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
     QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -47,6 +48,104 @@ def load_font(app: QApplication) -> str:
     return "Noto Sans"
 
 
+class FillAnimation:
+    """Shared 170 ms horizontal fill, matching the Sakura settings cards."""
+    def init_fill(self) -> None:
+        self._fill = 0.0
+        self.fill_animation = QPropertyAnimation(self, b"fill", self)
+        self.fill_animation.setDuration(170)
+        self.fill_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    @pyqtProperty(float)
+    def fill(self) -> float:
+        return self._fill
+
+    @fill.setter
+    def fill(self, value: float) -> None:
+        self._fill = value
+        self.update()
+
+    def animate_fill(self, target: float) -> None:
+        self.fill_animation.stop()
+        self.fill_animation.setStartValue(self._fill)
+        self.fill_animation.setEndValue(target)
+        self.fill_animation.start()
+
+
+class AnimatedStep(QFrame, FillAnimation):
+    def __init__(self, number: int, name: str) -> None:
+        super().__init__()
+        self.init_fill()
+        self._fill_color = QColor(ACCENT)
+        self.marker = QLabel(str(number))
+        self.marker.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.marker.setFixedWidth(24)
+        self.label = QLabel(name)
+        self.label.setWordWrap(True)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(10, 7, 8, 7)
+        row.setSpacing(10)
+        row.addWidget(self.marker)
+        row.addWidget(self.label, 1)
+        self._current = False
+        self.fill_animation.valueChanged.connect(lambda _value: self._sync_text())
+
+    def set_state(self, current: bool, completed: bool) -> None:
+        self._current = current
+        self._fill_color = QColor(ACCENT if current else LINE)
+        self._sync_text()
+        self.animate_fill(1.0 if current or completed else 0.0)
+
+    def _sync_text(self) -> None:
+        text_color = "white" if self._current and self._fill > 0.40 else INK
+        self.label.setStyleSheet(f"color: {text_color}; font-weight: {'700' if self._current else '400'};")
+        self.marker.setStyleSheet(f"color: {text_color};")
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._fill > 0.0:
+            painter = QPainter(self)
+            painter.fillRect(0, 0, int(self.width() * self._fill), self.height(), self._fill_color)
+
+
+class AnimatedButton(QPushButton, FillAnimation):
+    def __init__(self, text: str, primary: bool = False) -> None:
+        super().__init__(text)
+        self.init_fill()
+        self.primary = primary
+        self._hover = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def enterEvent(self, event) -> None:
+        if self.isEnabled():
+            self._hover = True
+            self.animate_fill(1.0)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self.animate_fill(0.0)
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if self.isEnabled():
+            self.animate_fill(1.0)
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        disabled = not self.isEnabled()
+        base = "#d7aab8" if disabled and self.primary else ("#f6e4e8" if disabled else (ACCENT if self.primary else CARD))
+        painter.fillRect(self.rect(), QColor(base))
+        if self._fill > 0.0 and not disabled:
+            painter.fillRect(0, 0, int(self.width() * self._fill), self.height(), QColor("#a54a69" if self.primary else ACCENT))
+        painter.setPen(QColor(LINE))
+        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        text_color = "#fff7f9" if self.primary or (self._fill > 0.40 and not disabled) else (MUTED if disabled else INK)
+        painter.setPen(QColor(text_color))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
+
+
 class InstallerWindow(QWidget):
     def __init__(self, facts: dict | None = None, install_script: Path | None = None) -> None:
         super().__init__()
@@ -62,6 +161,8 @@ class InstallerWindow(QWidget):
         self.checks = []
         self.allowed = False
         self.install_failed = False
+        self.install_started: float | None = None
+        self.progress_value = 0
         self._build()
         self.apply_checks(evaluate(self.facts))
         self.show_page(0)
@@ -101,27 +202,14 @@ class InstallerWindow(QWidget):
         self.step_markers = []
         self.step_labels = []
         for index, name in enumerate(STEPS):
-            frame = QFrame()
-            row = QHBoxLayout(frame)
-            row.setContentsMargins(10, 7, 8, 7)
-            row.setSpacing(13)
-            marker = QLabel(str(index + 1))
-            marker.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            marker.setFixedSize(27, 27)
-            label = QLabel(name)
-            label.setWordWrap(True)
-            row.addWidget(marker)
-            row.addWidget(label, 1)
+            frame = AnimatedStep(index + 1, name)
+            marker = frame.marker
+            label = frame.label
             rail_layout.addWidget(frame)
             self.step_frames.append(frame)
             self.step_markers.append(marker)
             self.step_labels.append(label)
         rail_layout.addStretch(1)
-        help_button = QPushButton("Need help?")
-        help_button.setObjectName("link")
-        help_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        help_button.clicked.connect(self.show_help)
-        rail_layout.addWidget(help_button)
         outer.addWidget(self.rail)
 
         body = QVBoxLayout()
@@ -173,17 +261,15 @@ class InstallerWindow(QWidget):
 
         navigation = QHBoxLayout()
         navigation.setSpacing(10)
-        self.back_button = QPushButton("Back")
+        self.back_button = AnimatedButton("Back")
         self.back_button.clicked.connect(self.go_back)
-        self.next_button = QPushButton("Continue")
-        self.next_button.setObjectName("primary")
+        self.next_button = AnimatedButton("Continue", primary=True)
         self.next_button.clicked.connect(self.go_next)
-        self.install_button = QPushButton("Install")
-        self.install_button.setObjectName("primary")
+        self.install_button = AnimatedButton("Install", primary=True)
         self.install_button.clicked.connect(self.start_install)
-        self.retry_button = QPushButton("Retry")
+        self.retry_button = AnimatedButton("Retry")
         self.retry_button.clicked.connect(self.retry_install)
-        self.close_button = QPushButton("Close")
+        self.close_button = AnimatedButton("Close")
         self.close_button.clicked.connect(self.close)
         navigation.addWidget(self.back_button)
         navigation.addStretch(1)
@@ -192,6 +278,22 @@ class InstallerWindow(QWidget):
         navigation.addWidget(self.install_button)
         navigation.addWidget(self.close_button)
         body.addLayout(navigation)
+        self.progress_label = QLabel()
+        self.progress_label.setWordWrap(True)
+        self.progress_label.setStyleSheet(f"color: {MUTED};")
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedHeight(16)
+        self.progress_bar.setStyleSheet(
+            f"QProgressBar {{ background: {PINK}; border: 1px solid {LINE}; border-radius: 2px; }}"
+            f"QProgressBar::chunk {{ background: {ACCENT}; }}")
+        body.addWidget(self.progress_label)
+        body.addWidget(self.progress_bar)
+        self.eta_timer = QTimer(self)
+        self.eta_timer.setInterval(500)
+        self.eta_timer.timeout.connect(self.update_progress)
         outer.addLayout(body, 1)
 
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
@@ -300,14 +402,7 @@ class InstallerWindow(QWidget):
         for i, frame in enumerate(self.step_frames):
             current = i == index
             completed = i < index
-            frame.setStyleSheet(
-                f"background: {ACCENT if current else 'transparent'}; border-radius: 3px;")
-            self.step_labels[i].setStyleSheet(
-                f"color: {'white' if current else ACCENT}; font-weight: {'700' if current else '400'};")
-            self.step_markers[i].setStyleSheet(
-                f"border-radius: 13px; border: 1px solid {ACCENT}; "
-                f"background: {ACCENT if current else (LINE if completed else 'transparent')}; "
-                f"color: {'white' if current else INK};")
+            frame.set_state(current, completed)
         running = self.process is not None
         self.back_button.setVisible(index in (1, 2) and not running)
         self.back_button.setEnabled(not running)
@@ -321,6 +416,7 @@ class InstallerWindow(QWidget):
         if index == 2:
             self.install_button.setText(
                 "Reinstall / repair" if self.facts.get("installed") else "Install")
+        self.update_progress()
 
     def go_next(self) -> None:
         current = self.pages.currentIndex()
@@ -332,13 +428,52 @@ class InstallerWindow(QWidget):
         if current in (1, 2) and self.process is None:
             self.show_page(current - 1)
 
-    def show_help(self) -> None:
-        QMessageBox.information(
-            self, "ASCII Wake help",
-            "Nothing changes on Welcome, Requirements or Packages until you choose Install.\n\n"
-            "Blocked requirements explain how to proceed. Missing packages use the trusted system package manager; "
-            "the project itself stays under ~/.local. KWin is not restarted automatically.",
-        )
+    def stage_progress(self) -> int:
+        """Approximate stage weights; no download-byte claims."""
+        text = (self.events.stage or self.stage).lower()
+        if "finish" in text or "done" in text:
+            return 100
+        if "effect" in text or "outline" in text:
+            return 85
+        if "kwin" in text or "build" in text:
+            return 60
+        if "python" in text or "venv" in text:
+            return 35
+        if "package" in text or "pacman" in text:
+            return 20
+        return 5 if self.process is not None else self.progress_value
+
+    def update_progress(self) -> None:
+        page = self.pages.currentIndex()
+        if page == 4:
+            self.progress_value = 100
+            self.progress_label.setText("Finished · 100% · no remaining time")
+        elif self.install_failed:
+            self.progress_label.setText(
+                f"{self.stage_label.text()} · {self.progress_value}% · retry available")
+        elif self.process is not None:
+            self.progress_value = max(self.progress_value, self.stage_progress())
+            elapsed = max(0.0, time.monotonic() - (self.install_started or time.monotonic()))
+            if self.progress_value <= 5:
+                eta = "Estimating…"
+            else:
+                remaining = max(0.0, elapsed * (100.0 / self.progress_value - 1.0))
+                if remaining < 60:
+                    eta = f"about {max(1, round(remaining))} sec remaining"
+                else:
+                    eta = f"about {max(1, round(remaining / 60))} min remaining"
+            action = self.events.packages_label() if self.events.packages else self.events.stage
+            self.progress_label.setText(f"{action} · {self.progress_value}% · {eta}")
+        else:
+            self.progress_value = 0
+            if not self.allowed and page == 1:
+                text = "Blocked — fix the listed requirements · 0% · no installation running"
+            elif page == 2:
+                text = "Ready to install · 0% · no installation running"
+            else:
+                text = "Ready — review the requirements · 0% · no installation running"
+            self.progress_label.setText(text)
+        self.progress_bar.setValue(self.progress_value)
 
     def apply_checks(self, rows) -> None:
         while self.rows.count():
@@ -394,6 +529,8 @@ class InstallerWindow(QWidget):
             return
         self.allowed = True
         self.install_failed = False
+        self.install_started = time.monotonic()
+        self.progress_value = 2
         self.stage = "Starting install.sh"
         self.stage_label.setText(self.stage)
         self.log.clear()
@@ -408,6 +545,7 @@ class InstallerWindow(QWidget):
         self.process.readyReadStandardError.connect(self._read)
         self.process.finished.connect(self._finished)
         self.show_page(3)
+        self.eta_timer.start()
         self.process.start()
 
     def _consume(self, raw: bytes, buffer: LineBuffer) -> None:
@@ -418,6 +556,7 @@ class InstallerWindow(QWidget):
             self.log.append(line)
             if self.events.packages:
                 self.install_packages.setText(self.events.packages_label())
+            self.update_progress()
 
     def _read(self) -> None:
         if self.process is None:
@@ -427,6 +566,7 @@ class InstallerWindow(QWidget):
 
     def _finished(self, code: int, _status) -> None:
         self.process = None
+        self.eta_timer.stop()
         self.stage_label.setText(self.events.finish(code))
         if code == 0:
             self.install_failed = False

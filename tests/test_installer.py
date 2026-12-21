@@ -118,14 +118,29 @@ assert w.pages.count() == 5
 assert len(w.step_frames) == 5
 assert w.pages.currentIndex() == 0
 assert w.install_button.isHidden()
+assert all("border-radius" not in marker.styleSheet() for marker in w.step_markers)
+assert all("Need help?" not in button.text() for button in w.findChildren(type(w.back_button)))
+assert w.step_frames[0].fill_animation.duration() == 170
+assert w.next_button.fill_animation.duration() == 170
+assert w.progress_bar.value() == 0
 w.go_next()
 assert w.pages.currentIndex() == 1
 assert len(w.checks) == 9
+assert "no installation running" in w.progress_label.text()
 w.go_next()
 assert w.pages.currentIndex() == 2
 assert w.install_button.text() == "Reinstall / repair"
 assert w.install_button.isEnabled()
 assert "cava" in w.package_list.toPlainText()
+assert w.progress_bar.value() == 0
+import time
+w.install_started = time.monotonic() - 60
+w.events.apply("EVENT stage packages")
+w.process = object()
+w.update_progress()
+w.process = None
+assert w.progress_bar.value() == 20
+assert "min remaining" in w.progress_label.text()
 w.go_back()
 assert w.pages.currentIndex() == 1
 print("wizard navigation and reinstall label OK")
@@ -153,11 +168,27 @@ app.exec()
 print("success-state", w.pages.currentIndex(), w.stage_label.text(), w.log.toPlainText())
 assert w.pages.currentIndex() == 4
 assert "Finished" in w.stage_label.text()
+assert w.progress_bar.value() == 100
+assert "no remaining time" in w.progress_label.text()
 print("wizard success and finish page OK")
 """
         done = run_wizard(code, facts(), str(script))
     assert done.returncode == 0, done.stderr + done.stdout
     assert "wizard success" in done.stdout
+
+
+def test_wizard_blocked_progress() -> None:
+    code = """
+w.go_next()
+assert w.progress_bar.value() == 0
+assert "Blocked" in w.progress_label.text()
+w.go_next()
+assert not w.install_button.isEnabled()
+print("blocked progress and disabled install OK")
+"""
+    done = run_wizard(code, facts(kwin="", pacman=False, missing_packages=["cava"]), "/tmp/not-run")
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert "blocked progress" in done.stdout
 
 
 def test_wizard_failure_and_retry() -> None:
@@ -173,6 +204,7 @@ def first(*_):
     assert w.pages.currentIndex() == 3
     assert not w.retry_button.isHidden()
     assert "exit 2" in w.stage_label.text()
+    assert "retry available" in w.progress_label.text()
     Path({str(script)!r}).write_text("echo 'EVENT done'\\nexit 0\\n")
     w.retry_install()
     w.process.finished.connect(lambda *_: QTimer.singleShot(50, app.quit))
@@ -306,6 +338,7 @@ def main() -> int:
     test_offscreen_blocks_install()
     test_wizard_navigation_and_installed_label()
     test_wizard_success_process()
+    test_wizard_blocked_progress()
     test_wizard_failure_and_retry()
     test_wizard_plain_failure_still_has_retry()
     test_shell_syntax()
