@@ -224,7 +224,10 @@ class TitleBar(QFrame):
         row.addStretch(1)
         close = AnimatedButton("×", borderless=True)
         close.setObjectName("windowCloseButton")
-        close.setFixedSize(38, 38)
+        close.setFixedSize(48, 48)
+        close_font = close.font()
+        close_font.setPointSize(26)
+        close.setFont(close_font)
         close.clicked.connect(window.close)
         row.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
 
