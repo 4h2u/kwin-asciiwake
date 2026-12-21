@@ -33,6 +33,9 @@ The same source image as **original** and rendered with three built-in glyph
 styles. **Shaded** uses the full luma ramp, **Edges only** keeps the contour
 glyphs, and **Edges + shading** combines both.
 
+These screenshots use a slightly adjusted color setup, which is why the glyphs
+have their green/cyan tones instead of the default palette.
+
 | Original | Shaded |
 |---|---|
 | ![Original image](docs/screenshots/style-original.jpg) | ![Shaded style](docs/screenshots/style-shaded.png) |
