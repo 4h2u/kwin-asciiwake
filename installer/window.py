@@ -381,6 +381,16 @@ class InstallerWindow(QWidget):
             f"{ACCENT}; background: transparent; }}"
             f"QTextEdit {{ background: {CARD}; color: {INK}; border: 1px solid {LINE}; }}"
             f"QScrollArea {{ border: none; background: {CARD}; }}"
+            "QScrollBar:vertical { background: #f7e4e9; width: 10px; margin: 0; border: none; border-radius: 5px; }"
+            "QScrollBar::handle:vertical { background: #d4a2b1; min-height: 30px; border-radius: 5px; }"
+            "QScrollBar::handle:vertical:hover { background: #7a173a; }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"
+            "QScrollBar:horizontal { background: #f7e4e9; height: 10px; margin: 0; border: none; border-radius: 5px; }"
+            "QScrollBar::handle:horizontal { background: #d4a2b1; min-width: 30px; border-radius: 5px; }"
+            "QScrollBar::handle:horizontal:hover { background: #7a173a; }"
+            "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }"
+            "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: none; }"
         )
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -681,6 +691,7 @@ class InstallerWindow(QWidget):
     def view_log(self) -> None:
         dialog = QDialog(self)
         dialog.setWindowTitle("ASCII Wake installer log")
+        dialog.setStyleSheet(self.styleSheet())
         dialog.resize(850, 560)
         layout = QVBoxLayout(dialog)
         path = QLabel(str(self.logger.path))
