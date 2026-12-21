@@ -6,17 +6,19 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 source "$ROOT/common.sh"
 
 DRY=0
+UI=0
 REBUILD=0
 ENABLE=1
 SKIP_DEPS=0
 usage() {
   cat <<'EOF'
-usage: install.sh [--dry-run] [--rebuild] [--no-enable] [--skip-deps]
+usage: install.sh [--ui] [--dry-run] [--rebuild] [--no-enable] [--skip-deps]
 
 Builds the patched libkwin and asciiwakeclick under ~/.local only, and installs
 the launcher, the systemd drop-in, and the hash marker. It does not restart
 KWin. Log out and back in afterwards.
 
+  --ui         open the graphical installer instead of installing now
   --dry-run    print the plan, write nothing
   --rebuild    rebuild libkwin even when the version and hash already match
   --no-enable  do not touch kwinrc
@@ -26,6 +28,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --ui) UI=1 ;;
     --dry-run) DRY=1 ;;
     --rebuild) REBUILD=1 ;;
     --no-enable) ENABLE=0 ;;
@@ -35,6 +38,10 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+if [[ "$UI" -eq 1 ]]; then
+  exec "$ROOT/asciiwake-installer"
+fi
 
 if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
   echo "not as root. The patch belongs in \$HOME/.local, not in /usr." >&2
@@ -121,7 +128,7 @@ if ! command -v qdbus6 >/dev/null 2>&1; then
 fi
 if [[ "$missing" -eq 1 ]]; then
   if command -v pacman >/dev/null 2>&1; then
-    echo "sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick" >&2
+    echo "sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick python-pyqt6" >&2
   else
     echo "install Qt6 WebSockets, Qt6 tools (qdbus6), Python and ImageMagick with your package manager" >&2
   fi
@@ -136,12 +143,14 @@ ensure_python_env() {
     return 0
   fi
   if [[ ! -x "$VPY" ]]; then
+    installer_event "stage python-venv"
     echo "Creating user-local Python environment: $PYENV" >&2
     if ! python3 -m venv --system-site-packages "$PYENV"; then
       echo "cannot create venv; install python (with venv/ensurepip)" >&2
       exit 1
     fi
   fi
+  installer_event "stage python-packages"
   echo "Installing Python dependencies into $PYENV (pip)" >&2
   if ! "$VPY" -m pip install --disable-pip-version-check --quiet \
       -r "$ROOT/requirements.txt"; then
@@ -163,13 +172,16 @@ if [[ "$lib_ok" -eq 0 ]]; then
 fi
 
 if [[ "$lib_ok" -eq 1 ]]; then
+  installer_event "stage effect"
   "$ROOT/build.sh" --effect-only
 else
+  installer_event "stage kwin-build"
   "$ROOT/build.sh"
 fi
 "$ROOT/outline/build.sh"
 
 install -Dm755 "$ROOT/kwin-alpha-launch" "$PREFIX/bin/kwin-alpha-launch"
+install -Dm755 "$ROOT/asciiwake-installer" "$PREFIX/bin/asciiwake-installer"
 install -Dm644 "$ROOT/common.sh" "$PREFIX/share/kwin-alpha/common.sh"
 
 mkdir -p "$(dirname "$DROPIN")" "$UNIT_D"
@@ -330,4 +342,5 @@ if ! "$ROOT/verify.sh"; then
   exit 1
 fi
 
+installer_event "done"
 echo "OK. Log out and back in so the patched KWin loads. If ASCII Wake is missing from the wallpaper list, restart plasmashell. KWin was not restarted by this script. Updates: kwin-asciiwake-update."

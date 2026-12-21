@@ -181,6 +181,14 @@ ensure_cava() {
   fi
 }
 
+# The graphical installer sets this so it can show the current stage.
+# A normal CLI run prints nothing extra.
+installer_event() {
+  if [[ "${ASCIIWAKE_INSTALLER_UI:-0}" == "1" ]]; then
+    printf 'EVENT %s\n' "$*"
+  fi
+}
+
 # Install all system packages needed for the KWin build, wallpaper runtime and
 # the native PipeWire helper. The project itself still stays under ~/.local;
 # only the distro package manager touches /usr. Arch/EndeavourOS (pacman) are
@@ -218,6 +226,7 @@ ensure_system_dependencies() {
     plasma-wayland-protocols wayland-protocols vulkan-headers
     qt6-websockets qt6-tools imagemagick cava
     rust gcc binutils pkgconf libpipewire pipewire
+    python-pyqt6
   )
   local -a missing=()
   local -a elevate=()
@@ -233,6 +242,12 @@ ensure_system_dependencies() {
   fi
   echo "Missing system dependencies: ${missing[*]}" >&2
   echo "Installing them with pacman (the installer itself still only writes to ~/.local)..." >&2
+  installer_event "stage packages"
+  installer_event "packages ${missing[*]}"
+  local pkg_name
+  for pkg_name in "${missing[@]}"; do
+    installer_event "package $pkg_name"
+  done
   if [[ "$dry_run" == "1" || "$dry_run" == "--dry-run" ]]; then
     echo "dry-run: would run: ${elevate[*]:-sudo} $pacman_bin -S --needed --noconfirm ${missing[*]}"
     return 0
@@ -249,6 +264,7 @@ ensure_system_dependencies() {
     fi
   fi
   if ! "${elevate[@]}" "$pacman_bin" -S --needed --noconfirm "${missing[@]}"; then
+    installer_event "fail pacman"
     echo "could not install the missing system packages with pacman" >&2
     return 1
   fi

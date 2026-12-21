@@ -7,6 +7,8 @@ usage() {
   cat <<'EOF'
 usage: update.sh [--check]
 
+The graphical installer is install.sh --ui. This script does not open it.
+
 --check   notify only. This is what the timer runs.
           A wallpaper or script update is applied only when you run this
           without --check. That restarts plasmashell, so the screen goes

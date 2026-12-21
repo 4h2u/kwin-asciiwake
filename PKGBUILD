@@ -13,7 +13,8 @@ license=('GPL-2.0-or-later')
 depends=('kwin' 'bash' 'cmake' 'ninja' 'extra-cmake-modules' 'git' 'patchelf'
          'python' 'plasma-wayland-protocols' 'wayland-protocols' 'vulkan-headers'
          'qt6-websockets' 'qt6-tools' 'imagemagick' 'cava'
-         'rust' 'gcc' 'binutils' 'pkgconf' 'libpipewire' 'pipewire')
+         'rust' 'gcc' 'binutils' 'pkgconf' 'libpipewire' 'pipewire'
+         'python-pyqt6')
 optdepends=('noto-fonts-cjk: Kanji, Katakana and Hiragana glyph sets')
 provides=()
 conflicts=()
@@ -23,7 +24,7 @@ package() {
   local dest="$pkgdir/usr/share/kwin-asciiwake"
   install -d "$dest/effect" "$dest/systemd" "$pkgdir/usr/bin"
   local f
-  for f in common.sh build.sh install.sh uninstall.sh verify.sh check-update.sh update.sh kwin-alpha-launch patch.diff; do
+  for f in common.sh build.sh install.sh uninstall.sh verify.sh check-update.sh update.sh kwin-alpha-launch asciiwake-installer patch.diff; do
     install -Dm755 "$startdir/$f" "$dest/$f"
   done
   chmod 644 "$dest/common.sh" "$dest/patch.diff"
@@ -36,6 +37,7 @@ package() {
   cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
   cp -a "$startdir/deskclear" "$dest/deskclear"
   cp -a "$startdir/accent" "$dest/accent"
+  cp -a "$startdir/installer" "$dest/installer"
   cp -a "$startdir/outline" "$dest/outline"
   rm -rf "$dest/effect/build"
 
@@ -51,7 +53,11 @@ EOF
 #!/usr/bin/env bash
 exec /usr/share/kwin-asciiwake/update.sh "$@"
 EOF
-  chmod 755 "$pkgdir/usr/bin/kwin-asciiwake-install" "$pkgdir/usr/bin/kwin-asciiwake-uninstall" "$pkgdir/usr/bin/kwin-asciiwake-update"
+  cat > "$pkgdir/usr/bin/kwin-asciiwake-installer" <<'EOF'
+#!/usr/bin/env bash
+exec /usr/share/kwin-asciiwake/asciiwake-installer "$@"
+EOF
+  chmod 755 "$pkgdir/usr/bin/kwin-asciiwake-install" "$pkgdir/usr/bin/kwin-asciiwake-uninstall" "$pkgdir/usr/bin/kwin-asciiwake-update" "$pkgdir/usr/bin/kwin-asciiwake-installer"
 
   if find "$pkgdir" \( -name 'libkwin.so*' -o -name 'asciiwake*.so' -o -path '*/qt6/plugins/*' \) | grep -q .; then
     echo "Package would contain libkwin or an effect plugin — refused." >&2

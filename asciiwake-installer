@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Graphical installer. Does not install anything by itself.
+# The window starts install.sh only after the requirement screen allows it.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$HERE"
+if [[ ! -f "$ROOT/installer/window.py" ]]; then
+  saved="$(cat "${XDG_DATA_HOME:-$HOME/.local/share}/kwin-alpha/source" 2>/dev/null || true)"
+  if [[ -n "$saved" && -f "$saved/installer/window.py" ]]; then
+    ROOT="$saved"
+  elif [[ -f /usr/share/kwin-asciiwake/installer/window.py ]]; then
+    ROOT="/usr/share/kwin-asciiwake"
+  fi
+fi
+export ASCIIWAKE_INSTALLER_ROOT="$ROOT"
+if ! python3 -c 'import PyQt6.QtWidgets' >/dev/null 2>&1; then
+  echo "The installer window needs PyQt6, and it is not importable." >&2
+  echo "Why: this window is drawn before the project virtualenv exists." >&2
+  echo "Install it with: sudo pacman -S python-pyqt6" >&2
+  echo "The command-line installer still works: $ROOT/install.sh" >&2
+  exit 1
+fi
+exec python3 "$ROOT/installer/window.py" "$@"

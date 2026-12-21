@@ -1,0 +1,330 @@
+"""Requirement checks for the installer window.
+
+The live probe only reads commands and package queries. It never installs
+packages and never writes Plasma configuration. Tests inject a facts dict.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+from dataclasses import asdict, dataclass
+
+# Same pacman set as common.sh. The project itself is never installed to /usr.
+PACMAN_PACKAGES = (
+    "cmake", "ninja", "extra-cmake-modules", "git", "patchelf", "python",
+    "plasma-wayland-protocols", "wayland-protocols", "vulkan-headers",
+    "qt6-websockets", "qt6-tools", "imagemagick", "cava",
+    "rust", "gcc", "binutils", "pkgconf", "libpipewire", "pipewire",
+    "python-pyqt6",
+)
+
+MANUAL_PACKAGES = (
+    "CMake", "Ninja", "extra-cmake-modules", "Git", "patchelf", "Python 3",
+    "Rust", "a C compiler", "PipeWire headers", "Qt6 WebSockets",
+    "Qt6 tools (qdbus6)", "ImageMagick", "Cava", "PyQt6",
+)
+
+
+@dataclass(frozen=True)
+class Check:
+    key: str
+    title: str
+    ok: bool
+    blocking: bool
+    why: str
+    detail: str = ""
+
+
+def evaluate(facts: dict) -> list[Check]:
+    """Turn a facts snapshot into user-facing requirement rows."""
+    rows: list[Check] = []
+    root = bool(facts.get("root"))
+    rows.append(Check(
+        "root", "Not running as root", not root, True,
+        "The patch belongs in your home directory, not in /usr." if root
+        else "The installer will only write under ~/.local.",
+    ))
+    kwin = str(facts.get("kwin") or "")
+    rows.append(Check(
+        "kwin", "Plasma 6 / KWin", bool(kwin), True,
+        f"Detected KWin {kwin}." if kwin
+        else "KWin was not found. Install Plasma 6 / KWin, then open this window again.",
+    ))
+    pacman = bool(facts.get("pacman"))
+    missing = list(facts.get("missing_packages") or [])
+    rows.append(Check(
+        "pacman", "Package manager", pacman, True,
+        "pacman can install the missing system packages. Project files still stay in ~/.local."
+        if pacman else
+        "Automatic install is only implemented for pacman (Arch and EndeavourOS). "
+        "This window will not start an install. Install these by hand, then run install.sh: "
+        + ", ".join(MANUAL_PACKAGES) + ".",
+    ))
+    elevate = bool(facts.get("sudo") or facts.get("doas"))
+    needs_elevation = pacman and bool(missing) and not root
+    rows.append(Check(
+        "elevate", "Privilege helper", elevate or not needs_elevation, needs_elevation and not elevate,
+        "sudo or doas is available for the system packages." if elevate
+        else ("No system packages are missing, so no elevation is needed." if not needs_elevation
+              else "Missing packages need sudo or doas. Neither is available, so installation is blocked."),
+    ))
+    rows.append(Check(
+        "python", "Python 3", bool(facts.get("python")), True,
+        "Python 3 is available for the bridge and the converters." if facts.get("python")
+        else "Python 3 is missing. The wallpaper bridge cannot run.",
+    ))
+    rows.append(Check(
+        "pyqt", "PyQt6", bool(facts.get("pyqt")), False,
+        "PyQt6 is available, so this window can run before the project virtualenv exists."
+        if facts.get("pyqt") else
+        "PyQt6 is missing. Install python-pyqt6, or use install.sh from a terminal.",
+    ))
+    online = facts.get("network")
+    rows.append(Check(
+        "network", "Network", online is not False, False,
+        "A network path is reachable. The first KWin build needs it." if online
+        else "No network was detected. A first build that must download the KWin tag will fail. "
+             "A later install from a cache can still work.",
+    ))
+    if missing and pacman:
+        rows.append(Check(
+            "packages", "Missing system packages", False, False,
+            "These will be installed with pacman before the user-local build: " + ", ".join(missing),
+            detail=" ".join(missing),
+        ))
+    else:
+        rows.append(Check(
+            "packages", "System packages", True, False,
+            "No missing pacman packages were reported." if pacman
+            else "Package presence was not queried because pacman is not available.",
+        ))
+    return rows
+
+
+def installation_allowed(rows: list[Check]) -> bool:
+    return all(row.ok or not row.blocking for row in rows)
+
+
+def parse_event(line: str) -> tuple[str, str] | None:
+    text = line.strip()
+    if not text.startswith("EVENT "):
+        return None
+    rest = text[6:]
+    kind, _, detail = rest.partition(" ")
+    return kind, detail
+
+
+class LineBuffer:
+    """Keep a partial QProcess chunk until a newline arrives."""
+
+    def __init__(self) -> None:
+        self.pending = ""
+
+    def feed(self, chunk: str) -> list[str]:
+        self.pending += chunk
+        lines: list[str] = []
+        while "\n" in self.pending:
+            line, self.pending = self.pending.split("\n", 1)
+            lines.append(line)
+        return lines
+
+
+class EventTracker:
+    """Accumulate package events so the stage is not just the last name."""
+
+    def __init__(self) -> None:
+        self.packages: list[str] = []
+        self.stage = "Waiting"
+        self.failed = ""
+
+    def apply(self, line: str) -> None:
+        event = parse_event(line)
+        if event is None:
+            return
+        kind, detail = event
+        if kind in ("package", "packages"):
+            for name in detail.split():
+                if name and name not in self.packages:
+                    self.packages.append(name)
+            self.stage = self.packages_label()
+        elif kind == "fail":
+            self.failed = detail or "unknown"
+            self.stage = f"Failed during {self.failed}"
+        elif kind == "stage":
+            self.stage = detail or "working"
+        elif kind == "done":
+            self.stage = "Finished"
+        else:
+            self.stage = f"{kind}: {detail}".strip(": ")
+
+    def packages_label(self) -> str:
+        count = len(self.packages)
+        noun = "package" if count == 1 else "packages"
+        return f"Installing {count} {noun}: {', '.join(self.packages)}"
+
+    def finish(self, code: int) -> str:
+        if code == 0:
+            return "Finished. Log out and back in. KWin was not restarted."
+        where = self.failed or self.stage or "unknown stage"
+        return (
+            f"Failed (exit {code}) during {where}. "
+            "Nothing was installed to /usr. You can retry."
+        )
+
+
+def normalize_kwin_version(raw: str) -> str:
+    """Drop a Debian epoch and an Arch package revision. Empty if not a version."""
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    text = text.split(":", 1)[-1]
+    text = text.split("-", 1)[0]
+    if re.fullmatch(r"\d+(?:\.\d+){1,3}", text):
+        return text
+    return ""
+
+
+def trusted_binary(name: str) -> str:
+    """Root-owned regular executable under the system bin dirs. Never PATH."""
+    for directory in ("/usr/bin", "/usr/sbin", "/bin", "/sbin"):
+        path = os.path.join(directory, name)
+        try:
+            info = os.lstat(path)
+        except OSError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            continue
+        if info.st_uid != 0 or (info.st_mode & 0o022):
+            continue
+        if not os.access(path, os.X_OK):
+            continue
+        return path
+    return ""
+
+
+def _run(cmd: list[str], timeout: float = 2):
+    return subprocess.run(
+        cmd, capture_output=True, text=True, timeout=timeout, check=False,
+    )
+
+
+def detect_kwin_version(env=None, trusted=None, run=None, libdirs=None) -> str:
+    """Read-only KWin version, same order as common.sh, without ldconfig."""
+    env = os.environ if env is None else env
+    if "ASCIIWAKE_KWIN_VERSION" in env:
+        return normalize_kwin_version(env["ASCIIWAKE_KWIN_VERSION"])
+    trusted = trusted_binary if trusted is None else trusted
+    run = _run if run is None else run
+    pacman = trusted("pacman")
+    if pacman:
+        version = _version_from_command(run, [pacman, "-Q", "kwin"])
+        if version:
+            return version
+    wayland = trusted("kwin_wayland") or shutil.which("kwin_wayland") or ""
+    if wayland:
+        version = _version_from_command(run, [wayland, "--version"])
+        if version:
+            return version
+    raw_dirs = libdirs if libdirs is not None else env.get(
+        "KWIN_ALPHA_LIBDIRS", "/usr/lib:/usr/lib64:/usr/local/lib")
+    for directory in str(raw_dirs).split(":"):
+        if not directory:
+            continue
+        for candidate in sorted(glob.glob(os.path.join(directory, "libkwin.so.6*"))):
+            try:
+                base = os.path.basename(os.path.realpath(candidate))
+            except OSError:
+                continue
+            version = normalize_kwin_version(base.removeprefix("libkwin.so."))
+            if version:
+                return version
+    return ""
+
+
+def _version_from_command(run, cmd: list[str]) -> str:
+    try:
+        done = run(cmd, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    if getattr(done, "returncode", 1) != 0:
+        return ""
+    lines = (getattr(done, "stdout", "") or "").splitlines()
+    if not lines:
+        return ""
+    parts = lines[0].split()
+    raw = parts[1] if len(parts) > 1 else parts[0]
+    return normalize_kwin_version(raw)
+
+
+def query_missing_packages(pacman: str, packages=PACMAN_PACKAGES, run=None) -> list[str]:
+    """Read-only pacman -Q. A timeout or failure counts the package as missing."""
+    if not pacman:
+        return []
+    run = _run if run is None else run
+    missing: list[str] = []
+    for package in packages:
+        try:
+            done = run([pacman, "-Q", package], timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            missing.append(package)
+            continue
+        if getattr(done, "returncode", 1) != 0:
+            missing.append(package)
+    return missing
+
+
+def live_facts(env=None, trusted=None, run=None, libdirs=None,
+               network=None, pyqt=None) -> dict:
+    """Read-only snapshot. Never installs and never writes configuration."""
+    env = os.environ if env is None else env
+    trusted = trusted_binary if trusted is None else trusted
+    pacman = trusted("pacman")
+    return {
+        "root": os.geteuid() == 0,
+        "kwin": detect_kwin_version(env, trusted, run, libdirs),
+        "pacman": bool(pacman),
+        "sudo": bool(trusted("sudo")),
+        "doas": bool(trusted("doas")),
+        "python": shutil.which("python3") is not None,
+        "pyqt": _pyqt_importable() if pyqt is None else bool(pyqt),
+        "network": _network_open() if network is None else bool(network),
+        "missing_packages": query_missing_packages(pacman, run=run),
+    }
+
+
+def _pyqt_importable() -> bool:
+    try:
+        import PyQt6.QtWidgets  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def _network_open() -> bool:
+    import socket
+    try:
+        with socket.create_connection(("github.com", 443), timeout=1.5):
+            return True
+    except OSError:
+        return False
+
+
+def main() -> int:
+    facts = live_facts()
+    if os.environ.get("ASCIIWAKE_CHECK_FACTS"):
+        facts.update(json.loads(os.environ["ASCIIWAKE_CHECK_FACTS"]))
+    rows = evaluate(facts)
+    print(json.dumps({
+        "allowed": installation_allowed(rows),
+        "checks": [asdict(row) for row in rows],
+    }, indent=2))
+    return 0 if installation_allowed(rows) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
