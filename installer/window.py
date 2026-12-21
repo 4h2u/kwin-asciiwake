@@ -15,7 +15,7 @@ from pathlib import Path
 if os.environ.get("ASCIIWAKE_INSTALLER_OFFSCREEN"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QTimer, Qt, QUrl, pyqtProperty
+from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QTimer, QSize, Qt, QUrl, pyqtProperty
 from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
@@ -235,7 +235,7 @@ class TitleBar(QFrame):
 
 
 class ResizeGrip(QWidget):
-    """Small diagonal grip that asks the compositor to resize the window."""
+    """Small diagonal grip with a guaranteed manual window resize."""
 
     def __init__(self, window: "InstallerWindow") -> None:
         super().__init__(window)
@@ -243,14 +243,30 @@ class ResizeGrip(QWidget):
         self.setCursor(Qt.CursorShape.SizeFDiagCursor)
         self.setToolTip("Resize window")
         self.setStyleSheet("background: transparent;")
+        self._drag_start = None
+        self._size_start = None
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
-            handle = self.window().windowHandle()
-            if handle is not None:
-                handle.startSystemResize(
-                    Qt.Edge.BottomEdge | Qt.Edge.RightEdge)
+            self._drag_start = event.globalPosition().toPoint()
+            self._size_start = self.window().size()
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_start is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            delta = event.globalPosition().toPoint() - self._drag_start
+            minimum = self.window().minimumSize()
+            target = QSize(
+                max(minimum.width(), self._size_start.width() + delta.x()),
+                max(minimum.height(), self._size_start.height() + delta.y()),
+            )
+            self.window().resize(target)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._drag_start = None
+        self._size_start = None
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
