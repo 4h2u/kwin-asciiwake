@@ -529,6 +529,8 @@ WallpaperItem {
         configuredStyle: { root.configEpoch; return root.clampStyle(root.configuration.Style) }
         videoGlyphIndexSource: {
             root.configEpoch
+            if (!root.videoMode)
+                return ""
             if (root.clampStyle(root.configuration.Style) === 3
                     && root.runtimeVideoDirect !== root.directLineArt) {
                 var configDirect = String(root.configuration.VideoLineKey || "").indexOf("|direct:") >= 0
@@ -562,6 +564,8 @@ WallpaperItem {
         videoMode: root.videoMode
         videoLoop: {
             root.configEpoch
+            if (!root.videoMode)
+                return ""
             if (root.clampStyle(root.configuration.Style) === 3
                     && root.runtimeVideoDirect !== root.directLineArt) {
                 var configDirect = String(root.configuration.VideoLineKey || "").indexOf("|direct:") >= 0

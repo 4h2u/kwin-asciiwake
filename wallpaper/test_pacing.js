@@ -55,6 +55,12 @@ assert.ok(!video.includes("live: root.glyphIndexAnimated && root.playing"))
 assert.ok(main.includes("payload === root.lastPollPayload"))
 assert.ok(main.includes("root.lastPollPayload = \"\""))
 assert.ok(main.includes("p.covered is cursor-over-window"))
+const idleLoop = main.slice(main.indexOf("        videoLoop: {"), main.indexOf("        videoPaused:", main.indexOf("        videoLoop: {")))
+assert.ok(idleLoop.includes("if (!root.videoMode)"), "disabled video must clear stale loop sources")
+const idleIndex = main.slice(main.indexOf("        videoGlyphIndexSource: {"), main.indexOf("        fluidBackdropSource:", main.indexOf("        videoGlyphIndexSource: {")))
+assert.ok(idleIndex.includes("if (!root.videoMode)"), "disabled video must clear stale glyph-index sources")
+assert.ok(field.includes("signature === lastAppliedReload"), "unchanged cells must not clear/reload textures")
+assert.ok(field.includes("property variant overlayTexture: videoOverlayTexture"), "video overlay must bind its glyph texture")
 
 function musicWritesBlocked(videoPaused, battery, rate) {
     if (videoPaused)

@@ -19,6 +19,7 @@ Item {
         var s = (typeof Cells.style === "number") ? Cells.style : 0
         return (s === 1 || s === 2 || s === 3) ? s : 0
     }
+    property string lastAppliedReload: ""
     property bool randomGlyphs: (typeof Cells.randomGlyphs === "boolean")
                                 && Cells.randomGlyphs && renderedStyle !== 1
     property bool occupancyUseful: (typeof Cells.occupancyUseful === "boolean")
@@ -1523,6 +1524,9 @@ Item {
     function applyCells(p) {
         if (!p || !p.chars)
             return
+        var signature = String(p.reload || "")
+        if (signature && signature === lastAppliedReload)
+            return
         glyphSet = (typeof p.glyphSet === "number") ? p.glyphSet : 0
         densityLevels = p.levels > 1 ? p.levels : 10
         family = p.fontFamily || "DejaVu Sans Mono"
@@ -1588,6 +1592,7 @@ Item {
             stillBase.atlasSource = density + "?t=" + p.reload
             stillBase.glyphIndexSource = ""
         }
+        lastAppliedReload = signature
     }
 
     Canvas {
@@ -1716,6 +1721,7 @@ Item {
         anchors.fill: parent
         visible: videoOverlay.visible
         blending: true
+        property variant overlayTexture: videoOverlayTexture
         property variant videoTexture: videoBase.videoTexture
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue

@@ -8,6 +8,8 @@ from collections import deque
 import struct
 import sys
 import types
+import tempfile
+import time
 from unittest.mock import patch
 from pathlib import Path
 
@@ -35,6 +37,7 @@ if importlib.util.find_spec("dbus_next") is None:
 from asciiwake_bridge import (
     AudioAnalyzer, apply_music_interest, audio_emit_allowed, audio_needs_restart, audio_should_run,
     broadcast, client_report, default_sink_monitor, nudge_audio, parse_native_capture_frame,
+    read_cells,
     wallpaper_occluded,
     CLIENTS, MUSIC_CLIENTS, MOTION_CLIENTS,
 )
@@ -271,6 +274,20 @@ def main() -> int:
     assert parse_native_capture_frame(bad) is None
     assert parse_native_capture_frame(
         struct.pack("<32fIQ", *([2.0] * 32), 0, 0))[0] == [1.0] * 32
+    # An unchanged conversion must retain the same content token, even when
+    # responses arrive at different wall-clock times.
+    with tempfile.TemporaryDirectory() as tmp:
+        cells = Path(tmp) / "glyphcells.js"
+        cells.write_text(
+            "var cols = 2;\nvar rows = 1;\nvar chars = [\"x\"];\n"
+            "var colors = [[1, 2, 3]];\nvar style = 2;\n", encoding="utf-8")
+        with patch("asciiwake_bridge.PLUGIN", Path(tmp)):
+            first = read_cells(cells)["reload"]
+            time.sleep(0.002)
+            assert read_cells(cells)["reload"] == first
+            cells.write_text(cells.read_text().replace("style = 2", "style = 1"))
+            assert read_cells(cells)["reload"] != first
+    print("unchanged cell conversion keeps a stable content reload token OK")
     print("audio PCM/Cava levels, spectral-flux onsets, clipped bass and refractory period OK")
     return 0
 

@@ -36,13 +36,24 @@ from bridge_guard import (
 
 def read_cells(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
+    # The reload token must describe content, not wall time. Otherwise an
+    # unchanged conversion clears/reloads every QML texture and flickers.
+    digest = hashlib.sha256(text.encode("utf-8"))
+    for name in (
+        "cell-color.png", "static-lut.png", "edge-atlas.png", "density-atlas.png",
+        "glyph-index.png", "cell-occupancy.png", "cell-tile-reach.png",
+    ):
+        asset = PLUGIN / name
+        if asset.is_file():
+            digest.update(name.encode("utf-8"))
+            digest.update(asset.read_bytes())
     cols = int(re.search(r"^var cols = (\d+);", text, re.M).group(1))
     rows = int(re.search(r"^var rows = (\d+);", text, re.M).group(1))
     chars = ast.literal_eval(re.search(r"^var chars = (.+);$", text, re.M).group(1))
     colors = json.loads(re.search(r"^var colors = (\[.*\]);$", text, re.M).group(1))
     out = {
         "cols": cols, "rows": rows, "chars": chars, "colors": colors,
-        "reload": time.time(), "glyphSet": 0,
+        "reload": digest.hexdigest()[:16], "glyphSet": 0,
         "fontFamily": "DejaVu Sans Mono", "fontWeight": "bold",
         "fontScale": 1.2, "levels": 10, "ramp": " .:-=+*#%@",
         "randomGlyphs": False, "randomSeed": 0,
