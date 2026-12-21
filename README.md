@@ -152,6 +152,8 @@ Motion controls are shown only when applicable: **Wave intensity** (0.5–2.5) f
 
 ### Music reactivity
 
+[**Music preview on r/ASCII**](https://www.reddit.com/r/ASCII/s/uNA8qng9Dd)
+
 Enable **Music reactive (system output)** in the Music section. The bridge reads the default PulseAudio/PipeWire **output monitor** through Cava's raw ASCII bars — never the microphone. From those bars it computes overall level plus low/mid/high bands and detects onsets with log-compressed positive spectral flux over bass/mid bars, an adaptive median threshold, and a 240 ms refractory period. Compact `audio` updates are sent at about 22 Hz; the Cava audio process runs only while the feature is enabled and not paused by fullscreen. A window under the cursor does not stop the audio monitor; pointer effects still pause. No microphone access or conversion cache is needed; the installer installs Cava automatically when it is missing.
 
 **Pause under windows** is enabled by default. The KWin script checks the active normal window on the current desktop against `clientArea(FullScreenArea, activeScreen, currentDesktop)`, so maximized, borderless, and fullscreen-like windows pause music even when KWin does not set `fullScreen`. Smaller windows do not count. This is separate from cursor-over-window coverage and does not pause video playback. Turning the option off resumes music promptly; an actual fullscreen window still pauses regardless.
