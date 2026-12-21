@@ -234,11 +234,40 @@ class TitleBar(QFrame):
         super().mousePressEvent(event)
 
 
+class ResizeGrip(QWidget):
+    """Small diagonal grip that asks the compositor to resize the window."""
+
+    def __init__(self, window: "InstallerWindow") -> None:
+        super().__init__(window)
+        self.setFixedSize(22, 22)
+        self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+        self.setToolTip("Resize window")
+        self.setStyleSheet("background: transparent;")
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            handle = self.window().windowHandle()
+            if handle is not None:
+                handle.startSystemResize(
+                    Qt.Edge.BottomEdge | Qt.Edge.RightEdge)
+        super().mousePressEvent(event)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor(ACCENT))
+        for offset in (5, 10, 15):
+            painter.drawLine(
+                self.width() - offset, self.height() - 2,
+                self.width() - 2, self.height() - offset)
+
+
 class InstallerWindow(QWidget):
     def __init__(self, facts: dict | None = None, install_script: Path | None = None) -> None:
         super().__init__()
         self.setWindowTitle("ASCII Wake Installer")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        self.setMinimumSize(820, 620)
         self.resize(1040, 760)
         self.facts = facts if facts is not None else live_facts()
         self.install_script = install_script or (repo_root() / "install.sh")
@@ -377,12 +406,26 @@ class InstallerWindow(QWidget):
             f"QProgressBar::chunk {{ background: {ACCENT}; }}")
         body.addWidget(self.progress_label)
         body.addWidget(self.progress_bar)
+        self.resize_grip = ResizeGrip(self)
+        self.resize_grip.raise_()
+        self._position_resize_grip()
         self.eta_timer = QTimer(self)
         self.eta_timer.setInterval(500)
         self.eta_timer.timeout.connect(self.update_progress)
         content.addLayout(body, 1)
         outer.addLayout(content, 1)
         self.update_log_path()
+
+    def _position_resize_grip(self) -> None:
+        grip = getattr(self, "resize_grip", None)
+        if grip is not None:
+            grip.move(self.width() - grip.width() - 8,
+                      self.height() - grip.height() - 8)
+            grip.raise_()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._position_resize_grip()
 
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()

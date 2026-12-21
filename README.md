@@ -373,8 +373,9 @@ It also appears in the KDE application launcher as **ASCII Wake Installer**
 
 The installer uses the same frameless Sakura title bar as the main settings
 window (cat mark, centered title, draggable header and its own close button;
-no native window title bar). Inside the main settings window, the **Performance**
-tab has an **Open Installer** button at the top.
+no native window title bar). It is resizable through the diagonal grip in the
+bottom-right corner (minimum 820×620). Inside the main settings window, the
+**Performance** tab has an **Open Installer** button at the top.
 
 When started from a terminal, `asciiwake-installer` detaches itself with
 `setsid -f` and returns the prompt immediately; no external `gui-detach` zsh
