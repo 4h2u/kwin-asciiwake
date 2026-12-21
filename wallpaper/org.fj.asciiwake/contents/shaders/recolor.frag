@@ -637,9 +637,15 @@ void main() {
                 dir = vec2(0.0, -1.0);
             vec2 tap = localCoord + dir * glowRadius;
             vec2 ncell = cellIndex + floor(tap);
-            vec2 nlocal = fract(tap);
             if (ncell.x < 0.0 || ncell.y < 0.0
                     || ncell.x >= grid.x || ncell.y >= grid.y)
+                continue;
+            // Follow the same displaced glyph as the main pass. Without this
+            // offset Repel/music leaves a halo at the old source position.
+            vec2 off = cellOffset(ncell, pointerOffset(ncell));
+            vec2 nlocal = fract(tap) - off;
+            if (nlocal.x < 0.0 || nlocal.y < 0.0
+                    || nlocal.x >= 1.0 || nlocal.y >= 1.0)
                 continue;
             float ink;
             if (glyphMode > 1.5)
@@ -650,6 +656,11 @@ void main() {
                 ink = atlasInkLocal(nlocal, luma, ncell);
             if (ink > 0.001) {
                 vec4 source = texture(videoTexture, (ncell + 0.5) / grid);
+                // Raw black/transparent occupancy must never be lifted by
+                // grading into a background wash, even while glyphs move.
+                if (source.a <= 0.001
+                        || dot(source.rgb, vec3(0.299, 0.587, 0.114)) <= 0.0001)
+                    continue;
                 glowColor += vividGlow(graded(source.rgb)) * ink;
             }
         }
