@@ -165,6 +165,28 @@ fi
 
 if [[ "$need_lib" -eq 1 ]]; then
   "$SOURCE/install.sh"
+  if [[ "$need_shell" -eq 1 ]]; then
+    uid="$(id -u)"
+    run="/run/user/$uid"
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$run}"
+    export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
+    if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
+      for name in wayland-0 wayland-1; do
+        if [[ -S "$run/$name" ]]; then
+          export WAYLAND_DISPLAY="$name"
+          break
+        fi
+      done
+    fi
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+      systemctl --user set-environment WAYLAND_DISPLAY="$WAYLAND_DISPLAY" || true
+      notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly. KWin stays up."
+      sleep 1
+      systemctl --user restart plasma-plasmashell.service
+    else
+      notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper. KWin was not restarted."
+    fi
+  fi
   notify "ASCII Wake library updated" "KWin was not restarted. Log out and back in to load it."
   exit 0
 fi
