@@ -466,6 +466,31 @@ class Backend(QObject):
                     ["git", "-C", str(source), "rev-parse", "--is-inside-work-tree"],
                     capture_output=True, timeout=5, env=env).returncode != 0:
                 return
+            head = subprocess.run(
+                ["git", "-C", str(source), "rev-parse", "HEAD"],
+                capture_output=True, text=True, timeout=5, env=env).stdout.strip()
+            rev_file = HOME / ".local/share/kwin-alpha/rev"
+            try:
+                base = rev_file.read_text(encoding="utf-8").strip() or head
+            except OSError:
+                base = head
+            # Checkout revision is the primary update trigger. Local commits
+            # must show up even before they are pushed or fetched.
+            valid_base = bool(base) and len(base) >= 7 and all(
+                c in "0123456789abcdef" for c in base.lower())
+            if head and valid_base and head != base:
+                self._update_summary = (
+                    f"The installed copy ({base[:7]}) does not match the current "
+                    f"checkout ({head[:7]}). Run the updater to apply the checkout; "
+                    "plasmashell may reload, while a KWin library update waits for "
+                    "the next login."
+                )
+                self._update_available = True
+                try:
+                    self.updateAvailableChanged.emit()
+                except RuntimeError:
+                    pass
+                return
             if subprocess.run(
                     ["git", "-C", str(source), "fetch", "--quiet", "origin"],
                     capture_output=True, timeout=20, env=env).returncode != 0:
@@ -477,20 +502,12 @@ class Backend(QObject):
                 upstream = subprocess.run(
                     ["git", "-C", str(source), "rev-parse", "--verify", "-q",
                      "origin/main"], capture_output=True, text=True, timeout=5, env=env).stdout.strip()
-            head = subprocess.run(
-                ["git", "-C", str(source), "rev-parse", "HEAD"],
-                capture_output=True, text=True, timeout=5, env=env).stdout.strip()
-            rev_file = HOME / ".local/share/kwin-alpha/rev"
-            try:
-                base = rev_file.read_text(encoding="utf-8").strip() or head
-            except OSError:
-                base = head
         except (OSError, subprocess.SubprocessError):
             return
         if not upstream or upstream == base:
             return
         self._update_summary = (
-            "A newer ASCII Wake revision is available. The updater may reload "
+            "A newer upstream ASCII Wake revision is available. The updater may reload "
             "plasmashell; a KWin library update waits for the next login."
         )
         self._update_available = True
