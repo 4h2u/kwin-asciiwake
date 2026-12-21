@@ -70,6 +70,14 @@ Just download the repo and run:
 
 From a terminal, `./install.sh --ui` opens the same graphical installer.
 
+The graphical installer needs **PyQt6**. On Arch/EndeavourOS, install it with:
+
+```bash
+sudo pacman -S --needed python-pyqt6
+```
+
+The CLI installer can install missing dependencies automatically.
+
 ## 🌸 Features
 
 - **Image and video conversion** — photos, GIFs and common video formats become colored ASCII on the desktop.
