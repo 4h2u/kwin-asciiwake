@@ -618,36 +618,36 @@ void main() {
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
     // Color glow is a glyph-shaped halo, not a filled-cell tint: sample the
-    // glyph mask in eight directions (including adjacent cells) and add the
-    // vivid source color only where that mask has ink. The guard keeps the
-    // extra samples completely out of the disabled path and line art stays flat.
+    // glyph mask in four directions around the pixel and add the vivid source
+    // color only where that mask has ink. No trig or extra color fetches; the
+    // guard keeps the samples completely out of the disabled path.
     if (colorGlowEnabled > 0.5 && lineArt < 0.5 && atlasMode > 0.5) {
         vec3 glowColor = vec3(0.0);
         const float glowRadius = 0.38;
-        for (int k = 0; k < 8; ++k) {
-            float angle = float(k) * 0.78539816339;
-            vec2 tap = localCoord
-                     + vec2(cos(angle), sin(angle)) * glowRadius;
-            vec2 ncell = cellIndex + floor(tap);
-            vec2 nlocal = fract(tap);
-            if (ncell.x < 0.0 || ncell.y < 0.0
-                    || ncell.x >= grid.x || ncell.y >= grid.y)
-                continue;
-            vec4 source = texture(videoTexture, (ncell + 0.5) / grid);
-            vec3 col = graded(source.rgb);
-            float nLuma = dot(col, vec3(0.299, 0.587, 0.114));
-            if (nLuma <= 0.0001)
+        vec3 glowTint = vividGlow(inkColor);
+        for (int k = 0; k < 4; ++k) {
+            vec2 dir = vec2(0.0);
+            if (k == 0)
+                dir = vec2(1.0, 0.0);
+            else if (k == 1)
+                dir = vec2(-1.0, 0.0);
+            else if (k == 2)
+                dir = vec2(0.0, 1.0);
+            else
+                dir = vec2(0.0, -1.0);
+            vec2 tap = localCoord + dir * glowRadius;
+            if (tap.x < 0.0 || tap.y < 0.0 || tap.x >= 1.0 || tap.y >= 1.0)
                 continue;
             float ink;
             if (glyphMode > 1.5)
-                ink = atlasInkRandom(nlocal, nLuma, ncell);
+                ink = atlasInkRandom(tap, luma, cellIndex);
             else if (glyphMode > 0.5)
-                ink = atlasInkIndexed(nlocal, ncell);
+                ink = atlasInkIndexed(tap, cellIndex);
             else
-                ink = atlasInkLocal(nlocal, nLuma, ncell);
-            glowColor += vividGlow(col) * ink;
+                ink = atlasInkLocal(tap, luma, cellIndex);
+            glowColor += glowTint * ink;
         }
-        ascii = clamp(ascii + glowColor * 0.60, 0.0, 1.0);
+        ascii = clamp(ascii + glowColor * 0.20, 0.0, 1.0);
     }
     bool pulseOnly = musicColorMode > 5.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
