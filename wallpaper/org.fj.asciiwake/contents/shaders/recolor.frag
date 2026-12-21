@@ -89,17 +89,17 @@ vec3 hueRotate(vec3 c) {
     return c * gradeHueCos + cross(k, c) * gradeHueSin
            + k * dot(k, c) * (1.0 - gradeHueCos);
 }
-// Soft colour bloom from samples already used by the glyph pass. Saturation
-// selects vivid hues; max-channel brightness also admits saturated red/blue.
-// White/grey and dark colours deliberately stay out of the effect.
+// Soft colour bloom from samples already used by the glyph pass. Brightness
+// leads; saturation amplifies it, so bright highlights and vivid hues glow
+// more than dark/weak colours. Very dark and black remain subdued.
 vec3 vividGlow(vec3 col) {
     float high = max(col.r, max(col.g, col.b));
     float low = min(col.r, min(col.g, col.b));
     float chroma = high - low;
-    // Continuous ramps avoid a hard brightness cutoff: every genuinely vivid
-    // colour contributes, while dark and desaturated colours stay out.
-    float drive = clamp((chroma - 0.12) / 0.48, 0.0, 1.0)
-                * clamp((high - 0.20) / 0.60, 0.0, 1.0);
+    float saturation = high > 0.001 ? chroma / high : 0.0;
+    float brightness = clamp(high, 0.0, 1.0);
+    float drive = brightness * (0.25 + 0.75 * saturation)
+                * smoothstep(0.25, 0.85, brightness);
     return col * drive;
 }
 // Fully saturated hue: the neon palette for moved glyphs.
@@ -624,8 +624,7 @@ void main() {
     // No trig or extra colour fetches; the guard skips all work when disabled.
     if (colorGlowEnabled > 0.5 && lineArt < 0.5 && atlasMode > 0.5) {
         vec3 glowColor = vec3(0.0);
-        const float glowRadius = 0.38;
-        vec3 glowTint = vividGlow(inkColor);
+        const float glowRadius = 0.45;
         for (int k = 0; k < 4; ++k) {
             vec2 dir = vec2(0.0);
             if (k == 0)
@@ -649,10 +648,13 @@ void main() {
                 ink = atlasInkIndexed(nlocal, ncell);
             else
                 ink = atlasInkLocal(nlocal, luma, ncell);
-            glowColor += glowTint * ink;
+            if (ink > 0.001) {
+                vec4 source = texture(videoTexture, (ncell + 0.5) / grid);
+                glowColor += vividGlow(graded(source.rgb)) * ink;
+            }
         }
         float exterior = 1.0 - clamp(coverage, 0.0, 1.0);
-        ascii = clamp(ascii + glowColor * 0.20 * exterior, 0.0, 1.0);
+        ascii = clamp(ascii + glowColor * 0.25 * 0.85 * exterior, 0.0, 1.0);
     }
     bool pulseOnly = musicColorMode > 5.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
