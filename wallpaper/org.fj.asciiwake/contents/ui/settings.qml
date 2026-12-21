@@ -955,7 +955,7 @@ Item {
         property string thumbSource: ""
         property bool isVideo: false
         signal clicked()
-        implicitWidth: 104; implicitHeight: 82; radius: 2
+        implicitWidth: 104; implicitHeight: 82; width: implicitWidth; height: implicitHeight; radius: 2
         color: "transparent"
         Rectangle {
             id: thumbFrame
@@ -1481,7 +1481,7 @@ Item {
                         visible: root.recentImages.length > 0
                         clip: true
                         Behavior on Layout.preferredHeight { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                        RowLayout {
+                        Row {
                             id: recentImagesRow
                             width: parent.width; spacing: 6
                             x: root.recentImagesExpanded ? 0 : 28
@@ -1661,7 +1661,7 @@ Item {
                         visible: root.recentVideos.length > 0
                         clip: true
                         Behavior on Layout.preferredHeight { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                        RowLayout {
+                        Row {
                             id: recentVideosRow
                             width: parent.width; spacing: 6
                             x: root.recentVideosExpanded ? 0 : 28
