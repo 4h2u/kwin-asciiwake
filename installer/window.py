@@ -9,15 +9,16 @@ from __future__ import annotations
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 if os.environ.get("ASCIIWAKE_INSTALLER_OFFSCREEN"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QTimer, Qt, pyqtProperty
-from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPixmap
+from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QTimer, Qt, QUrl, pyqtProperty
+from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+    QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
     QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -46,6 +47,46 @@ def load_font(app: QApplication) -> str:
         if family:
             return family[0]
     return "Noto Sans"
+
+
+class InstallLog:
+    """Append-only user-local log; no environment or credential dumps."""
+    def __init__(self) -> None:
+        state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
+        self.directory = state / "asciiwake"
+        self.path = self.directory / "installer.log"
+        self.handle = None
+        self.error = ""
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            os.chmod(self.directory, 0o700)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            fd = os.open(self.path, flags, 0o600)
+            os.fchmod(fd, 0o600)
+            self.handle = os.fdopen(fd, "a", encoding="utf-8")
+        except OSError as exc:
+            self.error = str(exc)
+
+    @staticmethod
+    def stamp() -> str:
+        return datetime.now().astimezone().isoformat(timespec="milliseconds")
+
+    def write(self, stream: str, text: str) -> str:
+        line = f"[{self.stamp()}] [{stream}] {text.rstrip()}"
+        if self.handle is not None:
+            try:
+                self.handle.write(line + "\n")
+                self.handle.flush()
+            except OSError as exc:
+                self.error = str(exc)
+        return line
+
+    def close(self) -> None:
+        if self.handle is not None:
+            self.handle.close()
+            self.handle = None
 
 
 class FillAnimation:
@@ -163,6 +204,9 @@ class InstallerWindow(QWidget):
         self.install_failed = False
         self.install_started: float | None = None
         self.progress_value = 0
+        self.logger = InstallLog()
+        self.log_dialog = None
+        self.logger.write("app", f"Installer started; source={repo_root()}; KWin={self.facts.get('kwin') or 'unknown'}")
         self._build()
         self.apply_checks(evaluate(self.facts))
         self.show_page(0)
@@ -278,6 +322,15 @@ class InstallerWindow(QWidget):
         navigation.addWidget(self.install_button)
         navigation.addWidget(self.close_button)
         body.addLayout(navigation)
+        log_actions = QHBoxLayout()
+        self.log_path_label = QLabel()
+        self.log_path_label.setWordWrap(True)
+        self.log_path_label.setStyleSheet(f"color: {MUTED};")
+        log_actions.addWidget(self.log_path_label, 1)
+        self.view_log_button = AnimatedButton("View log")
+        self.view_log_button.clicked.connect(self.view_log)
+        log_actions.addWidget(self.view_log_button)
+        body.addLayout(log_actions)
         self.progress_label = QLabel()
         self.progress_label.setWordWrap(True)
         self.progress_label.setStyleSheet(f"color: {MUTED};")
@@ -295,6 +348,7 @@ class InstallerWindow(QWidget):
         self.eta_timer.setInterval(500)
         self.eta_timer.timeout.connect(self.update_progress)
         outer.addLayout(body, 1)
+        self.update_log_path()
 
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
@@ -428,6 +482,53 @@ class InstallerWindow(QWidget):
         if current in (1, 2) and self.process is None:
             self.show_page(current - 1)
 
+    def update_log_path(self) -> None:
+        if self.logger.error:
+            self.log_path_label.setText(f"Logging unavailable: {self.logger.error}")
+        else:
+            self.log_path_label.setText(f"Log: {self.logger.path}")
+
+    def record(self, stream: str, text: str) -> None:
+        line = self.logger.write(stream, text)
+        self.log.append(line)
+        self.update_log_path()
+
+    def view_log(self) -> None:
+        dialog = QDialog(self)
+        dialog.setWindowTitle("ASCII Wake installer log")
+        dialog.resize(850, 560)
+        layout = QVBoxLayout(dialog)
+        path = QLabel(str(self.logger.path))
+        path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        path.setWordWrap(True)
+        layout.addWidget(path)
+        text = QTextEdit()
+        text.setReadOnly(True)
+        try:
+            text.setPlainText(self.logger.path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            text.setPlainText(f"Log is not readable: {exc}")
+        layout.addWidget(text, 1)
+        buttons = QHBoxLayout()
+        copy = AnimatedButton("Copy full log")
+        copy.clicked.connect(lambda: QApplication.clipboard().setText(text.toPlainText()))
+        open_button = AnimatedButton("Open log file")
+        open_button.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.logger.path))))
+        close = AnimatedButton("Close")
+        close.clicked.connect(dialog.close)
+        buttons.addWidget(copy)
+        buttons.addWidget(open_button)
+        buttons.addStretch(1)
+        buttons.addWidget(close)
+        layout.addLayout(buttons)
+        self.log_dialog = dialog
+        dialog.show()
+
+    def closeEvent(self, event) -> None:
+        self.logger.close()
+        super().closeEvent(event)
+
     def stage_progress(self) -> int:
         """Approximate stage weights; no download-byte claims."""
         text = (self.events.stage or self.stage).lower()
@@ -483,6 +584,10 @@ class InstallerWindow(QWidget):
                 widget.deleteLater()
         self.checks = rows
         self.allowed = installation_allowed(rows)
+        self.logger.write("requirements", "Installation allowed" if self.allowed else "Installation blocked")
+        for row in rows:
+            if not row.ok:
+                self.logger.write("blocked" if row.blocking else "note", f"{row.title}: {row.why}")
         for row in rows:
             mark = "OK" if row.ok else ("BLOCKED" if row.blocking else "NOTE")
             color = "#2f6b45" if row.ok else (ACCENT if row.blocking else MUTED)
@@ -519,12 +624,12 @@ class InstallerWindow(QWidget):
 
     def start_install(self) -> None:
         if not installation_allowed(evaluate(self.facts)):
-            self.log.append("Refusing to start: a requirement is still blocked.")
+            self.record("blocked", "Refusing to start: a requirement is still blocked.")
             self.show_page(1)
             return
         script = self.install_script
         if not script.is_file():
-            self.log.append(f"Installer script is missing: {script}")
+            self.record("error", f"Installer script is missing: {script}")
             self.show_page(2)
             return
         self.allowed = True
@@ -533,7 +638,7 @@ class InstallerWindow(QWidget):
         self.progress_value = 2
         self.stage = "Starting install.sh"
         self.stage_label.setText(self.stage)
-        self.log.clear()
+        self.record("process", f"Starting /bin/bash {script}")
         self.install_packages.setText(
             "Packages: " + ", ".join(list(self.facts.get("missing_packages") or []))
             if self.facts.get("missing_packages") else "No missing packages.")
@@ -544,16 +649,17 @@ class InstallerWindow(QWidget):
         self.process.readyReadStandardOutput.connect(self._read)
         self.process.readyReadStandardError.connect(self._read)
         self.process.finished.connect(self._finished)
+        self.process.errorOccurred.connect(self._process_error)
         self.show_page(3)
         self.eta_timer.start()
         self.process.start()
 
-    def _consume(self, raw: bytes, buffer: LineBuffer) -> None:
+    def _consume(self, raw: bytes, buffer: LineBuffer, stream: str) -> None:
         for line in buffer.feed(raw.decode("utf-8", "replace")):
             self.events.apply(line)
             self.stage = self.events.stage
             self.stage_label.setText(self.stage[:180])
-            self.log.append(line)
+            self.record(stream, line)
             if self.events.packages:
                 self.install_packages.setText(self.events.packages_label())
             self.update_progress()
@@ -561,13 +667,33 @@ class InstallerWindow(QWidget):
     def _read(self) -> None:
         if self.process is None:
             return
-        self._consume(bytes(self.process.readAllStandardOutput()), self.out_lines)
-        self._consume(bytes(self.process.readAllStandardError()), self.err_lines)
+        self._consume(bytes(self.process.readAllStandardOutput()), self.out_lines, "stdout")
+        self._consume(bytes(self.process.readAllStandardError()), self.err_lines, "stderr")
 
-    def _finished(self, code: int, _status) -> None:
+    def _flush_pending(self) -> None:
+        for buffer, stream in ((self.out_lines, "stdout"), (self.err_lines, "stderr")):
+            pending = buffer.finish()
+            if pending:
+                self._consume((pending + "\n").encode(), buffer, stream)
+
+    def _process_error(self, error) -> None:
+        self.record("process", f"Process error: {error}")
+        self.install_failed = True
         self.process = None
         self.eta_timer.stop()
-        self.stage_label.setText(self.events.finish(code))
+        self.stage_label.setText(
+            "Could not start install.sh. Check that /bin/bash and the selected installer are available, then retry.")
+        self.show_page(3)
+
+    def _finished(self, code: int, _status) -> None:
+        self._flush_pending()
+        self.process = None
+        self.eta_timer.stop()
+        message = self.events.finish(code)
+        if code != 0:
+            message += " Check the log for the failing command, package-manager output and free disk space; fix that error, then retry."
+        self.logger.write("exit", message)
+        self.stage_label.setText(message)
         if code == 0:
             self.install_failed = False
             self.events.failed = ""

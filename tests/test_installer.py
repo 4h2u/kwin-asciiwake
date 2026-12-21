@@ -6,6 +6,7 @@ import os
 import json
 import subprocess
 import sys
+import stat
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,21 +74,25 @@ def test_events() -> None:
 
 
 def test_offscreen_blocks_install() -> None:
-    env = os.environ.copy()
-    env["ASCIIWAKE_INSTALLER_OFFSCREEN"] = "1"
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    env["ASCIIWAKE_CHECK_FACTS"] = (
-        '{"root": false, "kwin": "", "pacman": false, "sudo": false, "doas": false, '
-        '"python": true, "pyqt": true, "network": false, "missing_packages": ["cava"]}'
-    )
-    env["ASCIIWAKE_INSTALL_SH"] = "/tmp/asciiwake-installer-must-not-run"
-    done = subprocess.run(
-        [sys.executable, str(ROOT / "installer/window.py")],
-        cwd=ROOT, env=env, capture_output=True, text=True, timeout=30,
-    )
-    assert done.returncode == 0, done.stderr
-    assert "blocked" in done.stdout
-    assert not Path("/tmp/asciiwake-installer-must-not-run").exists()
+    with tempfile.TemporaryDirectory() as tmp:
+        env = os.environ.copy()
+        env["XDG_STATE_HOME"] = str(Path(tmp, "state"))
+        env["ASCIIWAKE_INSTALLER_OFFSCREEN"] = "1"
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        env["ASCIIWAKE_CHECK_FACTS"] = (
+            '{"root": false, "kwin": "", "pacman": false, "sudo": false, "doas": false, '
+            '"python": true, "pyqt": true, "network": false, "missing_packages": ["cava"]}'
+        )
+        env["ASCIIWAKE_INSTALL_SH"] = "/tmp/asciiwake-installer-must-not-run"
+        done = subprocess.run(
+            [sys.executable, str(ROOT / "installer/window.py")],
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=30,
+        )
+        assert done.returncode == 0, done.stderr
+        assert "blocked" in done.stdout
+        assert not Path("/tmp/asciiwake-installer-must-not-run").exists()
+        log = Path(tmp, "state/asciiwake/installer.log")
+        assert "Installation blocked" in log.read_text(encoding="utf-8")
 
 
 def run_wizard(code: str, fact_data: dict, script: str) -> subprocess.CompletedProcess:
@@ -96,6 +101,7 @@ def run_wizard(code: str, fact_data: dict, script: str) -> subprocess.CompletedP
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["ASCIIWAKE_CHECK_FACTS"] = json.dumps(fact_data)
     env["ASCIIWAKE_INSTALL_SH"] = script
+    env["XDG_STATE_HOME"] = str(Path(script).resolve().parent / "state")
     probe = (
         "import sys\n"
         f"sys.path.insert(0, {str(ROOT / 'installer')!r})\n"
@@ -156,9 +162,11 @@ def test_wizard_success_process() -> None:
         script.write_text(
             "echo 'EVENT stage packages'\n"
             "echo 'EVENT package cava'\n"
+            "printf 'fixture stderr tail' >&2\n"
             "echo 'EVENT done'\nexit 0\n", encoding="utf-8")
         code = """
 from PyQt6.QtCore import QTimer
+import stat
 w.go_next(); w.go_next()
 w.start_install()
 assert w.pages.currentIndex() == 3
@@ -170,6 +178,14 @@ assert w.pages.currentIndex() == 4
 assert "Finished" in w.stage_label.text()
 assert w.progress_bar.value() == 100
 assert "no remaining time" in w.progress_label.text()
+w.view_log()
+copy_button = next(b for b in w.log_dialog.findChildren(type(w.back_button)) if b.text() == "Copy full log")
+copy_button.click()
+assert "fixture stderr tail" in app.clipboard().text()
+assert "[stderr]" in app.clipboard().text()
+assert w.logger.path.is_file()
+assert stat.S_IMODE(w.logger.path.stat().st_mode) == 0o600
+assert stat.S_IMODE(w.logger.path.parent.stat().st_mode) == 0o700
 print("wizard success and finish page OK")
 """
         done = run_wizard(code, facts(), str(script))
@@ -212,6 +228,9 @@ w.process.finished.connect(first)
 QTimer.singleShot(10000, app.quit)
 app.exec()
 assert w.pages.currentIndex() == 4
+persistent = w.logger.path.read_text(encoding="utf-8")
+assert "Failed (exit 2)" in persistent and "Finished" in persistent
+assert persistent.count("Starting /bin/bash") == 2
 print("wizard failure, exit code and retry OK")
 """
         done = run_wizard(code, facts(), str(script))
@@ -233,6 +252,7 @@ app.exec()
 assert w.pages.currentIndex() == 3
 assert not w.retry_button.isHidden()
 assert "exit 7" in w.stage_label.text()
+assert "Check the log" in w.stage_label.text()
 print("plain failure exposes retry OK")
 """
         done = run_wizard(code, facts(), str(script))
@@ -317,6 +337,8 @@ def test_event_accumulation_and_partial_chunks() -> None:
     assert tracker.packages_label() == "Installing 2 packages: cmake, cava"
     assert tracker.failed == "pacman"
     assert tracker.finish(1).startswith("Failed (exit 1) during pacman")
+    buffer.feed("unterminated")
+    assert buffer.finish() == "unterminated"
 
 
 def test_shell_syntax() -> None:

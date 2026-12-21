@@ -377,6 +377,14 @@ plugin is required. Use `asciiwake-installer --foreground` (or
 `install.sh --ui`'s launcher with that flag) when you want to keep it attached
 for terminal logs.
 
+Every installer run appends to the user-local log
+`${XDG_STATE_HOME:-~/.local/state}/asciiwake/installer.log` (mode 0600). The
+window shows the log path and **View log** on every step; the dialog can copy
+the full log or open the file. Logs include timestamps, stdout/stderr markers,
+requirements, stages, package-manager output and the final exit status; failures
+keep the stage and exit code and suggest checking the log, package manager and
+free disk space.
+
 `verify OK` means the patched library, the effect, the wallpaper plugin, and the cursor bridge are under `~/.local`, and nothing landed in `/usr`.
 The first run clones the KWin tag that matches the detected version and compiles it. That takes several minutes and needs a network. It does not restart the running session.
 

@@ -141,6 +141,11 @@ class LineBuffer:
             lines.append(line)
         return lines
 
+    def finish(self) -> str:
+        """Return a final unterminated line instead of dropping it on exit."""
+        pending, self.pending = self.pending, ""
+        return pending
+
 
 class EventTracker:
     """Accumulate package events so the stage is not just the last name."""
