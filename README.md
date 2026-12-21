@@ -44,6 +44,16 @@ have their green/cyan tones instead of the default palette.
 |---|---|
 | ![Edges only style](docs/screenshots/style-edges-only.png) | ![Edges and shading style](docs/screenshots/style-edges-plus-shading.png) |
 
+### Line-art preview
+
+![Line art preview converted from cat.gif](docs/screenshots/style-line-art-cat.jpg)
+
+This still preview was converted from `cat.gif`. Line art runs as a video loop
+(an animated WebP, just like the GIF), but only this still is included in the
+README instead of uploading a video. The **background color** and the
+**line-art/edge color** are configurable in the settings; this preview uses a
+white background and black line art.
+
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
 ## 🌸 What it does
