@@ -77,6 +77,14 @@ black line art. The original animated GIF is shown next to it.
 
 ![ASCII Wake Installer](docs/screenshots/asciiwake-installer.jpg)
 
+Just download the repo and run:
+
+```bash
+./asciiwake-installer
+```
+
+From a terminal, `./install.sh --ui` opens the same graphical installer.
+
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
 ## 🌸 What it does
