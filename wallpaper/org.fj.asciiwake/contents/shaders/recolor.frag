@@ -99,7 +99,7 @@ vec3 vividGlow(vec3 col) {
     float saturation = high > 0.001 ? chroma / high : 0.0;
     float brightness = clamp(high, 0.0, 1.0);
     float drive = brightness * (0.25 + 0.75 * saturation)
-                * smoothstep(0.25, 0.85, brightness);
+                * smoothstep(0.50, 0.95, brightness);
     return vec3(drive);
 }
 // Fully saturated hue: the neon palette for moved glyphs.
