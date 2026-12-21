@@ -464,6 +464,14 @@ Item {
             throw new Error("blast base default mismatch")
         if (settings.MusicSmooth !== true || !musicSmoothCheck.visible)
             throw new Error("smooth audio default/visibility mismatch")
+        if (settings.Glow !== false || !colorGlowCheck.visible)
+            throw new Error("color glow default/visibility mismatch")
+        root.set("Glow", true)
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("color glow save failed")
+        if (JSON.parse(backend.readSaved()).Glow !== true)
+            throw new Error("saved color glow mismatch")
+        root.set("Glow", false)
         if (settings.MusicBlastFlameColor1 !== "#ff2e05"
                 || settings.MusicBlastFlameColor2 !== "#ffa82e"
                 || settings.MusicBlastFlameColor3 !== "#fff2c7")
@@ -1550,6 +1558,14 @@ Item {
                         visible: settings.Style !== 1 && settings.Style !== 3
                         Choice { id: glyphSetChoice; objectName: "GlyphSetChoice"; model: ["ASCII ramp", "Kanji", "Katakana", "Hiragana", "Blocks"]; currentIndex: Number(settings.GlyphSet); onActivated: root.set("GlyphSet", currentIndex); enabled: settings.Style !== 1 && settings.Style !== 3 }
                         Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { root.set("RandomGlyphs", !settings.RandomGlyphs) } enabled: settings.Style === 0 || settings.Style === 2 }
+                    }
+                    Check { id: colorGlowCheck; objectName: "ColorGlowCheck"; text: "Color glow"; checked: settings.Glow === true; onClicked: root.set("Glow", !settings.Glow) }
+                    Label {
+                        visible: settings.Glow === true
+                        text: "Bright, saturated glyph colors gain a soft glow. Black stays black; line art keeps its flat colors."
+                        color: "#80656e"
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
                     }
                     RowLayout {
                         Label { font.family: root.menuFont; text: "Menu typeface"; color: "#6b4a56"; Layout.preferredWidth: 132 }

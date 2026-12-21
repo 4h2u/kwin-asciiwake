@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+/* Optional vivid-colour bloom: no extra pass, no cost while disabled. */
+const assert = require("assert")
+const fs = require("fs")
+const path = require("path")
+const contents = path.join(__dirname, "org.fj.asciiwake", "contents")
+const shader = fs.readFileSync(path.join(contents, "shaders", "recolor.frag"), "utf8")
+const glyph = fs.readFileSync(path.join(contents, "ui", "GlyphField.qml"), "utf8")
+const video = fs.readFileSync(path.join(contents, "ui", "VideoField.qml"), "utf8")
+const main = fs.readFileSync(path.join(contents, "ui", "main.qml"), "utf8")
+const config = fs.readFileSync(path.join(contents, "ui", "config.qml"), "utf8")
+const settings = fs.readFileSync(path.join(contents, "ui", "settings.qml"), "utf8")
+const xml = fs.readFileSync(path.join(contents, "config", "main.xml"), "utf8")
+
+assert.match(shader, /float colorGlowEnabled;/)
+assert.match(shader, /vec3 vividGlow\(vec3 col\)/)
+assert.match(shader, /smoothstep\(0\.22, 0\.55, chroma\)/)
+assert.match(shader, /smoothstep\(0\.42, 0\.82, high\)/)
+assert.match(shader, /if \(colorGlowEnabled > 0\.5\)/)
+assert.match(shader, /fastExpNeg\(0\.65 \* float\(i \* i \+ j \* j\)\)/)
+assert.match(video, /property bool glow: false/)
+assert.match(video, /property real colorGlowEnabled: root\.glow \? 1\.0 : 0\.0/)
+assert.strictEqual((glyph.match(/\bglow: root\.glow\b/g) || []).length, 2)
+assert.match(main, /glow: \{ root\.configEpoch; return root\.configuration\.Glow === true \}/)
+assert.match(config, /property bool cfg_Glow: false/)
+assert.match(config, /text: "Color glow"/)
+assert.match(settings, /objectName: "ColorGlowCheck"/)
+assert.match(xml, /<entry name="Glow" type="Bool">[\s\S]*?<default>false<\/default>/)
+
+// Line-art intentionally bypasses colour glow to preserve its flat palette.
+const lineStart = shader.indexOf("    if (lineArt > 0.5)")
+const lineEnd = shader.indexOf("    // Whole-image tint", lineStart)
+assert.ok(!shader.slice(lineStart, lineEnd).includes("colorGlow"))
+
+function smoothstep(a, b, x) {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+}
+function vivid(rgb) {
+    const high = Math.max(...rgb), low = Math.min(...rgb)
+    return smoothstep(.22, .55, high - low) * smoothstep(.42, .82, high)
+}
+assert.strictEqual(vivid([0, 0, 0]), 0)
+assert.strictEqual(vivid([.8, .8, .8]), 0)
+assert.strictEqual(vivid([.20, .05, .05]), 0)
+assert.ok(vivid([1, .05, .05]) > .99)
+assert.ok(vivid([.05, .2, 1]) > .99)
+console.log("Color glow defaults, shader gates, vivid math and QML bindings OK")

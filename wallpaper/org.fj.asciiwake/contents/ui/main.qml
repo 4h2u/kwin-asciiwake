@@ -626,6 +626,7 @@ WallpaperItem {
             return !(value === false || Number(value) === 0
                 || String(value).toLowerCase() === "false")
         }
+        glow: { root.configEpoch; return root.configuration.Glow === true }
         musicBlastFlameColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicBlastFlameColor1, "#ff2e05")

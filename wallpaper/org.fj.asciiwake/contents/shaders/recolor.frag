@@ -59,6 +59,7 @@ layout(std140, binding = 0) uniform buf {
     float musicBlastEnabled;
     float audioBlast;
     float musicBlastFlameGradient;
+    float colorGlowEnabled;
     float musicVibrationStrength;
     float musicVibrateSpeed;
     float musicRepelSway;
@@ -87,6 +88,17 @@ vec3 hueRotate(vec3 c) {
     vec3 k = vec3(0.57735026919);
     return c * gradeHueCos + cross(k, c) * gradeHueSin
            + k * dot(k, c) * (1.0 - gradeHueCos);
+}
+// Soft colour bloom from samples already used by the glyph pass. Saturation
+// selects vivid hues; max-channel brightness also admits saturated red/blue.
+// White/grey and dark colours deliberately stay out of the effect.
+vec3 vividGlow(vec3 col) {
+    float high = max(col.r, max(col.g, col.b));
+    float low = min(col.r, min(col.g, col.b));
+    float chroma = high - low;
+    float drive = smoothstep(0.22, 0.55, chroma)
+                * smoothstep(0.42, 0.82, high);
+    return col * drive;
 }
 // Fully saturated hue: the neon palette for moved glyphs.
 vec3 neonHue(float deg) {
@@ -516,6 +528,7 @@ void main() {
     }
     vec3 inkColor = gradedVideo;
     vec3 halo = vec3(0.0);
+    vec3 colorGlow = vec3(0.0);
     bool occupancyActive = occupancyEnabled > 0.5 && lineArt < 0.5 && brightness <= 0.0;
     bool idleBlack = lineArt < 0.5 && searchRadius < 0.5
         && (occupancyActive
@@ -552,6 +565,9 @@ void main() {
                     black = lineArt < 0.5
                             && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
                 }
+                if (colorGlowEnabled > 0.5 && !black)
+                    colorGlow += vividGlow(col)
+                               * fastExpNeg(0.65 * float(i * i + j * j));
                 // Black cells need no music/atlas work. Read the pointer only
                 // when neon can make a moved black cell visible.
                 vec2 pointer = (black && (effectHue < 0.0 || holeMode > 0.5
@@ -603,8 +619,16 @@ void main() {
         luma = dot(bestColor, vec3(0.299, 0.587, 0.114));
         if (effectHue >= 0.0)
             halo = neon * min(glow, 2.0) * 0.30;
+    } else if (colorGlowEnabled > 0.5 && lineArt < 0.5) {
+        // Direct mask fallback: reuse the already graded home colour.
+        colorGlow = vividGlow(gradedVideo);
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
+    if (colorGlowEnabled > 0.5) {
+        vec2 glowLocal = localCoord - vec2(0.5);
+        float soft = 1.0 - smoothstep(0.06, 0.52, dot(glowLocal, glowLocal));
+        ascii = clamp(ascii + colorGlow * soft * 0.28, 0.0, 1.0);
+    }
     bool pulseOnly = musicColorMode > 5.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
         && (pulseOnly ? audioPulse > 0.01
@@ -612,7 +636,8 @@ void main() {
                 || (musicColorMode > 2.5
                     && (audioLow > 0.01 || audioMid > 0.01 || audioHigh > 0.01))));
     if (lineArt > 0.5) {
-        // Strict two-colour output: existing edge id + solid background only.
+        // Strict two-colour output intentionally excludes colour glow: adding
+        // source-colour bloom would break the flat line-art palette.
         float edge = step(0.5, coverage);
         vec3 edgeColor = lineEdge.rgb;
         if (colorActive) {

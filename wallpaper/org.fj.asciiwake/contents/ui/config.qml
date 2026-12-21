@@ -12,6 +12,7 @@ Kirigami.FormLayout {
     property alias cfg_VideoLoop: videoLoopField.text
     property alias cfg_VideoEnabled: videoEnabledBox.checked
     property alias cfg_ClickBurst: clickBurstBox.checked
+    property bool cfg_Glow: false
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
@@ -394,6 +395,18 @@ Kirigami.FormLayout {
     Label {
         visible: randomGlyphsBox.checked && root.cfg_Style !== 1 && root.cfg_Style !== 3
         text: "Different characters within matching brightness bands; stable for the same image and settings. Also applies to video. New random layout does not reroll glyphs."
+        wrapMode: Text.WordWrap
+        Layout.fillWidth: true
+    }
+    CheckBox {
+        id: colorGlowBox
+        text: "Color glow"
+        checked: root.cfg_Glow
+        onClicked: root.cfg_Glow = checked
+    }
+    Label {
+        visible: colorGlowBox.checked
+        text: "Bright, saturated glyph colors gain a soft glow. Black stays black; line art keeps its flat colors."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

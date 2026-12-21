@@ -28,6 +28,7 @@ def main() -> int:
     assert DEFAULTS["Fit"] == 1
     assert DEFAULTS["AspectScale"] == 95
     assert DEFAULTS["BatteryRate"] == 100
+    assert DEFAULTS["Glow"] is False
     assert DEFAULTS["Radius"] == 13
     assert DEFAULTS["LineArtEffect"] == 1
     assert DEFAULTS["SobelStrength"] == 1.77

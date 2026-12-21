@@ -9,6 +9,10 @@
       <label>Click starts a shockwave</label>
       <default>true</default>
     </entry>
+    <entry name="Glow" type="Bool">
+      <label>Soft glow for bright, saturated colours</label>
+      <default>false</default>
+    </entry>
     <entry name="VideoEnabled" type="Bool">
       <label>Use video colour loop instead of the static image</label>
       <default>false</default>
