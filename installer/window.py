@@ -16,7 +16,7 @@ if os.environ.get("ASCIIWAKE_INSTALLER_OFFSCREEN"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QTimer, QSize, Qt, QUrl, pyqtProperty
-from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
+from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
     QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
@@ -185,8 +185,20 @@ class AnimatedButton(QPushButton, FillAnimation):
             painter.setPen(QColor(LINE))
             painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
         text_color = "#fff7f9" if self.primary or (self._fill > 0.40 and not disabled) else (MUTED if disabled else INK)
-        painter.setPen(QColor(text_color))
-        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
+        if self.borderless:
+            # Center the actual glyph ink, not the font line box.
+            path = QPainterPath()
+            path.addText(0, 0, self.font(), self.text())
+            bounds = path.boundingRect()
+            painter.save()
+            painter.translate(
+                (self.width() - bounds.width()) / 2 - bounds.x(),
+                (self.height() - bounds.height()) / 2 - bounds.y())
+            painter.fillPath(path, QColor(text_color))
+            painter.restore()
+        else:
+            painter.setPen(QColor(text_color))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
 
 
 class TitleBar(QFrame):
