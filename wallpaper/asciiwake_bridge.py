@@ -175,6 +175,14 @@ if not VENV.is_file():
 def state_path() -> Path:
     override = os.environ.get("AW_STATE")
     return Path(override) if override else state_file()
+
+def conversion_assets_present() -> bool:
+    """A matching state hash is only valid while the generated files exist."""
+    return all((PLUGIN / name).is_file() for name in (
+        "base.png", "glyphcells.js", "glyph-index.png", "partial.png", "partial.json",
+        "cell-color.png", "cell-occupancy.png", "static-lut.png",
+    ))
+
 APPLETS = Path(os.environ.get("AW_APPLETS",
     HOME / ".config/plasma-org.kde.plasma.desktop-appletsrc"))
 COLS, ROWS, LIFT = 300, 101, 0.35
@@ -1090,7 +1098,9 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     try:
         state = state_path()
         if state.is_file() and not state.is_symlink() and json.loads(state.read_text()).get("hash") == digest:
-            return True, "unchanged"
+            if conversion_assets_present():
+                return True, "unchanged"
+            print("asciiwake-bridge: generated assets missing, rebuilding", flush=True)
     except Exception:
         pass
     work = src

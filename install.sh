@@ -225,9 +225,18 @@ WALL="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 BRIDGE="$PREFIX/share/kwin-alpha/bridge"
 refuse_dest "$WALL"
 refuse_dest "$BRIDGE"
+WALL_BACKUP=""
+if [[ -d "$WALL/contents/ui" ]]; then
+  WALL_BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/asciiwake-wall.XXXXXX")"
+  cp -a "$WALL/contents/ui/." "$WALL_BACKUP/"
+fi
 rm -rf "$WALL"
 mkdir -p "$WALL" "$BRIDGE" "$HOME/.local/share/kwin/scripts" "$HOME/.config/autostart" "$PREFIX/bin"
 cp -a "$ROOT/wallpaper/org.fj.asciiwake/." "$WALL/"
+if [[ -n "$WALL_BACKUP" && -d "$WALL/contents/ui" ]]; then
+  cp -an "$WALL_BACKUP/." "$WALL/contents/ui/" 2>/dev/null || true
+  rm -rf "$WALL_BACKUP"
+fi
 install -Dm644 "$ROOT/wallpaper/asciiwake-settings-icon.png" "$WALL/contents/ui/asciiwake-settings-icon.png"
 # The desktop right-click entry is supplied by the wallpaper's contextualActions.
 grep -q 'contextualActions' "$WALL/contents/ui/main.qml" || {

@@ -220,9 +220,19 @@ RestartSec=2
 WantedBy=default.target
 EOF
 systemctl --user enable --now asciiwake-kwin-watch.service 2>/dev/null || true
-rm -rf "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
+WALL="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
+WALL_BACKUP=""
+if [[ -d "$WALL/contents/ui" ]]; then
+  WALL_BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/asciiwake-wall.XXXXXX")"
+  cp -a "$WALL/contents/ui/." "$WALL_BACKUP/"
+fi
+rm -rf "$WALL"
 mkdir -p "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 cp -a "$SOURCE/wallpaper/org.fj.asciiwake/." "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/"
+if [[ -n "$WALL_BACKUP" && -d "$WALL/contents/ui" ]]; then
+  cp -an "$WALL_BACKUP/." "$WALL/contents/ui/" 2>/dev/null || true
+  rm -rf "$WALL_BACKUP"
+fi
 install -Dm644 "$SOURCE/wallpaper/asciiwake-settings-icon.png" "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/asciiwake-settings-icon.png"
 # The click effect is a native plugin now; its old QML package is not used.
 if [[ "$need_outline" -eq 1 || ! -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so" ]]; then
