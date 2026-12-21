@@ -239,22 +239,36 @@ class TitleBar(QFrame):
         super().mousePressEvent(event)
 
 
-class ResizeGrip(QWidget):
-    """Small diagonal grip with a guaranteed manual window resize."""
+class ResizeHandle(QWidget):
+    """Transparent edge/corner handle with manual resize and proper cursor."""
 
-    def __init__(self, window: "InstallerWindow") -> None:
+    def __init__(self, window: "InstallerWindow", edges, draw_grip: bool = False) -> None:
         super().__init__(window)
-        self.setFixedSize(28, 28)
-        self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+        self._edges = edges
+        self._draw_grip = draw_grip
+        horizontal = bool(edges & (Qt.Edge.LeftEdge | Qt.Edge.RightEdge))
+        vertical = bool(edges & (Qt.Edge.TopEdge | Qt.Edge.BottomEdge))
+        if horizontal and vertical:
+            diagonal = bool(
+                (edges & Qt.Edge.LeftEdge and edges & Qt.Edge.TopEdge)
+                or (edges & Qt.Edge.RightEdge and edges & Qt.Edge.BottomEdge))
+            self.setCursor(Qt.CursorShape.SizeFDiagCursor if diagonal
+                           else Qt.CursorShape.SizeBDiagCursor)
+        elif horizontal:
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+        else:
+            self.setCursor(Qt.CursorShape.SizeVerCursor)
         self.setToolTip("Resize window")
         self.setStyleSheet("background: transparent;")
         self._drag_start = None
         self._size_start = None
+        self._pos_start = None
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_start = event.globalPosition().toPoint()
             self._size_start = self.window().size()
+            self._pos_start = self.window().pos()
             self.grabMouse()
             event.accept()
             return
@@ -264,11 +278,27 @@ class ResizeGrip(QWidget):
         if self._drag_start is not None and event.buttons() & Qt.MouseButton.LeftButton:
             delta = event.globalPosition().toPoint() - self._drag_start
             minimum = self.window().minimumSize()
-            target = QSize(
-                max(minimum.width(), self._size_start.width() + delta.x()),
-                max(minimum.height(), self._size_start.height() + delta.y()),
-            )
-            self.window().resize(target)
+            x, y = self._pos_start.x(), self._pos_start.y()
+            width, height = self._size_start.width(), self._size_start.height()
+            if self._edges & Qt.Edge.RightEdge:
+                width += delta.x()
+            if self._edges & Qt.Edge.LeftEdge:
+                width -= delta.x()
+                x += delta.x()
+            if self._edges & Qt.Edge.BottomEdge:
+                height += delta.y()
+            if self._edges & Qt.Edge.TopEdge:
+                height -= delta.y()
+                y += delta.y()
+            if width < minimum.width():
+                if self._edges & Qt.Edge.LeftEdge:
+                    x = self._pos_start.x() + self._size_start.width() - minimum.width()
+                width = minimum.width()
+            if height < minimum.height():
+                if self._edges & Qt.Edge.TopEdge:
+                    y = self._pos_start.y() + self._size_start.height() - minimum.height()
+                height = minimum.height()
+            self.window().setGeometry(x, y, width, height)
             event.accept()
             return
         super().mouseMoveEvent(event)
@@ -276,11 +306,14 @@ class ResizeGrip(QWidget):
     def mouseReleaseEvent(self, event) -> None:
         self._drag_start = None
         self._size_start = None
+        self._pos_start = None
         self.releaseMouse()
         event.accept()
         super().mouseReleaseEvent(event)
 
     def paintEvent(self, event) -> None:
+        if not self._draw_grip:
+            return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QColor(ACCENT))
@@ -437,9 +470,7 @@ class InstallerWindow(QWidget):
             f"QProgressBar::chunk {{ background: {ACCENT}; }}")
         body.addWidget(self.progress_label)
         body.addWidget(self.progress_bar)
-        self.resize_grip = ResizeGrip(self)
-        self.resize_grip.raise_()
-        self._position_resize_grip()
+        self._build_resize_handles()
         self.eta_timer = QTimer(self)
         self.eta_timer.setInterval(500)
         self.eta_timer.timeout.connect(self.update_progress)
@@ -447,16 +478,50 @@ class InstallerWindow(QWidget):
         outer.addLayout(content, 1)
         self.update_log_path()
 
-    def _position_resize_grip(self) -> None:
-        grip = getattr(self, "resize_grip", None)
-        if grip is not None:
-            grip.move(self.width() - grip.width() - 8,
-                      self.height() - grip.height() - 8)
-            grip.raise_()
+    def _build_resize_handles(self) -> None:
+        self.resize_handles = []
+        specs = (
+            ("left", Qt.Edge.LeftEdge, False),
+            ("right", Qt.Edge.RightEdge, False),
+            ("top", Qt.Edge.TopEdge, False),
+            ("bottom", Qt.Edge.BottomEdge, False),
+            ("top-left", Qt.Edge.TopEdge | Qt.Edge.LeftEdge, False),
+            ("top-right", Qt.Edge.TopEdge | Qt.Edge.RightEdge, False),
+            ("bottom-left", Qt.Edge.BottomEdge | Qt.Edge.LeftEdge, False),
+            ("bottom-right", Qt.Edge.BottomEdge | Qt.Edge.RightEdge, True),
+        )
+        for name, edges, grip in specs:
+            handle = ResizeHandle(self, edges, draw_grip=grip)
+            handle.setObjectName(f"resize-{name}")
+            self.resize_handles.append((name, handle))
+            handle.raise_()
+        self.resize_grip = dict(self.resize_handles)["bottom-right"]
+        self._position_resize_handles()
+
+    def _position_resize_handles(self) -> None:
+        handles = getattr(self, "resize_handles", None)
+        if not handles:
+            return
+        width, height = self.width(), self.height()
+        thickness, corner, grip = 7, 12, 28
+        geometry = {
+            "left": (0, corner, thickness, max(1, height - 2 * corner)),
+            "right": (width - thickness, corner, thickness, max(1, height - 2 * corner)),
+            "top": (corner, 0, max(1, width - 2 * corner), thickness),
+            "bottom": (corner, height - thickness, max(1, width - 2 * corner), thickness),
+            "top-left": (0, 0, corner, corner),
+            "top-right": (width - corner, 0, corner, corner),
+            "bottom-left": (0, height - corner, corner, corner),
+            "bottom-right": (width - grip, height - grip, grip, grip),
+        }
+        for name, handle in handles:
+            x, y, w, h = geometry[name]
+            handle.setGeometry(x, y, max(1, w), max(1, h))
+            handle.raise_()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._position_resize_grip()
+        self._position_resize_handles()
 
     def _page(self, title: str, description: str) -> tuple[QWidget, QVBoxLayout]:
         page = QWidget()
