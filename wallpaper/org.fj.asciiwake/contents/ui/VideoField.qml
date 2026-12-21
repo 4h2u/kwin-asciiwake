@@ -116,14 +116,18 @@ Item {
     readonly property int sourceRows: lineArt && playing
         ? glyphIndexLoop.sourceSize.height : colourLoop.implicitHeight
 
-    onVisibleChanged: {
-        // Hidden static fields may have finished loading while not rendering.
+    function refreshStaticTextures() {
         colourTexture.scheduleUpdate()
         atlasTexture.scheduleUpdate()
         lutTexture.scheduleUpdate()
         glyphIndexTex.scheduleUpdate()
         occupancyTexture.scheduleUpdate()
         tileOccupancyTexture.scheduleUpdate()
+    }
+    onVisibleChanged: {
+        // Hidden static fields may have finished loading while not rendering.
+        if (visible)
+            refreshStaticTextures()
     }
 
     Image {
@@ -363,6 +367,24 @@ Item {
         onSourceChanged: glyphIndexTex.scheduleUpdate()
     }
 
+    Rectangle {
+        id: glyphIndexEmpty
+        x: -4096
+        width: 1
+        height: 1
+        color: "black"
+        visible: true
+        opacity: 0
+    }
+    ShaderEffectSource {
+        id: glyphIndexEmptyTex
+        sourceItem: glyphIndexEmpty
+        width: 1
+        height: 1
+        textureSize: Qt.size(1, 1)
+        live: false
+        hideSource: true
+    }
     ShaderEffectSource {
         id: glyphIndexTex
         sourceItem: root.glyphIndexAnimated ? glyphIndexLoop : glyphIndexImage
@@ -388,10 +410,13 @@ Item {
         property variant mosaicTexture: mosaicTexture
         property variant atlasTexture: atlasTexture
         property variant lutTexture: lutTexture
+        // A missing index must not sample the colour LUT. That ramp is a
+        // different picture (dense shading) and is what the wallpaper flips to
+        // when a desktop switch drops the index texture before it is ready.
         property variant glyphIndexTexture: (root.glyphIndexAnimated
                                              ? glyphIndexLoop.status === Image.Ready
                                              : glyphIndexImage.status === Image.Ready)
-                                            ? glyphIndexTex : lutTexture
+                                            ? glyphIndexTex : glyphIndexEmptyTex
         property variant displaceTexture: root.displaceSource
         property real displaceScale: root.displaceScale
         property real canvasDisplacementActive: root.canvasDisplacementActive ? 1.0 : 0.0

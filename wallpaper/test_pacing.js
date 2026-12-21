@@ -61,6 +61,9 @@ const idleIndex = main.slice(main.indexOf("        videoGlyphIndexSource: {"), m
 assert.ok(idleIndex.includes("if (!root.videoMode)"), "disabled video must clear stale glyph-index sources")
 assert.ok(field.includes("signature === lastAppliedReload"), "unchanged cells must not clear/reload textures")
 assert.ok(field.includes("property variant overlayTexture: videoOverlayTexture"), "video overlay must bind its glyph texture")
+const displace = field.slice(field.indexOf("        id: videoDisplace"), field.indexOf("    VideoField {", field.indexOf("        id: videoDisplace")))
+assert.ok(displace.includes("videoDisplaceTex.scheduleUpdate()"))
+assert.ok(displace.includes("live: false"), "displacement texture updates only after a complete paint")
 
 function musicWritesBlocked(videoPaused, battery, rate) {
     if (videoPaused)

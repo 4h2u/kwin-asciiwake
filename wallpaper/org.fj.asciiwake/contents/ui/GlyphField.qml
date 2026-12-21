@@ -1341,6 +1341,10 @@ Item {
                 ctx.fillStyle = "rgb(" + wrv + "," + wgv + ",255)"
                 ctx.fillRect(wc, wr, 1, 1)
             }
+            // Update only after the complete displacement canvas was painted.
+            // A permanently live source can expose an intermediate texture
+            // during pointer repaints and flip the glyph field visibly.
+            videoDisplaceTex.scheduleUpdate()
         }
     }
     ShaderEffectSource {
@@ -1351,7 +1355,7 @@ Item {
         width: Math.max(1, root.columns)
         height: Math.max(1, root.rows)
         textureSize: Qt.size(Math.max(1, root.columns), Math.max(1, root.rows))
-        live: root.canvasDisplacementActive
+        live: false
         hideSource: true
         smooth: false
     }
