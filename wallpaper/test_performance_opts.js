@@ -16,6 +16,8 @@ assert.ok(main.includes("perfHalfResolution: { root.configEpoch; return root.con
 assert.ok(main.includes("perfMusicTexture: { root.configEpoch; return root.configuration.PerfMusicTexture !== false }"))
 assert.ok(video.includes("property bool halfResolution: true"))
 assert.ok(video.includes("property bool musicTexture: true"))
+assert.ok(field.includes("halfResolution: root.perfHalfResolution"))
+assert.ok(field.includes("musicTexture: root.perfMusicTexture"))
 assert.ok(video.includes("fragmentShader: \"shaders/upscale.frag.qsb\""))
 assert.ok(video.includes("property real musicTextureActive: root.musicTexture && root.musicActive ? 1.0 : 0.0"))
 assert.ok(shader.includes("if (musicTextureActive > 0.5)"))
