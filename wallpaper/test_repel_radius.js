@@ -10,7 +10,7 @@ const glyph = fs.readFileSync(path.join(root, "ui", "GlyphField.qml"), "utf8")
 const shader = fs.readFileSync(path.join(root, "shaders", "recolor.frag"), "utf8")
 
 const start = glyph.indexOf("    function musicSearchRadius(")
-const end = glyph.indexOf("    readonly property real searchRadius", start)
+const end = glyph.indexOf("    property var musicTextureOut", start)
 assert.ok(start >= 0 && end > start)
 const context = { Math, Number, isFinite }
 vm.createContext(context)

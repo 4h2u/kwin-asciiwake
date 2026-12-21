@@ -12,6 +12,8 @@ Kirigami.FormLayout {
     property alias cfg_VideoLoop: videoLoopField.text
     property alias cfg_VideoEnabled: videoEnabledBox.checked
     property alias cfg_ClickBurst: clickBurstBox.checked
+    property bool cfg_PerfHalfResolution: true
+    property bool cfg_PerfMusicTexture: true
     property bool cfg_Glow: false
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
@@ -558,6 +560,18 @@ Kirigami.FormLayout {
         model: ["Full speed", "3/4 speed", "Half speed", "Paused"]
         currentIndex: root.batteryIndex(root.cfg_BatteryRate)
         onActivated: root.cfg_BatteryRate = [100, 75, 50, 0][currentIndex]
+    }
+    CheckBox {
+        id: perfHalfResolutionBox
+        text: "Half-resolution glyph rendering (nearest upscale)"
+        checked: root.cfg_PerfHalfResolution
+        onClicked: root.cfg_PerfHalfResolution = checked
+    }
+    CheckBox {
+        id: perfMusicTextureBox
+        text: "CPU music displacement in existing texture"
+        checked: root.cfg_PerfMusicTexture
+        onClicked: root.cfg_PerfMusicTexture = checked
     }
     ComboBox {
         id: mouseBox

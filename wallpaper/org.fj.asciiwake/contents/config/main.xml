@@ -9,6 +9,14 @@
       <label>Click starts a shockwave</label>
       <default>true</default>
     </entry>
+    <entry name="PerfHalfResolution" type="Bool">
+      <label>Render glyph shader at half resolution and upscale nearest</label>
+      <default>true</default>
+    </entry>
+    <entry name="PerfMusicTexture" type="Bool">
+      <label>Compute music displacement into the existing cell texture</label>
+      <default>true</default>
+    </entry>
     <entry name="Glow" type="Bool">
       <label>Soft glow for bright, saturated colours</label>
       <default>false</default>

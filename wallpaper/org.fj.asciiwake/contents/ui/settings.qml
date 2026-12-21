@@ -464,6 +464,17 @@ Item {
             throw new Error("blast base default mismatch")
         if (settings.MusicSmooth !== true || !musicSmoothCheck.visible)
             throw new Error("smooth audio default/visibility mismatch")
+        if (settings.PerfHalfResolution !== true || settings.PerfMusicTexture !== true)
+            throw new Error("performance optimization defaults mismatch")
+        root.set("PerfHalfResolution", false)
+        root.set("PerfMusicTexture", false)
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("performance toggles save failed")
+        var perfSaved = JSON.parse(backend.readSaved())
+        if (perfSaved.PerfHalfResolution !== false || perfSaved.PerfMusicTexture !== false)
+            throw new Error("saved performance toggle mismatch")
+        root.set("PerfHalfResolution", true)
+        root.set("PerfMusicTexture", true)
         if (settings.Glow !== false || !colorGlowCheck.visible)
             throw new Error("color glow default/visibility mismatch")
         root.set("Glow", true)
@@ -2391,6 +2402,26 @@ Item {
                         Text { font.family: root.menuFont; text: "plasmashell  " + (root.perf.rss_plasma !== undefined ? Math.round(root.perf.rss_plasma) + " MB" : "—"); color: "#3d2730" }
                         Text { font.family: root.menuFont; text: "bridge  " + (root.perf.rss_bridge !== undefined ? Math.round(root.perf.rss_bridge) + " MB" : "—"); color: "#3d2730" }
                     }
+                }
+                Check {
+                    id: perfHalfResolutionCheck
+                    text: "Half-resolution glyph rendering"
+                    checked: settings.PerfHalfResolution !== false
+                    onClicked: root.set("PerfHalfResolution", !settings.PerfHalfResolution)
+                }
+                Text {
+                    text: "Nearest upscale. Disable to restore full-resolution rendering instantly."
+                    color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                }
+                Check {
+                    id: perfMusicTextureCheck
+                    text: "CPU music displacement texture"
+                    checked: settings.PerfMusicTexture !== false
+                    onClicked: root.set("PerfMusicTexture", !settings.PerfMusicTexture)
+                }
+                Text {
+                    text: "Combines music, pointer and wave offsets in the existing cell texture. Disable for the old shader path."
+                    color: "#80656e"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
                 }
                 Item { Layout.fillHeight: true }
                 Text { font.family: root.menuFont; text: "HOST  CPU " + Math.round(Number(root.perf.cpu || 0)) + "% · GPU " + (root.perf.gpu !== undefined && Number(root.perf.gpu) >= 0 ? Math.round(Number(root.perf.gpu)) + "%" : "—") + " · RAM " + Math.round(Number(root.perf.ram || 0)) + "%"; color: "#b993a0"; font.pixelSize: 10; font.letterSpacing: 1 }

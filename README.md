@@ -456,3 +456,17 @@ This removes the drop-in, the timer, the plugin, the library, and the hash marke
 - [Contributing and tests](CONTRIBUTING.md)
 - [Support and diagnostics](SUPPORT.md)
 - [Security policy](SECURITY.md)
+
+## Runtime performance toggles
+
+Two independent optimizations are enabled by default for testing:
+
+- `PerfHalfResolution=true` renders the glyph shader at half size and uses an
+  explicit nearest upscale. Set it to `false` in Plasma config or the Sakura
+  Performance tab to restore the direct full-resolution path instantly.
+- `PerfMusicTexture=true` computes music offsets into the existing displacement
+  texture and combines them with pointer/wave motion. Set it to `false` to
+  restore the original shader-side music cell calculation instantly.
+
+Both keys are optional; missing keys mean enabled. No KWin restart is needed
+for a rollback, only the normal wallpaper/settings reload.
