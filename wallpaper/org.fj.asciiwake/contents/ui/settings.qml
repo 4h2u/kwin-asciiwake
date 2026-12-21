@@ -1560,13 +1560,6 @@ Item {
                         Check { id: randomGlyphsCheck; objectName: "RandomGlyphsCheck"; text: "Random glyphs"; checked: settings.RandomGlyphs; onClicked: { root.set("RandomGlyphs", !settings.RandomGlyphs) } enabled: settings.Style === 0 || settings.Style === 2 }
                     }
                     Check { id: colorGlowCheck; objectName: "ColorGlowCheck"; text: "Color glow"; checked: settings.Glow === true; onClicked: root.set("Glow", !settings.Glow) }
-                    Label {
-                        visible: settings.Glow === true
-                        text: "Bright, saturated glyph colors gain a soft glow. Black stays black; line art keeps its flat colors."
-                        color: "#80656e"
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
                     RowLayout {
                         Label { font.family: root.menuFont; text: "Menu typeface"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Choice {

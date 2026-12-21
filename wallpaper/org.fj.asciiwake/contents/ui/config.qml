@@ -404,12 +404,6 @@ Kirigami.FormLayout {
         checked: root.cfg_Glow
         onClicked: root.cfg_Glow = checked
     }
-    Label {
-        visible: colorGlowBox.checked
-        text: "Bright, saturated glyph colors gain a soft glow. Black stays black; line art keeps its flat colors."
-        wrapMode: Text.WordWrap
-        Layout.fillWidth: true
-    }
     function validColor(text, fallback) {
         return /^#[0-9a-fA-F]{6}$/.test(text) ? text.toLowerCase() : fallback
     }

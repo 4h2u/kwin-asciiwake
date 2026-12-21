@@ -528,7 +528,6 @@ void main() {
     }
     vec3 inkColor = gradedVideo;
     vec3 halo = vec3(0.0);
-    vec3 colorGlow = vec3(0.0);
     bool occupancyActive = occupancyEnabled > 0.5 && lineArt < 0.5 && brightness <= 0.0;
     bool idleBlack = lineArt < 0.5 && searchRadius < 0.5
         && (occupancyActive
@@ -565,9 +564,6 @@ void main() {
                     black = lineArt < 0.5
                             && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
                 }
-                if (colorGlowEnabled > 0.5 && !black)
-                    colorGlow += vividGlow(col)
-                               * fastExpNeg(0.65 * float(i * i + j * j));
                 // Black cells need no music/atlas work. Read the pointer only
                 // when neon can make a moved black cell visible.
                 vec2 pointer = (black && (effectHue < 0.0 || holeMode > 0.5
@@ -619,15 +615,39 @@ void main() {
         luma = dot(bestColor, vec3(0.299, 0.587, 0.114));
         if (effectHue >= 0.0)
             halo = neon * min(glow, 2.0) * 0.30;
-    } else if (colorGlowEnabled > 0.5 && lineArt < 0.5) {
-        // Direct mask fallback: reuse the already graded home colour.
-        colorGlow = vividGlow(gradedVideo);
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
-    if (colorGlowEnabled > 0.5) {
-        vec2 glowLocal = localCoord - vec2(0.5);
-        float soft = 1.0 - smoothstep(0.06, 0.52, dot(glowLocal, glowLocal));
-        ascii = clamp(ascii + colorGlow * soft * 0.28, 0.0, 1.0);
+    // Color glow is a glyph-shaped halo, not a filled-cell tint: sample the
+    // glyph mask in eight directions (including adjacent cells) and add the
+    // vivid source color only where that mask has ink. The guard keeps the
+    // extra samples completely out of the disabled path and line art stays flat.
+    if (colorGlowEnabled > 0.5 && lineArt < 0.5 && atlasMode > 0.5) {
+        vec3 glowColor = vec3(0.0);
+        const float glowRadius = 0.38;
+        for (int k = 0; k < 8; ++k) {
+            float angle = float(k) * 0.78539816339;
+            vec2 tap = localCoord
+                     + vec2(cos(angle), sin(angle)) * glowRadius;
+            vec2 ncell = cellIndex + floor(tap);
+            vec2 nlocal = fract(tap);
+            if (ncell.x < 0.0 || ncell.y < 0.0
+                    || ncell.x >= grid.x || ncell.y >= grid.y)
+                continue;
+            vec4 source = texture(videoTexture, (ncell + 0.5) / grid);
+            vec3 col = graded(source.rgb);
+            float nLuma = dot(col, vec3(0.299, 0.587, 0.114));
+            if (nLuma <= 0.0001)
+                continue;
+            float ink;
+            if (glyphMode > 1.5)
+                ink = atlasInkRandom(nlocal, nLuma, ncell);
+            else if (glyphMode > 0.5)
+                ink = atlasInkIndexed(nlocal, ncell);
+            else
+                ink = atlasInkLocal(nlocal, nLuma, ncell);
+            glowColor += vividGlow(col) * ink;
+        }
+        ascii = clamp(ascii + glowColor * 0.60, 0.0, 1.0);
     }
     bool pulseOnly = musicColorMode > 5.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
