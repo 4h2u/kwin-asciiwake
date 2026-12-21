@@ -260,38 +260,22 @@ print("plain failure exposes retry OK")
     assert "plain failure" in done.stdout
 
 
-def test_resize_system_and_manual_fallback() -> None:
+def test_resize_manual_drag() -> None:
     code = """
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
 w.show(); app.processEvents()
 g = w.resize_grip
-class Handle:
-    edges = None
-    def startSystemResize(self, edges):
-        self.edges = edges
-        return True
-handle = Handle()
-w.windowHandle = lambda: handle
-QTest.mousePress(g, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(20, 20))
-assert g._system_resize
-assert handle.edges == (Qt.Edge.RightEdge | Qt.Edge.BottomEdge)
-QTest.mouseRelease(g, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(20, 20))
-assert not g._system_resize
-class NoSystem:
-    def startSystemResize(self, edges):
-        return False
-w.windowHandle = lambda: NoSystem()
-before = w.width()
+before = (w.width(), w.height())
 QTest.mousePress(g, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(20, 20))
 QTest.mouseMove(g, QPoint(100, 100))
-assert w.width() > before
+assert w.width() > before[0] and w.height() > before[1]
 QTest.mouseRelease(g, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(100, 100))
-print("system resize and manual fallback OK")
+print("manual resize grip OK")
 """
     done = run_wizard(code, facts(), "/tmp/asciiwake-resize-fixture-not-run")
     assert done.returncode == 0, done.stderr + done.stdout
-    assert "system resize" in done.stdout
+    assert "manual resize" in done.stdout
 
 
 def completed(cmd, code, out=""):
@@ -397,7 +381,7 @@ def main() -> int:
     test_wizard_blocked_progress()
     test_wizard_failure_and_retry()
     test_wizard_plain_failure_still_has_retry()
-    test_resize_system_and_manual_fallback()
+    test_resize_manual_drag()
     test_shell_syntax()
     print("installer requirements, wizard navigation/process/retry and shell syntax OK")
     return 0

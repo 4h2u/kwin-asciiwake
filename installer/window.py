@@ -16,7 +16,7 @@ if os.environ.get("ASCIIWAKE_INSTALLER_OFFSCREEN"):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PyQt6.QtCore import QEasingCurve, QProcess, QPropertyAnimation, QTimer, QSize, Qt, QUrl, pyqtProperty
-from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QPainter, QPalette, QPixmap
+from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
     QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
@@ -247,27 +247,17 @@ class ResizeGrip(QWidget):
         self.setStyleSheet("background: transparent;")
         self._drag_start = None
         self._size_start = None
-        self._system_resize = False
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_start = event.globalPosition().toPoint()
             self._size_start = self.window().size()
-            handle = self.window().windowHandle()
-            if handle is not None and hasattr(handle, "startSystemResize"):
-                edges = Qt.Edge.RightEdge | Qt.Edge.BottomEdge
-                self._system_resize = bool(handle.startSystemResize(edges))
-                if self._system_resize:
-                    # Wayland owns the interactive resize; QWidget.resize()
-                    # must not fight the compositor's geometry updates.
-                    event.accept()
-                    return
+            self.grabMouse()
+            event.accept()
+            return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
-        if self._system_resize:
-            event.accept()
-            return
         if self._drag_start is not None and event.buttons() & Qt.MouseButton.LeftButton:
             delta = event.globalPosition().toPoint() - self._drag_start
             minimum = self.window().minimumSize()
@@ -276,12 +266,15 @@ class ResizeGrip(QWidget):
                 max(minimum.height(), self._size_start.height() + delta.y()),
             )
             self.window().resize(target)
+            event.accept()
+            return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
         self._drag_start = None
         self._size_start = None
-        self._system_resize = False
+        self.releaseMouse()
+        event.accept()
         super().mouseReleaseEvent(event)
 
     def paintEvent(self, event) -> None:
@@ -299,6 +292,9 @@ class InstallerWindow(QWidget):
         super().__init__()
         self.setWindowTitle("ASCII Wake Installer")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        icon_path = repo_root() / "wallpaper/asciiwake-settings-icon.png"
+        if icon_path.is_file():
+            self.setWindowIcon(QIcon(str(icon_path)))
         self.setMinimumSize(820, 620)
         self.resize(1040, 760)
         self.facts = facts if facts is not None else live_facts()
