@@ -50,6 +50,8 @@ have their green/cyan tones instead of the default palette.
 
 Pick **ASCII Wake** in the wallpaper settings, the same place as the other wallpaper types. Point it at an image. The desktop becomes colored ASCII of that image. When the pointer crosses a cell, that cell reacts. Icons and right-click stay with Plasma. The settings preview shows the image only, not the pointer.
 
+**Rows** controls how many glyph rows are used. More rows means more glyphs and a more detailed picture; the slider goes up to 300, or use **Auto** to let Detail choose it. Very high row counts can be expensive for the GPU.
+
 The **Open ASCII Wake Settings** button or the standalone **ASCII Wake Settings** application opens the custom settings window. Apply writes all ASCII Wake containments through Plasma in one operation and sends a `configPush` refresh to the running wallpaper; it never writes the appletsrc file directly. Video conversion starts only on Convert/Apply, and its sidecar survives application/shell restarts. Escape closes the window without cancelling bridge work.
 
 ###  Extra tools & settings extras
