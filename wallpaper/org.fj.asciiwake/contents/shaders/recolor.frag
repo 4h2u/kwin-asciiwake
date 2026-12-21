@@ -89,7 +89,7 @@ vec3 hueRotate(vec3 c) {
     return c * gradeHueCos + cross(k, c) * gradeHueSin
            + k * dot(k, c) * (1.0 - gradeHueCos);
 }
-// Soft colour bloom from samples already used by the glyph pass. Brightness
+// Soft white bloom from samples already used by the glyph pass. Brightness
 // leads; saturation amplifies it, so bright highlights and vivid hues glow
 // more than dark/weak colours. Very dark and black remain subdued.
 vec3 vividGlow(vec3 col) {
@@ -100,7 +100,7 @@ vec3 vividGlow(vec3 col) {
     float brightness = clamp(high, 0.0, 1.0);
     float drive = brightness * (0.25 + 0.75 * saturation)
                 * smoothstep(0.25, 0.85, brightness);
-    return col * drive;
+    return vec3(drive);
 }
 // Fully saturated hue: the neon palette for moved glyphs.
 vec3 neonHue(float deg) {

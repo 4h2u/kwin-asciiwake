@@ -221,9 +221,9 @@ Edge threshold controls how much edge a cell needs before it takes an edge glyph
 
 ### Color glow
 
-**Color glow** (`Glow`, default off) is a menu toggle for a soft bloom around
-strong, saturated glyph colors. Brightness leads and saturation amplifies it,
-so bright, vivid glyph colors glow more than weak or dark ones; very dark and
+**Color glow** (`Glow`, default off) is a menu toggle for a soft **white** bloom
+around strong glyph colors. Brightness leads and saturation amplifies it, so
+bright, vivid glyph colors glow more than weak or dark ones; very dark and
 black areas stay subdued, while white highlights get a lighter glow. The glow
 is added outside the glyph strokes and works for static and video glyphs.
 **Line art** is excluded to keep its flat two-color palette. Pointer halo,
