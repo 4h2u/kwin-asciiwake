@@ -58,6 +58,15 @@ white background and black line art.
 |---|---|
 | ![Line art still](docs/screenshots/style-line-art-cat.jpg) | ![Animated cat.gif source](docs/screenshots/style-line-art-cat.gif) |
 
+### Pink Girl line-art preview
+
+Line-art conversion of `pinkgirl.gif` with a pink (`#ffb6c1`) background and
+black line art. The original animated GIF is shown next to it.
+
+| Line-art preview | Original `pinkgirl.gif` |
+|---|---|
+| ![Pink Girl line-art preview](docs/screenshots/style-line-art-pinkgirl.gif) | <img src="docs/screenshots/style-line-art-pinkgirl-source.gif" width="400" alt="Original pinkgirl.gif"> |
+
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
 ## 🌸 What it does
