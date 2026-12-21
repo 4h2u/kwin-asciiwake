@@ -411,6 +411,12 @@ Log out and back in so the patched KWin loads. Restart plasmashell once if **ASC
 
 `kwin-alpha-check.timer` only notifies. It does not pull and it does not restart anything. Every 6 hours, and once after boot, it checks two things: whether the detected KWin version still matches `~/.local/share/kwin-alpha/version`, and whether the git checkout has new commits.
 
+Opening the settings window also checks the git remote in the background. If a
+newer revision is available, a Sakura dialog offers **Later** and **Update now**
+(**Update now** starts `kwin-asciiwake-update`; wallpaper changes may reload
+plasmashell, while a KWin library update waits for the next login). No dialog
+appears when the checkout is current.
+
 Apply an update yourself:
 
 ```bash

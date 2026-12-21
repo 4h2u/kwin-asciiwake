@@ -2508,6 +2508,17 @@ Item {
         function onSaved() { root.dirty = false }
         function onStatusChanged(message) { if (message && message !== "Applied") root.videoStatus = message }
         function onFontChanged(family) { root.menuFont = family }
+        function onUpdateAvailableChanged() {
+            if (backend.updateAvailable)
+                updatePopup.open()
+        }
+    }
+    Timer {
+        id: updateCheckTimer
+        interval: 500
+        repeat: false
+        running: !backend.testMode
+        onTriggered: backend.checkUpdates()
     }
     Timer {
         id: busyFallback
@@ -2535,5 +2546,55 @@ Item {
         running: backend.testShot.length > 0
         interval: 1600
         onTriggered: root.capture(backend.testShot)
+    }
+    Popup {
+        id: updatePopup
+        modal: true
+        focus: true
+        width: 470
+        height: 225
+        x: Math.round((root.width - width) / 2)
+        y: Math.round((root.height - height) / 2)
+        closePolicy: Popup.CloseOnEscape
+        background: Rectangle {
+            color: "#fbe7ea"
+            border.color: "#e2b8c2"
+            border.width: 2
+            radius: 3
+        }
+        contentItem: ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 24
+            spacing: 14
+            Text {
+                text: "Update available"
+                color: "#7a173a"
+                font.family: root.menuFont
+                font.pixelSize: 22
+                font.bold: true
+            }
+            Text {
+                text: backend.updateSummary
+                color: "#3d2730"
+                font.family: root.menuFont
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                AppButton { text: "Later"; onClicked: updatePopup.close() }
+                AppButton {
+                    text: "Update now"
+                    selected: true
+                    onClicked: {
+                        if (!backend.applyUpdate())
+                            root.showResult("ASCII Wake updater not found")
+                        updatePopup.close()
+                    }
+                }
+            }
+        }
     }
 }

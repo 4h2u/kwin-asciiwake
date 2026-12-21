@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -264,6 +265,7 @@ class Backend(QObject):
     statusChanged = pyqtSignal(str)
     saved = pyqtSignal()
     fontChanged = pyqtSignal(str)
+    updateAvailableChanged = pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -282,6 +284,9 @@ class Backend(QObject):
         self._accent_backup_done = False
         self._deskclear_message = ""
         self._outline_message = ""
+        self._update_check_started = False
+        self._update_available = False
+        self._update_summary = ""
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
             font_dir = Path(__file__).resolve().parent / "org.fj.asciiwake/contents/ui/fonts"
@@ -423,6 +428,100 @@ class Backend(QObject):
     @pyqtProperty(bool, constant=True)
     def testInteractive(self) -> bool:
         return self.test_interactive
+
+    @pyqtProperty(bool, notify=updateAvailableChanged)
+    def updateAvailable(self) -> bool:
+        return self._update_available
+
+    @pyqtProperty(str, notify=updateAvailableChanged)
+    def updateSummary(self) -> str:
+        return self._update_summary
+
+    def _update_source(self) -> Path | None:
+        marker = HOME / ".local/share/kwin-alpha/source"
+        try:
+            source = Path(marker.read_text(encoding="utf-8").strip())
+        except OSError:
+            source = None
+        if source is not None and (source / "install.sh").is_file():
+            return source
+        repo = Path(__file__).resolve().parent.parent
+        return repo if (repo / "install.sh").is_file() else None
+
+    @pyqtSlot()
+    def checkUpdates(self) -> None:
+        if self.test_mode or self._update_check_started:
+            return
+        self._update_check_started = True
+        threading.Thread(target=self._check_updates_worker, daemon=True).start()
+
+    def _check_updates_worker(self) -> None:
+        source = self._update_source()
+        if source is None:
+            return
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        try:
+            if subprocess.run(
+                    ["git", "-C", str(source), "rev-parse", "--is-inside-work-tree"],
+                    capture_output=True, timeout=5, env=env).returncode != 0:
+                return
+            if subprocess.run(
+                    ["git", "-C", str(source), "fetch", "--quiet", "origin"],
+                    capture_output=True, timeout=20, env=env).returncode != 0:
+                return
+            upstream = subprocess.run(
+                ["git", "-C", str(source), "rev-parse", "--verify", "-q",
+                 "@{u}"], capture_output=True, text=True, timeout=5, env=env).stdout.strip()
+            if not upstream:
+                upstream = subprocess.run(
+                    ["git", "-C", str(source), "rev-parse", "--verify", "-q",
+                     "origin/main"], capture_output=True, text=True, timeout=5, env=env).stdout.strip()
+            head = subprocess.run(
+                ["git", "-C", str(source), "rev-parse", "HEAD"],
+                capture_output=True, text=True, timeout=5, env=env).stdout.strip()
+            rev_file = HOME / ".local/share/kwin-alpha/rev"
+            try:
+                base = rev_file.read_text(encoding="utf-8").strip() or head
+            except OSError:
+                base = head
+        except (OSError, subprocess.SubprocessError):
+            return
+        if not upstream or upstream == base:
+            return
+        self._update_summary = (
+            "A newer ASCII Wake revision is available. The updater may reload "
+            "plasmashell; a KWin library update waits for the next login."
+        )
+        self._update_available = True
+        try:
+            self.updateAvailableChanged.emit()
+        except RuntimeError:
+            pass
+
+    @pyqtSlot(result=bool)
+    def applyUpdate(self) -> bool:
+        candidates = [
+            HOME / ".local/bin/kwin-asciiwake-update",
+            Path("/usr/bin/kwin-asciiwake-update"),
+        ]
+        source = self._update_source()
+        if source is not None:
+            candidates.append(source / "update.sh")
+        for candidate in candidates:
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                try:
+                    subprocess.Popen(
+                        [str(candidate)],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                    return True
+                except OSError:
+                    return False
+        return False
 
     @pyqtSlot(result="QVariantList")
     def fonts(self) -> list:
