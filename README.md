@@ -67,6 +67,12 @@ black line art. The original animated GIF is shown next to it.
 
 [**Watch the music-reactive preview on r/ASCII**](https://www.reddit.com/r/ASCII/s/uNA8qng9Dd)
 
+### Partial conversion preview
+
+![Partial conversion with Shattered style](docs/screenshots/partial-shattered.jpg)
+
+**Partial (photo + ASCII)** mixes the unchanged photo with the rendered ASCII image. Both **Real photo share** and **Partial style** can be configured; the screenshot shows the **Shattered** style (listed as **Scattered** in the style selector).
+
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
 ## 🌸 What it does
@@ -246,9 +252,7 @@ Static Shaded images and partial conversions bake those exact characters; an ind
 
 ### Partial conversion styles
 
-![Partial conversion with Shattered style](docs/screenshots/partial-shattered.jpg)
-
-**Conversion → Partial (photo + ASCII)** mixes the unchanged photo with the rendered ASCII image. Both **Real photo share** and **Partial style** can be configured; the screenshot above shows the **Shattered** style (listed as **Scattered** in the style selector). **Partial style** selects the layout: **Random mosaic** (default) keeps the original random split rectangles; **Scattered** places many small boxes; **Two face** makes the left half ASCII; **Top / bottom** makes the top half ASCII; **Diagonal split** uses an ASCII triangle; **Spotlight** opens a central ASCII circle; **Horizontal bands** and **Vertical bands** distribute ASCII strips; **Checkerboard** alternates ASCII tiles; **ASCII frame** leaves the photo in the centre.
+**Conversion → Partial (photo + ASCII)** mixes the unchanged photo with the rendered ASCII image. **Partial style** selects the layout: **Random mosaic** (default) keeps the original random split rectangles; **Scattered** places many small boxes; **Two face** makes the left half ASCII; **Top / bottom** makes the top half ASCII; **Diagonal split** uses an ASCII triangle; **Spotlight** opens a central ASCII circle; **Horizontal bands** and **Vertical bands** distribute ASCII strips; **Checkerboard** alternates ASCII tiles; **ASCII frame** leaves the photo in the centre.
 
 Eight styles analyse the photo instead of using fixed geometry, but only add bounded ASCII accents so the photo stays recognisable. **Contour ink** selects strong Sobel contours (25% tile cap); **Texture mosaic** selects coherent, genuinely detailed patches (35%); **Heavy strokes** selects only eroded thick-stroke cores (15%); **Shadow cut** and **Highlight cut** select coherent extreme-luminance regions (30% each); **Subject spotlight** fills only the compact core of a saliency covariance ellipse, without a centre prior (25%); **Directional hatch** places sparse tangent-aligned stripes only on strong edges (25%); **Chroma pop** selects the most saturated patches (25%). Their masks are merged into at most 400 pointer rectangles.
 
