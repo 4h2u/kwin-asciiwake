@@ -17,7 +17,7 @@
 
 </div>
 
-> *Work in progress — stable and working, still polishing a few edges.Adding some features and doing hardening*
+> *Work in progress — stable and working, still polishing a few edges. Adding some features and doing hardening*
 
 Interactive colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin patch so a QML effect can composite with alpha. It does not replace `kwin`. It never writes to `/usr`. License: GPL-2.0-or-later. Tested on Arch and EndeavourOS; Plasma 6 itself is not tied to those two.
 
@@ -26,6 +26,20 @@ Interactive colored ASCII wallpaper for KDE Plasma 6, plus a user-local KWin pat
 | 🌸 Settings | 🕯 Performance |
 |---|---|
 | ![ASCII Wake settings](docs/screenshots/ascii-wake-settings.jpg) | ![ASCII Wake performance](docs/screenshots/ascii-wake-performance.jpg) |
+
+## 🌸 Style previews
+
+The same source image as **original** and rendered with three built-in glyph
+styles. **Shaded** uses the full luma ramp, **Edges only** keeps the contour
+glyphs, and **Edges + shading** combines both.
+
+| Original | Shaded |
+|---|---|
+| ![Original image](docs/screenshots/style-original.jpg) | ![Shaded style](docs/screenshots/style-shaded.png) |
+
+| Edges only | Edges + shading |
+|---|---|
+| ![Edges only style](docs/screenshots/style-edges-only.png) | ![Edges and shading style](docs/screenshots/style-edges-plus-shading.png) |
 
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
