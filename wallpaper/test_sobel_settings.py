@@ -32,7 +32,7 @@ def main() -> int:
     assert DEFAULTS["LineArtEffect"] == 1
     assert DEFAULTS["SobelStrength"] == 1.77
     assert DEFAULTS["SobelThreshold"] == 0.28
-    assert DEFAULTS["ImageTint"] is True
+    assert DEFAULTS["ImageTint"] is False
     assert DEFAULTS["ImageTintHue"] == 172
     assert DEFAULTS["LineArtGlyphs"] is True
     assert DEFAULTS["LineArtGlyphSet"] == 0

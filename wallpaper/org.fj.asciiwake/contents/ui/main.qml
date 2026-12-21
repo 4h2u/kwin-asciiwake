@@ -122,7 +122,7 @@ WallpaperItem {
     function refreshTint() {
         var on = root.configuration.ImageTint
         if (on === undefined || on === null)
-            on = true
+            on = false
         if (root.clampStyle(root.configuration.Style) === 3)
             on = false
         var active = on === true || String(on) === "true" || Number(on) === 1

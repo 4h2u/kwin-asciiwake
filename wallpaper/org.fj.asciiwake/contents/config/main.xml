@@ -219,7 +219,7 @@
     <entry name="MusicColor4" type="String"><default>#a433ff</default></entry>
     <entry name="ImageTint" type="Bool">
       <label>Tint the whole static image</label>
-      <default>true</default>
+      <default>false</default>
     </entry>
     <entry name="ImageTintHue" type="Int">
       <label>Whole-image tint hue</label>

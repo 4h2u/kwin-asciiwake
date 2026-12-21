@@ -121,7 +121,7 @@ All bundled extras are installed by `install.sh`, updated by `update.sh`, remove
 | Gradient colors | four color stops for Cava gradient | #ff3939, #0098ff, #ff4086, #a433ff |
 | On battery | Full, 3/4, half, paused | Full speed |
 | Effect color | None, or a neon hue 0–359 | None, photo color |
-| Image tint | on/off plus a hue 0–359 | on, 172° |
+| Image tint | on/off plus a hue 0–359 | off, hue 172° |
 
 Every glyph the pointer moves takes the chosen effect color as a fully saturated neon hue with a bright core and a soft halo; it returns to its photo color when it settles. A rising click sends a shockwave through the cells.
 

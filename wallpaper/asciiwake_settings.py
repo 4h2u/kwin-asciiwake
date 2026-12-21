@@ -32,7 +32,7 @@ DEFAULTS = {
     'PartialRects': 60, 'PartialReal': 30, 'PartialNonce': 25, 'Style': 2, 'GlyphSet': 1,
     'RandomGlyphs': True, 'EdgeThreshold': 3, 'EdgeColors': 8, 'LineBackground': '#ffffff', 'LineEdge': '#000000',
     'LineArtEffect': 1, 'SobelStrength': 1.77, 'SobelThreshold': 0.28, 'LineArtGlyphs': True, 'LineArtGlyphSet': 0,
-    'Contrast': 0, 'Hue': 0, 'Saturation': 0, 'Brightness': 0, 'ImageTint': True,
+    'Contrast': 0, 'Hue': 0, 'Saturation': 0, 'Brightness': 0, 'ImageTint': False,
     'ImageTintHue': 172, 'EffectHue': -1, 'ClickBurst': True, 'Mouse': 4, 'BatteryRate': 100,
     'FluidStrength': 1.8, 'WaveStrength': 1.0, 'ScrambleSpeed': 1.85, 'GlitchStrength': 2.0,
     'MusicReactive': True, 'MusicOrigin': 6, 'MusicMode': 4, 'MusicColor': 3,
