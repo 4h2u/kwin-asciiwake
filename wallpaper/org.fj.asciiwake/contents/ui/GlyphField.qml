@@ -1532,8 +1532,8 @@ Item {
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
-        halfResolution: root.perfHalfResolution
-        musicTexture: root.perfMusicTexture
+        perfHalfResolution: root.perfHalfResolution
+        perfMusicTexture: root.perfMusicTexture
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3
@@ -1618,8 +1618,8 @@ Item {
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
-        halfResolution: root.perfHalfResolution
-        musicTexture: root.perfMusicTexture
+        perfHalfResolution: root.perfHalfResolution
+        perfMusicTexture: root.perfMusicTexture
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3
