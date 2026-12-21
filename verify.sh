@@ -22,7 +22,13 @@ dropin="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/55-kwin-alpha.c
 leak="$HOME/.config/systemd/user/plasma-kwin_wayland.service.d/60-asciiwake-plugin.conf"
 launch="$PREFIX/bin/kwin-alpha-launch"
 
-if [[ "$mark" == "$VER" ]]; then ok "version $VER"; else bad "version marker '${mark:-empty}' != $VER"; fi
+if [[ "$mark" == "$VER" ]]; then
+  ok "version $VER"
+elif [[ "${ASCIIWAKE_PENDING_MARKER:-0}" == "1" ]]; then
+  ok "version marker will be committed after verification"
+else
+  bad "version marker '${mark:-empty}' != $VER"
+fi
 if [[ -f "$lib" ]]; then ok "lib $lib"; else bad "lib missing: $lib"; fi
 if [[ -f "$lib" && -f "$hashf" ]]; then
   got="$(sha256sum "$lib" | awk '{print $1}')"

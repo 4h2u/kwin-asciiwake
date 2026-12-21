@@ -261,6 +261,26 @@ def send_config_push() -> None:
     asyncio.run(push())
 
 
+def update_log_path() -> Path:
+    state = Path(os.environ.get("XDG_STATE_HOME", str(HOME / ".local/state")))
+    directory = state / "asciiwake"
+    directory.mkdir(parents=True, exist_ok=True)
+    os.chmod(directory, 0o700)
+    return directory / "update.log"
+
+
+def append_update_log(path: Path, stream: str, text: str) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(path, flags, 0o600)
+    os.fchmod(fd, 0o600)
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        handle.write(f"[{stamp}] [{stream}] {text.rstrip()}\n")
+        handle.flush()
+
+
 class Backend(QObject):
     statusChanged = pyqtSignal(str)
     saved = pyqtSignal()
@@ -287,6 +307,7 @@ class Backend(QObject):
         self._update_check_started = False
         self._update_available = False
         self._update_summary = ""
+        self._update_running = False
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
             font_dir = Path(__file__).resolve().parent / "org.fj.asciiwake/contents/ui/fonts"
@@ -437,6 +458,10 @@ class Backend(QObject):
     def updateSummary(self) -> str:
         return self._update_summary
 
+    @pyqtProperty(bool, notify=updateAvailableChanged)
+    def updateRunning(self) -> bool:
+        return self._update_running
+
     def _update_source(self) -> Path | None:
         marker = HOME / ".local/share/kwin-alpha/source"
         try:
@@ -506,6 +531,11 @@ class Backend(QObject):
             return
         if not upstream or upstream == base:
             return
+        contained = subprocess.run(
+            ["git", "-C", str(source), "merge-base", "--is-ancestor", upstream, head],
+            capture_output=True, timeout=5, env=env).returncode == 0
+        if contained:
+            return
         self._update_summary = (
             "A newer upstream ASCII Wake revision is available. The updater may reload "
             "plasmashell; a KWin library update waits for the next login."
@@ -516,8 +546,31 @@ class Backend(QObject):
         except RuntimeError:
             pass
 
+    def _watch_update(self, process, log_path: Path) -> None:
+        try:
+            if process.stdout is not None:
+                for line in process.stdout:
+                    append_update_log(log_path, "stdout", line)
+            code = process.wait()
+            append_update_log(log_path, "exit", f"exit code {code}")
+            if code == 0:
+                self._update_summary = "Update completed successfully. KWin was not restarted by the updater."
+                self._update_available = False
+            else:
+                self._update_summary = f"Update failed with exit {code}. See {log_path} for the actual output."
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._update_summary = f"Update output could not be read: {exc}. See {log_path}."
+        finally:
+            self._update_running = False
+            try:
+                self.updateAvailableChanged.emit()
+            except RuntimeError:
+                pass
+
     @pyqtSlot(result=bool)
     def applyUpdate(self) -> bool:
+        if self._update_running:
+            return False
         candidates = [
             HOME / ".local/bin/kwin-asciiwake-update",
             Path("/usr/bin/kwin-asciiwake-update"),
@@ -528,13 +581,23 @@ class Backend(QObject):
         for candidate in candidates:
             if candidate.is_file() and os.access(candidate, os.X_OK):
                 try:
-                    subprocess.Popen(
+                    # Initialize logging before spawning; otherwise a log error
+                    # could leave an unobserved updater running.
+                    log_path = update_log_path()
+                    append_update_log(log_path, "process", f"Starting {candidate}")
+                    process = subprocess.Popen(
                         [str(candidate)],
                         stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
                         start_new_session=True,
                     )
+                    self._update_running = True
+                    self._update_summary = f"Update started. Output is logged to {log_path}"
+                    self.updateAvailableChanged.emit()
+                    threading.Thread(
+                        target=self._watch_update, args=(process, log_path), daemon=True).start()
                     return True
                 except OSError:
                     return False

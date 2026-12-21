@@ -2511,6 +2511,8 @@ Item {
         function onUpdateAvailableChanged() {
             if (backend.updateAvailable)
                 updatePopup.open()
+            else
+                updatePopup.close()
         }
     }
     Timer {
@@ -2586,12 +2588,15 @@ Item {
                 Item { Layout.fillWidth: true }
                 AppButton { text: "Later"; onClicked: updatePopup.close() }
                 AppButton {
+                    id: updateNowButton
                     text: "Update now"
                     selected: true
+                    enabled: !backend.updateRunning
                     onClicked: {
-                        if (!backend.applyUpdate())
+                        if (!backend.applyUpdate()) {
                             root.showResult("ASCII Wake updater not found")
-                        updatePopup.close()
+                            updatePopup.close()
+                        }
                     }
                 }
             }

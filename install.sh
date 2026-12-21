@@ -197,11 +197,6 @@ rm -f "$LEAK"
 install -Dm755 "$ROOT/check-update.sh" "$PREFIX/share/kwin-alpha/check-update.sh"
 install -Dm755 "$ROOT/update.sh" "$PREFIX/share/kwin-alpha/update.sh"
 printf '%s\n' "$ROOT" > "$PREFIX/share/kwin-alpha/source"
-if git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
-  git -C "$ROOT" rev-parse HEAD > "$PREFIX/share/kwin-alpha/rev"
-else
-  echo package > "$PREFIX/share/kwin-alpha/rev"
-fi
 cat > "$PREFIX/bin/kwin-asciiwake-update" <<'EOF'
 #!/usr/bin/env bash
 src="$(cat "$HOME/.local/share/kwin-alpha/source" 2>/dev/null || true)"
@@ -225,24 +220,11 @@ WALL="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 BRIDGE="$PREFIX/share/kwin-alpha/bridge"
 refuse_dest "$WALL"
 refuse_dest "$BRIDGE"
-WALL_BACKUP=""
-if [[ -d "$WALL/contents/ui" ]]; then
-  WALL_BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/asciiwake-wall.XXXXXX")"
-  cp -a "$WALL/contents/ui/." "$WALL_BACKUP/"
-fi
-rm -rf "$WALL"
-mkdir -p "$WALL" "$BRIDGE" "$HOME/.local/share/kwin/scripts" "$HOME/.config/autostart" "$PREFIX/bin"
-cp -a "$ROOT/wallpaper/org.fj.asciiwake/." "$WALL/"
-if [[ -n "$WALL_BACKUP" && -d "$WALL/contents/ui" ]]; then
-  cp -an "$WALL_BACKUP/." "$WALL/contents/ui/" 2>/dev/null || true
-  rm -rf "$WALL_BACKUP"
-fi
-install -Dm644 "$ROOT/wallpaper/asciiwake-settings-icon.png" "$WALL/contents/ui/asciiwake-settings-icon.png"
-# The desktop right-click entry is supplied by the wallpaper's contextualActions.
-grep -q 'contextualActions' "$WALL/contents/ui/main.qml" || {
-  echo "ERROR: desktop context-menu action missing from installed main.qml" >&2
+mkdir -p "$BRIDGE" "$HOME/.local/share/kwin/scripts" "$HOME/.config/autostart" "$PREFIX/bin"
+if ! replace_wallpaper "$ROOT/wallpaper/org.fj.asciiwake" "$WALL" "$ROOT/wallpaper/asciiwake-settings-icon.png"; then
+  echo "ERROR: wallpaper replacement failed; the previous tree was preserved." >&2
   exit 1
-}
+fi
 install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.py"
 if "$ROOT/wallpaper/native/build.sh" "$BRIDGE/asciiwake-capture" >/dev/null 2>&1; then
   echo "Native audio capture helper installed; Cava remains the default."
@@ -315,17 +297,6 @@ if ! "$VPY" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
   echo "WARN: the bridge env is missing Python dependencies; re-run install.sh." >&2
 fi
 systemctl --user daemon-reload || true
-if systemctl --user enable asciiwake-bridge.service && systemctl --user restart asciiwake-bridge.service; then
-  true
-else
-  echo "WARN: the bridge service starts after the next login." >&2
-fi
-if systemctl --user enable asciiwake-kwin-watch.service && systemctl --user restart asciiwake-kwin-watch.service; then
-  true
-else
-  echo "WARN: the KWin script watcher starts after the next login." >&2
-fi
-
 if [[ "$ENABLE" -eq 1 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
   kwriteconfig6 --file kwinrc --group Plugins --key asciiwakeclickEnabled true
   kwriteconfig6 --file kwinrc --group Plugins --key asciiwake2Enabled false
@@ -340,16 +311,34 @@ for old in "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so" \
   fi
 done
 
+if ! ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"; then
+  echo "verify failed — drop-in removed, library kept." >&2
+  "$ROOT/uninstall.sh" --dropin-only
+  exit 1
+fi
+
+# Commit markers and start services only after the complete installation has
+# passed verification. Failed runs must not look current or restart new code.
+printf '%s\n' "$VER" > "$PREFIX/share/kwin-alpha/version"
+if git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
+  git -C "$ROOT" rev-parse HEAD > "$PREFIX/share/kwin-alpha/rev"
+else
+  echo package > "$PREFIX/share/kwin-alpha/rev"
+fi
+if systemctl --user enable asciiwake-bridge.service && systemctl --user restart asciiwake-bridge.service; then
+  true
+else
+  echo "WARN: the bridge service starts after the next login." >&2
+fi
+if systemctl --user enable asciiwake-kwin-watch.service && systemctl --user restart asciiwake-kwin-watch.service; then
+  true
+else
+  echo "WARN: the KWin script watcher starts after the next login." >&2
+fi
 if systemctl --user daemon-reload; then
   systemctl --user enable --now kwin-alpha-check.timer
 else
   echo "WARN: user systemd is not reachable. Files are in place; the timer starts after the next login." >&2
-fi
-
-if ! "$ROOT/verify.sh"; then
-  echo "verify failed — drop-in removed, library kept." >&2
-  "$ROOT/uninstall.sh" --dropin-only
-  exit 1
 fi
 
 installer_event "done"

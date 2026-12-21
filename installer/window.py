@@ -7,6 +7,7 @@ Only the Install/Reinstall button on the Packages page starts install.sh.
 from __future__ import annotations
 
 import os
+import signal
 import sys
 import time
 from datetime import datetime
@@ -357,6 +358,7 @@ class InstallerWindow(QWidget):
         self.install_failed = False
         self.install_started: float | None = None
         self.progress_value = 0
+        self._cancelled = False
         self.logger = InstallLog()
         self.log_dialog = None
         self.logger.write("app", f"Installer started; source={repo_root()}; KWin={self.facts.get('kwin') or 'unknown'}")
@@ -722,6 +724,30 @@ class InstallerWindow(QWidget):
         dialog.show()
 
     def closeEvent(self, event) -> None:
+        if self.process is not None:
+            self._cancelled = True
+            pid = self.process.processId()
+            self.record("exit", "Cancelled by user; stopping the installer process group")
+            try:
+                if Path("/usr/bin/setsid").is_file() and pid > 0:
+                    os.killpg(pid, signal.SIGTERM)
+                else:
+                    self.process.terminate()
+            except (OSError, ProcessLookupError):
+                pass
+            if not self.process.waitForFinished(1200):
+                try:
+                    if Path("/usr/bin/setsid").is_file() and pid > 0:
+                        os.killpg(pid, signal.SIGKILL)
+                    else:
+                        self.process.kill()
+                except (OSError, ProcessLookupError):
+                    pass
+                self.process.waitForFinished(1200)
+            self._read()
+            self._flush_pending()
+            self.process = None
+            self.eta_timer.stop()
         self.logger.close()
         super().closeEvent(event)
 
@@ -839,8 +865,13 @@ class InstallerWindow(QWidget):
             "Packages: " + ", ".join(list(self.facts.get("missing_packages") or []))
             if self.facts.get("missing_packages") else "No missing packages.")
         self.process = QProcess(self)
-        self.process.setProgram("/bin/bash")
-        self.process.setArguments([str(script)])
+        if Path("/usr/bin/setsid").is_file():
+            # Own process group: close can stop pacman/ninja children too.
+            self.process.setProgram("/usr/bin/setsid")
+            self.process.setArguments(["/bin/bash", str(script)])
+        else:
+            self.process.setProgram("/bin/bash")
+            self.process.setArguments([str(script)])
         self.process.setProcessEnvironment(QProcessEnvironment_safe())
         self.process.readyReadStandardOutput.connect(self._read)
         self.process.readyReadStandardError.connect(self._read)
@@ -885,7 +916,8 @@ class InstallerWindow(QWidget):
         self._flush_pending()
         self.process = None
         self.eta_timer.stop()
-        message = self.events.finish(code)
+        message = ("Cancelled by user; installer process group stopped."
+                   if self._cancelled else self.events.finish(code))
         if code != 0:
             message += " Check the log for the failing command, package-manager output and free disk space; fix that error, then retry."
         self.logger.write("exit", message)

@@ -83,7 +83,11 @@ if [[ "$git_ok" -eq 1 ]]; then
   head="$(git -C "$SOURCE" rev-parse HEAD)"
   base="${REV:-$head}"
   if [[ -n "$upstream" && "$base" != "$upstream" ]]; then
-    behind=1
+    # An ancestor already contained in HEAD is not an update. This suppresses
+    # false positives for local-ahead checkouts while preserving diverged work.
+    if ! git -C "$SOURCE" merge-base --is-ancestor "$upstream" "$head"; then
+      behind=1
+    fi
   fi
 fi
 
@@ -219,26 +223,16 @@ RestartSec=2
 [Install]
 WantedBy=default.target
 EOF
-systemctl --user enable --now asciiwake-kwin-watch.service 2>/dev/null || true
 WALL="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
-WALL_BACKUP=""
-if [[ -d "$WALL/contents/ui" ]]; then
-  WALL_BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/asciiwake-wall.XXXXXX")"
-  cp -a "$WALL/contents/ui/." "$WALL_BACKUP/"
+if ! replace_wallpaper "$SOURCE/wallpaper/org.fj.asciiwake" "$WALL" "$SOURCE/wallpaper/asciiwake-settings-icon.png"; then
+  echo "ERROR: wallpaper replacement failed; the previous tree was preserved." >&2
+  exit 1
 fi
-rm -rf "$WALL"
-mkdir -p "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
-cp -a "$SOURCE/wallpaper/org.fj.asciiwake/." "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/"
-if [[ -n "$WALL_BACKUP" && -d "$WALL/contents/ui" ]]; then
-  cp -an "$WALL_BACKUP/." "$WALL/contents/ui/" 2>/dev/null || true
-  rm -rf "$WALL_BACKUP"
-fi
-install -Dm644 "$SOURCE/wallpaper/asciiwake-settings-icon.png" "$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/asciiwake-settings-icon.png"
 # The click effect is a native plugin now; its old QML package is not used.
 if [[ "$need_outline" -eq 1 || ! -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so" ]]; then
   "$SOURCE/outline/build.sh"
 fi
-printf '%s\n' "$head" > "$SHARE/rev"
+systemctl --user enable --now asciiwake-kwin-watch.service 2>/dev/null || true
 
 uid="$(id -u)"
 run="/run/user/$uid"
@@ -275,5 +269,6 @@ if [[ "$need_shell" -eq 1 ]]; then
 else
   notify "ASCII Wake updated" "Files copied. KWin was not restarted."
 fi
+printf '%s\n' "$head" > "$SHARE/rev"
 echo "applied $head"
 exit 0

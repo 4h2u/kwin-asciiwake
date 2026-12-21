@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import stat
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -260,6 +261,178 @@ print("plain failure exposes retry OK")
     assert "plain failure" in done.stdout
 
 
+def test_close_terminates_process_group() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp, "fixture.sh")
+        script.write_text("sleep 30\n", encoding="utf-8")
+        code = """
+from PyQt6.QtCore import QTimer
+import os
+w.show(); app.processEvents()
+w.start_install()
+pid = w.process.processId()
+QTimer.singleShot(100, w.close)
+QTimer.singleShot(600, app.quit)
+app.exec()
+try:
+    os.kill(pid, 0)
+except ProcessLookupError:
+    pass
+else:
+    raise AssertionError("installer process survived close")
+try:
+    os.killpg(pid, 0)
+except ProcessLookupError:
+    pass
+else:
+    raise AssertionError("installer process group survived close")
+assert "Cancelled by user" in w.logger.path.read_text()
+print("close drains and kills the complete process group OK")
+"""
+        done = run_wizard(code, facts(), str(script))
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert "process group" in done.stdout
+
+
+def test_wallpaper_copy_failure_keeps_live_tree() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        source = root / "source"
+        dest = root / "live"
+        source.mkdir(); dest.mkdir()
+        (source / "contents/ui").mkdir(parents=True)
+        (source / "contents/ui/main.qml").write_text("contextualActions\n")
+        (dest / "keep.txt").write_text("old")
+        fake = root / "bin"; fake.mkdir()
+        (fake / "cp").write_text("#!/usr/bin/env bash\nexit 1\n")
+        (fake / "cp").chmod(0o755)
+        command = (
+            f"source {ROOT / 'common.sh'}; "
+            f"replace_wallpaper {source} {dest}")
+        env = os.environ.copy(); env["PATH"] = f"{fake}:{env['PATH']}"
+        done = subprocess.run(["bash", "-c", command], env=env, capture_output=True)
+        assert done.returncode != 0
+        assert (dest / "keep.txt").read_text() == "old"
+        assert not list(root.glob(".asciiwake-new.*"))
+    print("wallpaper staging failure preserves the live tree OK")
+
+
+def test_markers_services_and_out_of_tree_build() -> None:
+    build = (ROOT / "build.sh").read_text()
+    install = (ROOT / "install.sh").read_text()
+    verify = (ROOT / "verify.sh").read_text()
+    assert 'echo "$VER" > "$MARK"' not in build
+    assert 'cmake -S "$SRC" -B "$BUILD"' in build
+    assert 'ASCIIWAKE_PENDING_MARKER' in verify
+    assert 'ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"' in install
+    verify_at = install.index('if ! ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"')
+    version_at = install.index('printf \'%s\\n\' "$VER" > "$PREFIX/share/kwin-alpha/version"')
+    restart_at = install.index('systemctl --user enable asciiwake-bridge.service')
+    assert verify_at < version_at < restart_at
+    print("markers/services follow verification and KWin builds out of tree OK")
+
+
+def test_settings_failed_update_is_logged_and_visible() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        updater = root / "home/.local/bin/kwin-asciiwake-update"
+        updater.parent.mkdir(parents=True)
+        updater.write_text("#!/usr/bin/env bash\necho 'fixture update failed' >&2\nexit 3\n")
+        updater.chmod(0o755)
+        code = f"""
+import sys, time
+sys.path.insert(0, {str(ROOT)!r})
+from PyQt6.QtWidgets import QApplication
+from wallpaper.asciiwake_settings import Backend
+app = QApplication([])
+b = Backend()
+assert b.applyUpdate()
+for _ in range(100):
+    if "Update failed with exit 3" in b.updateSummary:
+        break
+    time.sleep(.05)
+assert "Update failed with exit 3" in b.updateSummary
+assert not b.updateRunning
+log = b.updateSummary.split("See ", 1)[1].split(" for", 1)[0]
+text = open(log).read()
+assert "fixture update failed" in text and "exit code 3" in text
+print("failed updater exposes status and persistent output OK")
+"""
+        env = os.environ.copy()
+        env["HOME"] = str(root / "home")
+        env["XDG_STATE_HOME"] = str(root / "state")
+        env["AW_TEST_CONFIG"] = str(root / "appletsrc")
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env,
+                              capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert "failed updater" in done.stdout
+
+
+def test_update_ancestry_cases() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        origin = root / "origin.git"
+        seed = root / "seed"
+        source = root / "source"
+        home = root / "home"
+        fake = root / "bin"
+        fake.mkdir()
+        (fake / "notify-send").write_text("#!/usr/bin/env bash\nexit 0\n")
+        (fake / "notify-send").chmod(0o755)
+
+        def git(*args, cwd=None):
+            return subprocess.run(["git", *args], cwd=cwd, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        def commit(path: Path, name: str) -> None:
+            git("config", "user.email", "audit@example.invalid", cwd=path)
+            git("config", "user.name", "audit", cwd=path)
+            git("add", ".", cwd=path)
+            git("commit", "-qm", name, cwd=path)
+
+        git("init", "-q", "--bare", str(origin))
+        subprocess.run(["git", "clone", "-q", str(origin), str(seed)], check=True)
+        for name in ("install.sh", "common.sh", "update.sh"):
+            shutil.copy(ROOT / name, seed / name)
+        commit(seed, "initial")
+        git("push", "-q", "origin", "HEAD:main", cwd=seed)
+        subprocess.run(["git", "clone", "-q", "-b", "main", str(origin), str(source)], check=True)
+        initial = git("rev-parse", "HEAD", cwd=source)
+        current = subprocess.check_output(
+            ["bash", "-c", f"source {ROOT / 'common.sh'}; kwin_version"], text=True).strip()
+
+        def check(rev: str) -> str:
+            state = home / ".local/share/kwin-alpha"
+            state.mkdir(parents=True, exist_ok=True)
+            (state / "source").write_text(str(source))
+            (state / "rev").write_text(rev)
+            (state / "version").write_text(current)
+            env = os.environ.copy()
+            env["HOME"] = str(home)
+            env["PATH"] = f"{fake}:{env['PATH']}"
+            done = subprocess.run([str(source / "update.sh"), "--check"], env=env,
+                                  capture_output=True, text=True, timeout=30)
+            assert done.returncode == 0, done.stderr
+            return done.stdout
+
+        assert "ASCII Wake update" not in check(initial), "up-to-date must be quiet"
+        (source / "local.txt").write_text("ahead")
+        commit(source, "local ahead")
+        ahead = git("rev-parse", "HEAD", cwd=source)
+        assert "ASCII Wake update" not in check(ahead), "local ahead is not an upstream update"
+        git("reset", "--hard", initial, cwd=source)
+        (seed / "remote.txt").write_text("behind")
+        commit(seed, "remote ahead")
+        git("push", "-q", "origin", "HEAD:main", cwd=seed)
+        assert "ASCII Wake update" in check(initial), "remote behind must notify"
+        (source / "local.txt").write_text("diverged")
+        commit(source, "diverged local")
+        diverged = git("rev-parse", "HEAD", cwd=source)
+        assert "ASCII Wake update" in check(diverged), "diverged work needs an explicit update"
+    print("update ancestry handles up-to-date, ahead, behind and diverged OK")
+
+
 def test_resize_manual_drag() -> None:
     code = """
 from PyQt6.QtCore import QPoint, Qt
@@ -381,6 +554,11 @@ def main() -> int:
     test_wizard_blocked_progress()
     test_wizard_failure_and_retry()
     test_wizard_plain_failure_still_has_retry()
+    test_close_terminates_process_group()
+    test_wallpaper_copy_failure_keeps_live_tree()
+    test_markers_services_and_out_of_tree_build()
+    test_settings_failed_update_is_logged_and_visible()
+    test_update_ancestry_cases()
     test_resize_manual_drag()
     test_shell_syntax()
     print("installer requirements, wizard navigation/process/retry and shell syntax OK")

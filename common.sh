@@ -130,6 +130,53 @@ refuse_dest() {
   esac
 }
 
+# Replace the wallpaper atomically. The live tree remains untouched until the
+# staged tree is complete and validated. Existing generated UI assets survive.
+replace_wallpaper() {
+  local source="$1" dest="$2" icon="${3:-}"
+  local parent stage backup=""
+  parent="$(dirname "$dest")"
+  mkdir -p "$parent"
+  stage="$(mktemp -d "$parent/.asciiwake-new.XXXXXX")"
+  if ! cp -a "$source/." "$stage/"; then
+    rm -rf "$stage"
+    return 1
+  fi
+  if [[ -d "$dest/contents/ui" ]]; then
+    mkdir -p "$stage/contents/ui"
+    cp -an "$dest/contents/ui/." "$stage/contents/ui/" 2>/dev/null || true
+  fi
+  if ! grep -q 'contextualActions' "$stage/contents/ui/main.qml"; then
+    echo "ERROR: desktop context-menu action missing from staged main.qml" >&2
+    rm -rf "$stage"
+    return 1
+  fi
+  if [[ -n "$icon" ]]; then
+    if ! install -Dm644 "$icon" "$stage/contents/ui/asciiwake-settings-icon.png"; then
+      rm -rf "$stage"
+      return 1
+    fi
+  fi
+  if [[ -e "$dest" ]]; then
+    backup="$(mktemp -d "$parent/.asciiwake-old.XXXXXX")"
+    rmdir "$backup"
+    if ! mv "$dest" "$backup"; then
+      rm -rf "$stage"
+      return 1
+    fi
+  fi
+  if ! mv "$stage" "$dest"; then
+    if [[ -n "$backup" && -e "$backup" ]]; then
+      mv "$backup" "$dest" || true
+    fi
+    rm -rf "$stage"
+    return 1
+  fi
+  if [[ -n "$backup" ]]; then
+    rm -rf "$backup"
+  fi
+}
+
 # Music reactivity reads the system output monitor through Cava. Install the
 # package when it is missing; the user-local install still refuses root and
 # only the system package manager may touch system paths.

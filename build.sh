@@ -33,6 +33,9 @@ refuse_dest "$PLUGIN_DIR/asciiwakeclick.so"
 
 if [[ "$EFFECT_ONLY" -eq 0 ]]; then
   if [[ ! -d "$SRC" ]]; then
+    if [[ ! -w "$ROOT" ]]; then
+      SRC="$PREFIX/share/kwin-alpha/src-$VER"
+    fi
     git clone --depth 1 --branch "v$VER" https://invent.kde.org/plasma/kwin.git "$SRC"
   fi
   cd "$SRC"
@@ -47,19 +50,19 @@ if [[ "$EFFECT_ONLY" -eq 0 ]]; then
     exit 1
   fi
 
-  cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  BUILD="$PREFIX/share/kwin-alpha/kwin-build-$VER"
+  cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF >/dev/null
-  ninja -C build kwin
-  ninja -C build kwin_wayland || echo "WARN: kwin_wayland missing, launcher uses LD_LIBRARY_PATH"
+  ninja -C "$BUILD" kwin
+  ninja -C "$BUILD" kwin_wayland || echo "WARN: kwin_wayland missing, launcher uses LD_LIBRARY_PATH"
 
-  LIB="$(find build -name "libkwin.so.$VER" -type f | head -1)"
+  LIB="$(find "$BUILD" -name "libkwin.so.$VER" -type f | head -1)"
   [[ -n "$LIB" ]] || { echo "libkwin not found"; exit 1; }
   mkdir -p "$LIBDIR/bin" "$(dirname "$MARK")"
   install -m755 "$LIB" "$LIBDIR/libkwin.so.$VER"
   ln -sfn "libkwin.so.$VER" "$LIBDIR/libkwin.so.6"
-  echo "$VER" > "$MARK"
 
-  BIN="$(find build -name kwin_wayland -type f -executable | head -1)"
+  BIN="$(find "$BUILD" -name kwin_wayland -type f -executable | head -1)"
   if [[ -n "$BIN" ]]; then
     install -m755 "$BIN" "$LIBDIR/bin/kwin_wayland"
     patchelf --set-rpath "$LIBDIR" "$LIBDIR/bin/kwin_wayland"
