@@ -169,6 +169,7 @@ def main() -> int:
         frame_size = aw * ah * 3
         frames = 0
         deadline = time.monotonic() + 180
+        completed = False
         try:
             while True:
                 if time.monotonic() > deadline:
@@ -201,16 +202,24 @@ def main() -> int:
                         line_art_glyph_set=args.line_art_glyph_set)
                     encoder.stdin.write(ids.tobytes())
                 frames += 1
+            completed = True
         except TimeoutError:
             print("video decode timed out", file=sys.stderr)
             return 2
         finally:
-            for proc in (decoder, encoder):
-                if proc.poll() is None:
-                    try:
-                        os.killpg(proc.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        proc.kill()
+            if decoder.poll() is None:
+                try:
+                    os.killpg(decoder.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    decoder.kill()
+            # Only abort the encoder on a failure. On success it must receive
+            # EOF on stdin and finish writing the animated WebP; killing it
+            # here makes line-art video conversion fail with exit status -9.
+            if not completed and encoder.poll() is None:
+                try:
+                    os.killpg(encoder.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    encoder.kill()
             decoder.stdout.close()
             if encoder.stdin:
                 encoder.stdin.close()
