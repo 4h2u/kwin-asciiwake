@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Eine Akzentfarbe für die Darkwater-Rice. Vorschau sofort, System beim Loslassen."""
+"""One accent color for the Darkwater rice. Preview immediately, apply on release."""
 
 import importlib.util
 import sys
@@ -30,38 +30,38 @@ if not ENGINE.is_file():
 
 PRESETS = (
     ("Cyan", "#38bab8"),
-    ("Türkis", "#2ec4b6"),
-    ("Blau", "#3d7eff"),
-    ("Violett", "#8b7cff"),
+    ("Turquoise", "#2ec4b6"),
+    ("Blue", "#3d7eff"),
+    ("Violet", "#8b7cff"),
     ("Magenta", "#d46ad4"),
-    ("Rot", "#e06a7a"),
+    ("Red", "#e06a7a"),
     ("Orange", "#e08a3c"),
     ("Gold", "#d4c07a"),
-    ("Grün", "#60ba9e"),
-    ("Weiß", "#ffffff"),
-    ("Grau", "#8a8a8a"),
-    ("Schwarz", "#000000"),
+    ("Green", "#60ba9e"),
+    ("White", "#ffffff"),
+    ("Gray", "#8a8a8a"),
+    ("Black", "#000000"),
 )
 
 SURFACES = (
-    ("Plasma, GTK, Fensterfokus", "aktuelles Farbschema, sonst Darkwater", "sofort, Desktop blinkt"),
-    ("Kitty", "current-theme.conf, kitty.conf, alles.conf falls da", "sofort"),
-    ("Konsole", "Farbschema des aktuellen Profils", "sofort, falls ein Fenster offen ist"),
-    ("Starship, fastfetch", "starship.toml, config.jsonc", "Starship beim nächsten Prompt, fastfetch in der nächsten Shell"),
-    ("cava", "Visualizer-Farbe, nicht die Systemfarbe", "sofort, sonst nächster Login"),
-    ("Audio-Visualizer", "plasma appletsrc, Quelle Custom", "sofort, sonst nächster Login"),
-    ("Firefox Tab-Kante", "profiles.ini, chrome/modules/accent.css", "Firefox neu starten"),
-    ("Mauszeiger", "aktuelles Zeigerthema, sonst Nordic", "sofort, GTK-Apps beim nächsten Start"),
-    ("Fensterknöpfe", "aktuelle Aurorae-Dekoration, sonst Utterly", "sofort"),
-    ("Ordner-Icons", "aktuelles Icon-Thema, sonst Tela", "neue Fenster"),
-    ("Leisten, Hotbar", "aktueller Plasma-Stil aus plasmarc", "sofort, Desktop blinkt"),
-    ("Hexagon-Glow", "kwinrc GlowColor", "sofort, sonst nächster Login"),
+    ("Plasma, GTK, window focus", "current color scheme, otherwise Darkwater", "immediate, desktop flashes"),
+    ("Kitty", "current-theme.conf, kitty.conf, alles.conf if present", "immediate"),
+    ("Konsole", "color scheme of the current profile", "immediate, if a window is open"),
+    ("Starship, fastfetch", "starship.toml, config.jsonc", "Starship on the next prompt, fastfetch in the next shell"),
+    ("cava", "visualizer color, not the system color", "immediate, otherwise next login"),
+    ("Audio visualizer", "plasma appletsrc, source Custom", "immediate, otherwise next login"),
+    ("Firefox tab edge", "profiles.ini, chrome/modules/accent.css", "restart Firefox"),
+    ("Mouse cursor", "current cursor theme, otherwise Nordic", "immediate, GTK apps on next start"),
+    ("Window buttons", "current Aurorae decoration, otherwise Utterly", "immediate"),
+    ("Folder icons", "current icon theme, otherwise Tela", "new windows"),
+    ("Panels, hotbar", "current Plasma style from plasmarc", "immediate, desktop flashes"),
+    ("Hexagon glow", "kwinrc GlowColor", "immediate, otherwise next login"),
 )
 
 LEFT_ALONE = (
     "Wallpaper abyss (jpg/mp4)",
-    "Firefox Glas (#101014, Einstellungen → Glas)",
-    "Firefox Theme-Blau in config.css (#3d7eff)",
+    "Firefox glass (#101014, Settings → Glass)",
+    "Firefox theme blue in config.css (#3d7eff)",
     "Vesktop, btop blackwhite, omp dark-github",
 )
 
@@ -94,7 +94,7 @@ class ApplyThread(QThread):
             self.engine.live_reload(ROOT, accent)
             self.finished_ok.emit(note + f"{accent} gesetzt")
         except SystemExit as exc:
-            self.finished_ok.emit(str(exc) or "Plasma hat abgelehnt")
+            self.finished_ok.emit(str(exc) or "Plasma rejected the request")
         except Exception as exc:
             self.finished_ok.emit(str(exc))
 
@@ -103,7 +103,7 @@ class Window(QMainWindow):
     def __init__(self, engine, start):
         super().__init__()
         self.engine = engine
-        self.setWindowTitle("Akzent")
+        self.setWindowTitle("Accent")
         self.resize(920, 640)
         self._lock = False
         self._last = start
@@ -150,12 +150,12 @@ class Window(QMainWindow):
         side.addLayout(self.swatches)
         self.chips = {}
         for label, role in (
-            ("Akzent", "accent"),
+            ("Accent", "accent"),
             ("Hover", "hover"),
-            ("Fenster", "window"),
+            ("Window", "window"),
             ("Text", "fg"),
-            ("Auswahl", "selection"),
-            ("Fehler", "negative"),
+            ("Selection", "selection"),
+            ("Error", "negative"),
             ("Ok", "positive"),
         ):
             row = QHBoxLayout()
@@ -172,15 +172,15 @@ class Window(QMainWindow):
         side.addWidget(surfaces)
         side.addStretch(1)
 
-        self.live = QCheckBox("Beim Loslassen übernehmen")
+        self.live = QCheckBox("Apply on release")
         self.live.setChecked(True)
         side.addWidget(self.live)
 
-        apply = QPushButton("Jetzt übernehmen")
+        apply = QPushButton("Apply now")
         apply.clicked.connect(lambda: self.request(self.rgb, force=True))
         side.addWidget(apply)
 
-        self.status = QLabel("Vorschau. Noch nichts geschrieben.")
+        self.status = QLabel("Preview. Nothing written yet.")
         self.status.setWordWrap(True)
         side.addWidget(self.status)
 
@@ -195,7 +195,7 @@ class Window(QMainWindow):
         self._ready = True
 
     def surface_text(self):
-        lines = ["Wird umgefärbt (aktuelle Auswahl, sonst die Rice-Vorlage):"]
+        lines = ["Recolored (current selection, otherwise the rice template):"]
         for name, where, when in SURFACES:
             lines.append(f"· {name} — {where} — {when}")
         detected = self.detected_text()
@@ -203,7 +203,7 @@ class Window(QMainWindow):
             lines.append("")
             lines.append(detected)
         lines.append("")
-        lines.append("Nicht angefasst:")
+        lines.append("Left alone:")
         lines.extend(f"· {item}" for item in LEFT_ALONE)
         return "\n".join(lines)
 
@@ -215,14 +215,14 @@ class Window(QMainWindow):
             targets = resolve(ROOT)
         except Exception:
             return ""
-        window = targets.aurorae_output if targets.aurorae_apply else "übersprungen"
+        window = targets.aurorae_output if targets.aurorae_apply else "skipped"
         return (
-            "Erkannt: "
-            f"Schema {targets.scheme_output}, "
-            f"Zeiger {targets.cursor_output}, "
-            f"Icons {targets.icon_output}, "
-            f"Fenster {window}, "
-            f"Stil {targets.plasma_output}"
+            "Detected: "
+            f"scheme {targets.scheme_output}, "
+            f"cursor {targets.cursor_output}, "
+            f"icons {targets.icon_output}, "
+            f"window {window}, "
+            f"style {targets.plasma_output}"
         )
 
     def paint(self, rgb):
@@ -283,14 +283,14 @@ class Window(QMainWindow):
         if not force and rgb == self._last:
             return
         self._last = rgb
-        self.status.setText("schreibe…")
+        self.status.setText("writing…")
         self._thread = ApplyThread(self.engine, rgb, backup=not self._backed)
         self._thread.finished_ok.connect(self.on_applied)
         self._thread.start()
 
     def on_applied(self, message):
         self._backed = True
-        self.status.setText(message + "  Kitty: Strg+Umschalt+F5. Firefox neu starten.")
+        self.status.setText(message + "  Kitty: Ctrl+Shift+F5. Restart Firefox.")
         pending = self._pending
         self._pending = None
         if pending is not None and pending != self._last:

@@ -1,9 +1,9 @@
 import QtQuick
 import "cells.js" as Cells
 
-// Echter Quad-Renderer. Die Zellen (2x2-Tintenmaske + Farbe) kommen
-// vorberechnet aus cells.js (tools/quad_cells.py); QML zeichnet nur Rechtecke.
-// Maus: Zellen unter dem Zeiger leuchten kurz auf und werden leicht versetzt.
+// Real quad renderer. Cells (2x2 ink mask plus color) come precomputed
+// from cells.js (tools/quad_cells.py); QML only draws rectangles.
+// Pointer: cells under the cursor flash briefly and shift slightly.
 Item {
     id: root
 

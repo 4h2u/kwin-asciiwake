@@ -1,8 +1,8 @@
 import QtQuick
 
-// Image mode: zeigt ein fertig gerendertes ASCII-Bild (z. B. aus
-// ASCII-generator) und legt bei Mausbewegung einen Partikel-Wake aus
-// Zeichen in den Farben des Bildes darueber. Keine Neukonvertierung.
+// Image mode: shows a finished ASCII image (for example from
+// ASCII-generator) and draws a particle wake of glyphs in the image
+// colors while the pointer moves. No reconversion.
 Item {
     id: root
 
@@ -55,7 +55,7 @@ Item {
     }
 
     function leave() {
-        // Partikel leben aus.
+        // Particles fade out.
     }
 
     Image {
@@ -71,7 +71,7 @@ Item {
         }
     }
 
-    // Versteckte, kleine Canvas: liest die Bildfarben fuer den Wake.
+    // Hidden small canvas: reads the image colors for the wake.
     Canvas {
         id: sampler
         visible: false

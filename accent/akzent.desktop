@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=Akzent
-Comment=Darkwater-Akzentfarbe systemweit setzen
+Name=Accent
+Comment=Set the Darkwater accent color system-wide
 Exec=akzent
 Icon=color-picker
 Terminal=false

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Startet KWin mit gepatchter libkwin, nur wenn die Version exakt passt.
-# QT_PLUGIN_PATH nur in dem Fall. Schreibt nichts nach /usr.
+# Starts KWin with the patched libkwin only when the version matches exactly.
+# QT_PLUGIN_PATH only in that case. Writes nothing to /usr.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 if [[ -f "$HERE/common.sh" ]]; then

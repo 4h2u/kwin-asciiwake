@@ -667,7 +667,7 @@ WallpaperItem {
         videoMosaicRects: root.videoMode && root.conversion === 1 ? root.maskRects : []
     }
 
-    // Cursor kommt von der KWin-Bridge (kein Layer-Input auf KDE).
+    // The cursor comes from the KWin bridge (no layer input on KDE).
     property string lastConvertRequest: "\u0000"
     property string pendingConvert: ""
 

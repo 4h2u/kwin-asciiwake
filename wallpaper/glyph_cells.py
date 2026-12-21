@@ -177,8 +177,8 @@ def main() -> int:
             idx = min(len(ramp) - 1, max(0, int(lum / 256 * len(ramp))))
             chars[i] = ramp[idx]
     else:
-        # Quantil: sortiere nach Helligkeit und verteile die Rampe gleichmaessig.
-        # Sonst wird eine fast weisse Vorlage komplett zu '@'.
+        # Quantile: sort by brightness and spread the ramp evenly.
+        # Otherwise an almost white source becomes all '@'.
         order = sorted(range(len(lums)), key=lums.__getitem__)
         for rank, i in enumerate(order):
             idx = round(rank / (len(order) - 1) * (len(ramp) - 1))

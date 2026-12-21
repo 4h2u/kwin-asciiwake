@@ -30,13 +30,13 @@ say() { printf '%s\n' "== $*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 say "preflight"
-[ -d "$REPO/.git" ] || die "kein Repo: $REPO"
-[ -f "$WALL/contents/ui/main.qml" ] || die "Wallpaper fehlt: $WALL"
-[ -f "$BRIDGE" ] || die "Bridge fehlt: $BRIDGE"
-[ -f "$JS" ] || die "KWin-Skript fehlt: $JS"
-[ -f "$LOADER" ] || die "Loader fehlt: $LOADER"
-[ -z "$(git -C "$REPO" status --porcelain)" ] || die "Arbeitsbaum ist nicht sauber"
-git -C "$REPO" rev-parse --verify "$BASE" >/dev/null 2>&1 || die "Basis-Commit $BASE fehlt"
+[ -d "$REPO/.git" ] || die "not a repo: $REPO"
+[ -f "$WALL/contents/ui/main.qml" ] || die "wallpaper missing: $WALL"
+[ -f "$BRIDGE" ] || die "bridge missing: $BRIDGE"
+[ -f "$JS" ] || die "KWin script missing: $JS"
+[ -f "$LOADER" ] || die "loader missing: $LOADER"
+[ -z "$(git -C "$REPO" status --porcelain)" ] || die "worktree is not clean"
+git -C "$REPO" rev-parse --verify "$BASE" >/dev/null 2>&1 || die "base commit $BASE missing"
 
 say "backup -> $BACK"
 mkdir -p "$BACK/wall/contents/ui" "$BACK/kwin-scripts"
@@ -56,7 +56,7 @@ fi
 
 say "patch"
 if git -C "$REPO" log --format=%s -1 | grep -q '^Fix mouse input'; then
-  echo "     Branch traegt den Fix schon, nur installieren."
+  echo "     The branch already contains the fix; just install it."
 else
   python3 "$HERE/patch.py" --repo "$REPO" --bridge "$BRIDGE" --wall "$WALL" \
     --js "$JS" --loader "$LOADER"
@@ -86,7 +86,7 @@ say "restart bridge"
 if systemctl --user restart asciiwake-bridge.service 2>/dev/null; then
   sleep 1
 else
-  echo "WARN: systemctl --user nicht erreichbar; Bridge laeuft noch mit alter Datei." >&2
+  echo "WARN: systemctl --user not reachable; bridge still running with the old file." >&2
 fi
 
 say "reload KWin script"
@@ -97,11 +97,11 @@ qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1 || t
 say "verify"
 fail=0
 pong="$(qdbus6 org.fj.AsciiWake /org/fj/AsciiWake org.fj.AsciiWake.Ping 2>/dev/null || true)"
-[ "$pong" = "pong" ] && echo "OK   bridge antwortet" || { echo "FAIL bridge antwortet nicht"; fail=1; }
+[ "$pong" = "pong" ] && echo "OK   bridge responds" || { echo "FAIL bridge does not respond"; fail=1; }
 loaded="$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded asciiwakeclick 2>/dev/null || true)"
-echo "     Klick-Effekt geladen: $loaded"
+echo "     click effect loaded: $loaded"
 script="$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded asciiwake-bridge 2>/dev/null || true)"
-[ "$script" = "true" ] && echo "OK   KWin-Skript geladen" || { echo "FAIL KWin-Skript nicht geladen"; fail=1; }
+[ "$script" = "true" ] && echo "OK   KWin script loaded" || { echo "FAIL KWin script not loaded"; fail=1; }
 
 # The old bridge threw SignatureBodyMismatchError on every SetPaused call.
 qdbus6 org.fj.AsciiWake /org/fj/AsciiWake org.fj.AsciiWake.SetPaused false >/dev/null 2>&1 || true
@@ -111,14 +111,14 @@ recent="$(journalctl --user -u asciiwake-bridge --since '6 seconds ago' -o cat 2
 if printf '%s' "$recent" | grep -q SignatureBodyMismatchError; then
   echo "FAIL SetPaused wirft weiterhin SignatureBodyMismatchError"; fail=1
 elif printf '%s' "$recent" | grep -q 'paused='; then
-  echo "OK   SetPaused ohne Traceback, Bridge hat den Aufruf gesehen"
+  echo "OK   SetPaused without a traceback, bridge saw the call"
 else
-  echo "WARN SetPaused: kein Log-Eintrag gesehen (Bridge-Restart verzoegert?)"
+  echo "WARN SetPaused: no log entry seen (bridge restart delayed?)"
 fi
 
 echo
 say "done (branch $BRANCH)"
 git -C "$REPO" status -sb | head -3
 echo "Rollback: $HERE/rollback.sh   (Backup: $BACK)"
-echo "Hinweis: main.qml wird erst nach einem plasmashell-Neustart aktiv."
+echo "Note: main.qml becomes active only after a plasmashell restart."
 exit "$fail"

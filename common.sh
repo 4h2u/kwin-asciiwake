@@ -100,8 +100,8 @@ kwin_alpha_prefix() {
   realpath -m "${KWIN_ASCIIWAKE_PREFIX:-$HOME/.local}"
 }
 
-# Einzig erlaubtes Ziel. /usr und /usr/local sind kein Installationsort:
-# /usr/lib/qt6/plugins sieht der Greeter, /usr/lib/libkwin.so.* auch.
+# The only allowed destination. /usr and /usr/local are not install locations:
+# the greeter also sees /usr/lib/qt6/plugins and /usr/lib/libkwin.so.*.
 refuse_prefix() {
   local want have
   want="$(realpath -m "$HOME/.local")"

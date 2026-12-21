@@ -343,7 +343,7 @@ def remember_targets(root, targets):
         ]
         write_text(cache_dir(root) / "akzent" / "last-targets.txt", "\n".join(lines) + "\n")
     except OSError as exc:
-        print(f"übersprungen, Cache nicht schreibbar: {exc}")
+        print(f"skipped, cache not writable: {exc}")
 
 KITTY_KEYS = (
     "background",
@@ -389,7 +389,7 @@ def parse_color(text):
     if len(raw) == 3 and re.fullmatch(r"[0-9a-f]{3}", raw):
         raw = "".join(ch * 2 for ch in raw)
     if not re.fullmatch(r"[0-9a-f]{6}", raw):
-        raise SystemExit(f"Farbe nicht erkannt: {text!r}  (erwartet #38bab8 oder 38bab8)")
+        raise SystemExit(f"color not recognized: {text!r}  (expected #38bab8 or 38bab8)")
     rgb = tuple(int(raw[i : i + 2], 16) for i in (0, 2, 4))
     return rgb
 
@@ -715,12 +715,12 @@ def write_text(path, text):
 
 def patch_regex(path, pattern, repl, label):
     if not path.exists():
-        print(f"übersprungen, fehlt: {path}")
+        print(f"skipped, missing: {path}")
         return False
     text = path.read_text()
     new, count = re.subn(pattern, repl, text, count=1)
     if count != 1:
-        print(f"übersprungen, Muster fehlt ({label}): {path}")
+        print(f"skipped, template missing ({label}): {path}")
         return False
     write_text(path, new)
     return True
@@ -728,7 +728,7 @@ def patch_regex(path, pattern, repl, label):
 
 def patch_kitty_override(path, pal):
     if not path.exists():
-        print(f"übersprungen, fehlt: {path}")
+        print(f"skipped, missing: {path}")
         return
     values = kitty_values(pal)
     lines = []
@@ -763,7 +763,7 @@ def visualizer_lists(pal):
 
 def patch_visualizer_file(path, pal, root=None):
     if not path.exists():
-        print(f"übersprungen, fehlt: {path}")
+        print(f"skipped, missing: {path}")
         return
     bars, wave, inactive = visualizer_lists(pal)
     text = path.read_text()
@@ -772,7 +772,7 @@ def patch_visualizer_file(path, pal, root=None):
         nonlocal text
         match = re.search(rf"^{key}=(.*)$", text, re.M)
         if not match:
-            print(f"übersprungen, {key} fehlt: {path}")
+            print(f"skipped, {key} missing: {path}")
             return
         data = json.loads(match.group(1))
         data["custom"] = hx(pal["accent"])
@@ -828,7 +828,7 @@ def firefox_profiles(root):
 
 def firefox_accent_css(color):
     return (
-        "/* Geschrieben von darkwater. Tab-Kante folgt der Akzentfarbe. */\n"
+        "/* Written by darkwater. The tab edge follows the accent color. */\n"
         "#main-window {\n"
         f"  --fj-tab-edge: {color};\n"
         "}\n"
@@ -899,12 +899,12 @@ def patch_konsole_colorscheme(root, profile, colorscheme):
     )
     path = next((item for item in candidates if item.is_file()), None)
     if path is None:
-        print(f"übersprungen, Konsole-Profil fehlt: {profile}")
+        print(f"skipped, Konsole profile missing: {profile}")
         return False
     text = path.read_text()
     updated, count = re.subn(r"^ColorScheme=.*$", f"ColorScheme={colorscheme}", text, count=1, flags=re.M)
     if count != 1:
-        print(f"übersprungen, ColorScheme fehlt: {path}")
+        print(f"skipped, ColorScheme missing: {path}")
         return False
     if updated != text:
         write_text(path, updated)
@@ -945,7 +945,7 @@ def write_files(root, pal):
                 count=1,
             )
             if count != 1:
-                print(f"übersprungen, gradient_color_{index} fehlt: {cava}")
+                print(f"skipped, gradient_color_{index} missing: {cava}")
         write_text(cava, text)
     fetch = config_dir(root) / "fastfetch/config.jsonc"
     if fetch.exists():
@@ -953,7 +953,7 @@ def write_files(root, pal):
         text, n1 = re.subn(r'("keys": ")[0-9;]+(")', rf"\g<1>{';'.join(map(str, pal['accent']))}\g<2>", text, count=1)
         text, n2 = re.subn(r'("title": ")[0-9;]+(")', rf"\g<1>{';'.join(map(str, pal['accent_light']))}\g<2>", text, count=1)
         if n1 != 1 or n2 != 1:
-            print(f"übersprungen, Farbfelder fehlen: {fetch}")
+            print(f"skipped, color fields missing: {fetch}")
         else:
             write_text(fetch, text)
     patch_visualizer_file(config_dir(root) / "plasma-org.kde.plasma.desktop-appletsrc", pal, root)
@@ -1030,7 +1030,7 @@ def cursor_uncolored_source(root, source_name, output_name, in_place):
 def cursor_template(root, source_name, output_name, in_place):
     uncolored = cursor_uncolored_source(root, source_name, output_name, in_place) or ""
     if in_place and not uncolored:
-        print(f"übersprungen, Cursor-Quelle für {output_name} fehlt")
+        print(f"skipped, cursor source for {output_name} missing")
         return None, None
     use_legacy = (uncolored or CURSOR_SOURCE_FALLBACK) == CURSOR_SOURCE_FALLBACK
     share = akzent_share(root)
@@ -1055,10 +1055,10 @@ def cursor_template(root, source_name, output_name, in_place):
     if src is None:
         src = find_cursor_theme(root, uncolored or CURSOR_SOURCE_FALLBACK, reject=output_dir)
     if src is None:
-        print(f"übersprungen, Cursor-Vorlage fehlt: {uncolored or source_name}")
+        print(f"skipped, cursor template missing: {uncolored or source_name}")
         return None, None
     if same_path(src, output_dir):
-        print(f"übersprungen, Cursor-Quelle ist das Ziel: {src}")
+        print(f"skipped, cursor source is the destination: {src}")
         return None, None
     if dest.exists():
         shutil.rmtree(dest)
@@ -1068,7 +1068,7 @@ def cursor_template(root, source_name, output_name, in_place):
         probe = dest / "cursors" / "left_ptr"
     accent = dominant_cursor_accent(probe) if probe.is_file() else None
     if accent is None:
-        print("übersprungen, keine Akzentpixel im Zeiger")
+        print("skipped, no accent pixels in the cursor")
         return None, None
     marker.write_text(",".join(map(str, accent)) + "\n")
     record_source(root, "cursor", output_name, uncolored or CURSOR_SOURCE_FALLBACK)
@@ -1138,11 +1138,11 @@ def write_cursors(root, pal):
         return 0
     theme = Path(root) / ".icons" / output
     if same_path(theme, template):
-        print(f"übersprungen, Zeigerziel ist die Vorlage: {theme}")
+        print(f"skipped, cursor target is the template: {theme}")
         return 0
     found = find_cursor_theme(root, targets.cursor_source, reject=theme)
     if found is not None and same_path(theme, found):
-        print(f"übersprungen, Zeigerziel ist die Quelle: {theme}")
+        print(f"skipped, cursor target is the source: {theme}")
         return 0
     if theme.exists():
         shutil.rmtree(theme)
@@ -1156,7 +1156,7 @@ def write_cursors(root, pal):
         rewritten += 1
     write_text(
         theme / "index.theme",
-        f"[Icon Theme]\nName={output}\nComment=Akzent cursor from {targets.cursor_source or CURSOR_SOURCE_FALLBACK}\n",
+        f"[Icon Theme]\nName={output}\nComment=Accent cursor from {targets.cursor_source or CURSOR_SOURCE_FALLBACK}\n",
     )
     marker = theme / "source-accent"
     if marker.exists():
@@ -1197,7 +1197,7 @@ def apply_cursor_theme(root):
     if message and "already set" not in message:
         print(message)
     if applied.returncode != 0:
-        print("Zeiger bleibt der alte, bis das Thema gesetzt werden kann.")
+        print("Cursor stays unchanged until the theme can be set.")
     listed = run(["pgrep", "-x", "xsettingsd"])
     if listed.returncode == 0:
         for pid in listed.stdout.split():
@@ -1254,7 +1254,7 @@ def aurorae_uncolored_source(root, source_name, output_name, in_place):
 def aurorae_template_dir(root, source_name, output_name, in_place):
     uncolored = aurorae_uncolored_source(root, source_name, output_name, in_place) or ""
     if not uncolored:
-        print(f"übersprungen, Aurorae-Quelle für {output_name} fehlt")
+        print(f"skipped, Aurorae source for {output_name} missing")
         return None, ""
     share = akzent_share(root)
     use_legacy = uncolored == AURORAE_SOURCE
@@ -1265,10 +1265,10 @@ def aurorae_template_dir(root, source_name, output_name, in_place):
     output_dir = data_dir(root) / "aurorae/themes" / output_name
     src = find_aurorae_theme(root, uncolored, reject=output_dir)
     if src is None:
-        print(f"übersprungen, Aurorae-Vorlage fehlt: {uncolored}")
+        print(f"skipped, Aurorae template missing: {uncolored}")
         return None, uncolored
     if same_path(src, output_dir):
-        print(f"übersprungen, Aurorae-Quelle ist das Ziel: {src}")
+        print(f"skipped, Aurorae source is the destination: {src}")
         return None, uncolored
     if dest.exists():
         shutil.rmtree(dest)
@@ -1302,7 +1302,7 @@ def set_aurorae_selection(root, output):
 def write_aurorae(root, pal):
     targets = resolve_targets(root)
     if not targets.aurorae_apply:
-        print("übersprungen, Fensterdekoration ist keine Aurorae")
+        print("skipped, window decoration is not Aurorae")
         return 0
     template, source_name = aurorae_template_dir(
         root, targets.aurorae_source, targets.aurorae_output, targets.aurorae_owned
@@ -1312,7 +1312,7 @@ def write_aurorae(root, pal):
     output = targets.aurorae_output
     theme = data_dir(root) / "aurorae/themes" / output
     if same_path(theme, template):
-        print(f"übersprungen, Aurorae-Ziel ist die Vorlage: {theme}")
+        print(f"skipped, Aurorae target is the template: {theme}")
         return 0
     if theme.exists():
         shutil.rmtree(theme)
@@ -1354,7 +1354,7 @@ def write_hexagon(root, pal):
         flags=re.M,
     )
     if count != 1:
-        print(f"übersprungen, GlowColor fehlt: {path}")
+        print(f"skipped, GlowColor missing: {path}")
         return False
     if updated != text:
         write_text(path, updated)
@@ -1528,7 +1528,7 @@ def write_folder_icons(root, pal):
     output = targets.icon_output
     uncolored = icon_uncolored_source(root, targets.icon_source, output, targets.icon_owned) or ""
     if targets.icon_owned and not uncolored:
-        print(f"übersprungen, Icon-Quelle für {output} fehlt")
+        print(f"skipped, icon source for {output} missing")
         return 0
     share = akzent_share(root)
     use_legacy = (uncolored or ICON_SOURCE) == ICON_SOURCE
@@ -1545,16 +1545,16 @@ def write_folder_icons(root, pal):
         else:
             src = find_icon_theme(root, uncolored, reject=data_dir(root) / "icons" / output)
             if src is None:
-                print(f"übersprungen, Icon-Vorlage fehlt: {uncolored}")
+                print(f"skipped, icon template missing: {uncolored}")
                 return 0
             copied = fill_icon_template(template, src)
             if copied == 0:
-                print(f"übersprungen, kein {ICON_BLUE} in {src}")
+                print(f"skipped, no {ICON_BLUE} in {src}")
                 return 0
     source = (template / "source-color").read_text().strip().lower()
     theme = data_dir(root) / "icons" / output
     if same_path(theme, template):
-        print(f"übersprungen, Icon-Ziel ist die Vorlage: {theme}")
+        print(f"skipped, icon target is the template: {theme}")
         return 0
     if theme.exists():
         shutil.rmtree(theme)
@@ -1624,7 +1624,7 @@ def write_panel_bars(root, pal):
         else:
             source_live = panel_source_dir(root, name)
             if source_live is None:
-                print(f"übersprungen, Panel-Vorlage fehlt: {name}")
+                print(f"skipped, panel template missing: {name}")
                 return 0
             for rel in PANEL_FILES:
                 src = source_live / rel
@@ -1641,7 +1641,7 @@ def write_panel_bars(root, pal):
             continue
         text, gzipped = load_svgz(src)
         if "ColorScheme-Background" not in text and "Akzent-Panel" not in text:
-            print(f"übersprungen, keine Leistenfläche: {rel}")
+            print(f"skipped, no panel surface: {rel}")
             continue
         save_svgz(live / rel, paint_literal(text, "ColorScheme-Background", "Akzent-Panel", accent), gzipped)
         written += 1
@@ -1655,13 +1655,13 @@ def apply_extra_themes(root):
     if any(path.is_dir() for path in icon_dirs):
         cache = run(["kbuildsycoca6", "--noincremental"])
         if cache.returncode != 0:
-            print((cache.stdout or cache.stderr).strip() or "Icon-Cache blieb alt.")
+            print((cache.stdout or cache.stderr).strip() or "Icon cache stayed stale.")
     effect = run([
         "qdbus6", "org.kde.KWin", "/Effects",
         "org.kde.kwin.Effects.reconfigureEffect", "kwin6_effect_hexagon",
     ])
     if effect.returncode != 0:
-        print("Hexagon-Glow gilt nach dem nächsten Login.")
+        print("Hexagon glow applies after the next login.")
 
 
 def reload_desktop_theme(current=None):
@@ -1672,7 +1672,7 @@ def reload_desktop_theme(current=None):
     away = run(["plasma-apply-desktoptheme", away_name])
     back = run(["plasma-apply-desktoptheme", current])
     if away.returncode != 0 or back.returncode != 0:
-        print((away.stdout or away.stderr or back.stdout or back.stderr).strip() or "Leisten gelten nach dem nächsten Login.")
+        print((away.stdout or away.stderr or back.stdout or back.stderr).strip() or "Panels apply after the next login.")
         return False
     return True
 
@@ -1689,7 +1689,7 @@ def reload_kitty():
             continue
         reloaded += 1
     if reloaded:
-        print(f"Kitty hat die Farbe neu geladen ({reloaded}).")
+        print(f"Kitty reloaded the color ({reloaded}).")
     return reloaded
 
 
@@ -1700,7 +1700,7 @@ def reload_konsole(root):
         return 0
     profile = konsole_profile_name(root)
     if not profile:
-        print("übersprungen, kein eindeutiges Konsole-Profil")
+        print("skipped, no unique Konsole profile")
         return 0
     reloaded = 0
     for service in services:
@@ -1713,9 +1713,9 @@ def reload_konsole(root):
             if result.returncode == 0:
                 reloaded += 1
     if reloaded:
-        print(f"Konsole hat das Profil neu geladen ({reloaded}).")
+        print(f"Konsole reloaded the profile ({reloaded}).")
     else:
-        print("Konsole ist offen, das Profil ließ sich nicht neu laden.")
+        print("Konsole is open; the profile could not be reloaded.")
     return reloaded
 
 
@@ -1817,24 +1817,24 @@ def pin_accent(root, accent):
 def live_reload(root, accent):
     targets = resolve_targets(root)
     scheme = targets.scheme_output
-    print("Plasma lädt die Farben neu. Der Desktop blinkt einmal.")
+    print("Plasma reloads the colors. The desktop flashes once.")
     bounce = bounce_scheme(current_scheme(root), scheme)
     if bounce:
         bounced = run(["plasma-apply-colorscheme", bounce])
         if bounced.returncode != 0:
             print(bounced.stdout.strip() or bounced.stderr.strip())
-            raise SystemExit(f"Zwischenschema {bounce} ließ sich nicht setzen. Dateien sind schon geschrieben.")
+            raise SystemExit(f"Intermediate scheme {bounce} could not be set. Files are already written.")
     switched = run(["plasma-apply-colorscheme", scheme])
     if switched.returncode != 0:
         print((switched.stdout or switched.stderr).strip())
-        raise SystemExit("Farbschema ließ sich nicht anwenden. Dateien sind schon geschrieben.")
+        raise SystemExit("Color scheme could not be applied. Files are already written.")
     applied = run(["plasma-apply-colorscheme", "-a", accent, scheme])
     print((applied.stdout or applied.stderr).strip())
     if applied.returncode != 0:
-        raise SystemExit("Akzent ließ sich nicht setzen. Dateien sind schon geschrieben.")
+        raise SystemExit("Accent could not be set. Files are already written.")
     pin_accent(root, accent)
     if current_scheme(root) != scheme:
-        print(f"Schema blieb {current_scheme(root) or 'leer'}, nicht {scheme}.")
+        print(f"Scheme stayed {current_scheme(root) or 'empty'}, not {scheme}.")
     run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"])
     push_visualizer(root)
     apply_cursor_theme(root)
@@ -1887,23 +1887,23 @@ print("visualizer " + n);
     ])
     message = (result.stdout or result.stderr).strip()
     if result.returncode != 0 or "visualizer 0" in message or "visualizer" not in message:
-        print(message or "Visualizer bleibt bis zum nächsten Login. DBus hat abgelehnt.")
+        print(message or "Visualizer stays until the next login. DBus refused.")
     else:
         print(message)
 
 
 def show(pal):
     rows = (
-        ("Akzent", "accent"),
+        ("Accent", "accent"),
         ("Hover", "hover"),
-        ("Fenster", "window"),
+        ("Window", "window"),
         ("Text", "fg"),
-        ("Auswahl", "selection"),
-        ("Fehler", "negative"),
+        ("Selection", "selection"),
+        ("Error", "negative"),
         ("Ok", "positive"),
     )
     for label, role in rows:
-        print(f"{label:8} {hx(pal[role])}  {csv(pal[role])}")
+        print(f"{label:10} {hx(pal[role])}  {csv(pal[role])}")
 
 
 def self_test():
@@ -2062,10 +2062,10 @@ def self_test():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Darkwater-Rice aus einer Akzentfarbe neu färben.")
-    parser.add_argument("color", nargs="?", help="#rrggbb oder rrggbb")
-    parser.add_argument("--dry-run", action="store_true", help="nur die abgeleitete Palette zeigen")
-    parser.add_argument("--gui", action="store_true", help="Farbe im Fenster wählen und systemweit setzen")
+    parser = argparse.ArgumentParser(description="Recolor the Darkwater rice from one accent color.")
+    parser.add_argument("color", nargs="?", help="#rrggbb or rrggbb")
+    parser.add_argument("--dry-run", action="store_true", help="only show the derived palette")
+    parser.add_argument("--gui", action="store_true", help="pick a color in a window and apply it system-wide")
     parser.add_argument("--prefix", help=argparse.SUPPRESS)
     parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -2074,7 +2074,7 @@ def main():
         if not gui.is_file():
             gui = Path.home() / ".local/bin/akzent"
         if not gui.is_file():
-            raise SystemExit(f"GUI fehlt: {gui}")
+            raise SystemExit(f"GUI missing: {gui}")
         cmd = [sys.executable, str(gui)]
         if args.color:
             cmd.append(args.color)
@@ -2097,7 +2097,7 @@ def main():
     show(pal)
     if args.prefix is None:
         live_reload(root, accent)
-        print("Starship gilt beim nächsten Prompt. fastfetch erst in einer neuen Shell.")
+        print("Starship applies on the next prompt. fastfetch applies in a new shell.")
 
 
 if __name__ == "__main__":

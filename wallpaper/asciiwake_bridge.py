@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""KWin-Cursor-Bridge + ASCII-Konverter fuer das asciiwake-Wallpaper.
+"""KWin cursor bridge and ASCII converter for the asciiwake wallpaper.
 
-- KWin-Script ruft org.fj.AsciiWake.SetCursor(x, y) -> WebSocket an Clients.
-- QML schickt {"convert": "<bild>", "contrast", "hue", "saturation", "brightness"} ->
-  grade.py, dann base.png und glyphcells.js. plasmashell startet einmal neu.
-  Alle vier auf 0 lässt die Datei unverändert. Leerer Pfad = aktuelles
-  org.kde.image-Wallpaper.
+- The KWin script calls org.fj.AsciiWake.SetCursor(x, y) and the bridge
+  forwards it to WebSocket clients.
+- QML sends {"convert": "<image>", "contrast", "hue", "saturation", "brightness"}
+  to grade.py, then base.png and glyphcells.js. plasmashell restarts once.
+  All four sliders at 0 leave the file unchanged. An empty path uses the
+  current org.kde.image wallpaper.
 """
 from __future__ import annotations
 
@@ -844,7 +845,7 @@ class Cursor(ServiceInterface):
 
 
 def current_wallpaper() -> str:
-    """Letztes org.kde.image-Wallpaper aus der Plasma-Config."""
+    """Last org.kde.image wallpaper from the Plasma config."""
     try:
         text = APPLETS.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -860,7 +861,7 @@ def current_wallpaper() -> str:
 
 
 def resolve_image(image: str) -> str:
-    """Konfigurierte Datei kann veraltet sein; im wallpaper-Ordner suchen."""
+    """The configured file can be stale; search the wallpaper directory."""
     if not image:
         return ""
     if image.startswith("file://"):
@@ -1093,7 +1094,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     try:
         state = state_path()
         if state.is_file() and not state.is_symlink() and json.loads(state.read_text()).get("hash") == digest:
-            return True, "unveraendert"
+            return True, "unchanged"
     except Exception:
         pass
     work = src

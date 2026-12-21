@@ -157,7 +157,7 @@ def normalized_accent(value: str) -> str:
 
 
 def accent_from_image(path: str) -> str:
-    """Dominanter gesättigter Farbton des aktuellen Wallpaper-Bilds."""
+    """Dominant saturated hue of the current wallpaper image."""
     if not path:
         return ACCENT_FALLBACK
     image = QImage(str(path))
@@ -209,7 +209,7 @@ def accent_preview(image: str = "") -> dict:
 
 
 def apply_kde_accent(color: str) -> bool:
-    """Setzt den Plasma-System-Akzent und schaltet die Wallpaper-Automatik aus."""
+    """Sets the Plasma system accent and turns wallpaper automation off."""
     qcolor = QColor(normalized_accent(color))
     if not qcolor.isValid():
         return False
@@ -580,7 +580,7 @@ class Backend(QObject):
         return media.resolve().as_uri()
 
     def accent_engine(self):
-        """Lädt das optionale Darkwater/Akzent-Engine-Modul, falls vorhanden."""
+        """Loads the optional Darkwater/accent engine module if it is present."""
         if self._accent_engine_loaded:
             return self._accent_engine
         self._accent_engine_loaded = True
@@ -598,7 +598,7 @@ class Backend(QObject):
         return self._accent_engine
 
     def apply_accent_engine(self, color: str) -> bool:
-        """Versucht alle Darkwater-Oberflächen; fehlende Ziele werden übersprungen."""
+        """Tries every Darkwater surface; missing targets are skipped."""
         engine = self.accent_engine()
         if engine is None:
             return False

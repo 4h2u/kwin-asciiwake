@@ -82,11 +82,11 @@ def main() -> int:
 
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        print("ffmpeg fehlt", file=sys.stderr)
+        print("ffmpeg missing", file=sys.stderr)
         return 2
     src = Path(args.video)
     if not src.is_file():
-        print(f"Video fehlt: {src}", file=sys.stderr)
+        print(f"video missing: {src}", file=sys.stderr)
         return 2
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -122,19 +122,19 @@ def main() -> int:
     try:
         done = run_group(cmd, 180)
     except subprocess.TimeoutExpired:
-        print("ffmpeg-Konvertierung Zeitueberschreitung", file=sys.stderr)
+        print("ffmpeg conversion timed out", file=sys.stderr)
         return 2
     if done.returncode != 0:
-        print("ffmpeg-Konvertierung fehlgeschlagen", file=sys.stderr)
+        print("ffmpeg conversion failed", file=sys.stderr)
         return done.returncode
     print(f"{out}: {args.cols}x{args.rows} @ {args.fps} fps")
     if args.line_art:
         direct = not args.line_art_glyphs
         if not direct and not args.line_index_out:
-            print("--line-index-out fehlt", file=sys.stderr)
+            print("--line-index-out missing", file=sys.stderr)
             return 2
         if direct and not args.line_direct_out:
-            print("--line-direct-out fehlt", file=sys.stderr)
+            print("--line-direct-out missing", file=sys.stderr)
             return 2
         import numpy as np
         from glyph_edges import fast_line_ids, line_art_mask
@@ -182,7 +182,7 @@ def main() -> int:
                 if not raw:
                     break
                 if len(raw) != frame_size:
-                    raise RuntimeError("unvollstaendiger Video-Frame")
+                    raise RuntimeError("incomplete video frame")
                 rgb = np.frombuffer(raw, dtype=np.uint8).reshape(ah, aw, 3)
                 if direct:
                     mask = line_art_mask(
@@ -219,7 +219,7 @@ def main() -> int:
         decoder.wait()
         encode_status = encoder.wait()
         if not frames or encode_status != 0:
-            print(f"Line-art Video fehlgeschlagen: {decode_error or encode_error}", file=sys.stderr)
+            print(f"line-art video failed: {decode_error or encode_error}", file=sys.stderr)
             return 2
         print(f"{direct_path}: {frames} {'direct line-mask' if direct else 'monochrome edge-index'} frames")
     return 0

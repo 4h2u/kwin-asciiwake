@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Mouse/click safety fix for ASCII Wake.
 
-Drei Eingriffe, alle mit exakt einem Anker (sonst Abbruch):
+Three edits, each with exactly one anchor (otherwise abort):
 
-1. Bridge: `SetPaused` sendet ein DBus-BOOLEAN-Signal mit Liste als Body.
-   dbus_next verlangt bei genau einem Out-Arg den Wert selbst.
-   Folge: jeder Fullscreen-Wechsel warf eine SignatureBodyMismatchError.
-2. Wallpaper-QML: KWin liefert globale Cursor-Koordinaten. Ohne Abzug von
-   Screen.virtualX/virtualY landen Maus-Effekte auf dem zweiten Monitor
-   außerhalb des Rasters (und wirkten dort überhaupt nicht).
-3. KWin-Skript: beim Reload blieb der alte QTimer stehen (doppelte
-   DBus-Aufrufe). Ausserdem wird der Klick-Effekt nur noch geladen, wenn er
-   nicht schon aktiv ist (zweiter loadEffect -> SIGSEGV in unloadEffect).
+1. Bridge: `SetPaused` sent a DBus BOOLEAN signal with a list as the body.
+   dbus_next requires the value itself when there is exactly one out argument.
+   Result: every fullscreen change raised SignatureBodyMismatchError.
+2. Wallpaper QML: KWin supplies global cursor coordinates. Without subtracting
+   Screen.virtualX/virtualY, pointer effects land off the grid on a second
+   monitor and do nothing there.
+3. KWin script: on reload the old QTimer stayed running (duplicate DBus
+   calls). The click effect is now loaded only when it is not already active
+   (a second loadEffect causes SIGSEGV in unloadEffect).
 """
 from __future__ import annotations
 

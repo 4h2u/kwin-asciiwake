@@ -1,45 +1,45 @@
-# Maus-Fix (Branch `experiment/mouse-click-safe`)
+# Mouse fix (branch `experiment/mouse-click-safe`)
 
-Basis: `187a263` (main, letzter als stabil bestätigter Build).
+Base: `187a263` (main, last build confirmed stable).
 
-## Was hier drin ist
+## What is in here
 
-| Datei | Änderung | Wirkt |
+| File | Change | Takes effect |
 |---|---|---|
-| `wallpaper/asciiwake_bridge.py` | `SetPaused` gibt `bool` statt `[bool]` zurück | sofort (Bridge-Neustart) |
-| `wallpaper/asciiwake-bridge.js` | alter QTimer wird vor dem Neuaufbau gestoppt | sofort (Skript-Reload) |
-| `wallpaper/asciiwake-load-script.sh` | lädt `asciiwakeclick` nur, wenn nicht schon aktiv | ab nächstem Login |
-| `wallpaper/org.fj.asciiwake/contents/ui/main.qml` | globale → bildschirm-lokale Cursor-Koordinaten | nur mit >1 Monitor |
-| `effect/metadata.json` | explizite Plugin-`Id` entfernt | erst nach Neubau des `.so` |
+| `wallpaper/asciiwake_bridge.py` | `SetPaused` returns `bool` instead of `[bool]` | immediately (bridge restart) |
+| `wallpaper/asciiwake-bridge.js` | the old QTimer is stopped before rebuild | immediately (script reload) |
+| `wallpaper/asciiwake-load-script.sh` | loads `asciiwakeclick` only if it is not already active | from the next login |
+| `wallpaper/org.fj.asciiwake/contents/ui/main.qml` | global → screen-local cursor coordinates | only with more than one monitor |
+| `effect/metadata.json` | explicit plugin `Id` removed | only after rebuilding the `.so` |
 
-## Verifiziert
+## Verified
 
-- `Ping` → `pong`; `SetPaused false/true` erzeugt keinen
-  `SignatureBodyMismatchError` mehr (vorher bei jedem Fullscreen-Wechsel).
-- KWin-Skript und Klick-Effekt geladen; `plasmashell` neu gestartet (PID
-  487823 → 503981), Wallpaper rendert, keine QML-Fehler im Journal.
-- Synthetischer Klick (`SetClick 960 600`) löst die Welle sichtbar aus
-  (Screenshot-Diff 373513 Pixel).
+- `Ping` → `pong`; `SetPaused false/true` no longer raises
+  `SignatureBodyMismatchError` (previously on every fullscreen change).
+- KWin script and click effect loaded; `plasmashell` restarted (PID
+  487823 → 503981), wallpaper renders, no QML errors in the journal.
+- A synthetic click (`SetClick 960 600`) visibly starts the wave
+  (screenshot diff 373513 pixels).
 
 ## Rollback
 
 ```bash
-tools/mouse-fix/rollback.sh            # Repo + installierte Dateien auf den Tag stable
-git -C "$REPO" switch main             # zurück zur neuen Version
+tools/mouse-fix/rollback.sh            # repo and installed files back to the stable tag
+git -C "$REPO" switch main             # back to the new version
 ```
 
-`rollback.sh` und `apply.sh` leiten das Repo aus ihrem eigenen Pfad ab
-(`tools/mouse-fix/../../`). Liegt das Checkout woanders, reicht
-`REPO=/pfad/zum/repo tools/mouse-fix/rollback.sh`.
+`rollback.sh` and `apply.sh` derive the repo from their own path
+(`tools/mouse-fix/../../`). If the checkout lives elsewhere,
+`REPO=/path/to/repo tools/mouse-fix/rollback.sh` is enough.
 
-Der Rollback benutzt den gleitenden Tag `stable` (aktuell `e3f49de`, letzter bestätigter Build) und
-stellt Wallpaper, Shader, Bridge, KWin-Skript und Loader daraus wieder her.
+Rollback uses the moving tag `stable` (currently `e3f49de`, last confirmed build)
+and restores the wallpaper, shader, bridge, KWin script and loader from it.
 
-## Offen
+## Open
 
-- `asciiwakeclick.so` stürzt beim **Entladen** weiterhin in
-  `EffectsHandler::unloadEffect` ab (SIGSEGV). Der Fix verhindert nur den
-  zweiten `loadEffect`, nicht den Unload selbst.
-- Effektfarbe: bewegte Zellen bekommen jetzt die volle Neon-Farbe des
-  gewählten Hue (gesättigt, heller Kern, weicher Halo); ruhende Zeichen
-  behalten ihre Bildfarbe.
+- `asciiwakeclick.so` still crashes on **unload** in
+  `EffectsHandler::unloadEffect` (SIGSEGV). The fix only prevents the
+  second `loadEffect`, not the unload itself.
+- Effect color: moving cells now get the full neon color of the
+  selected hue (saturated, bright core, soft halo); resting glyphs
+  keep their image color.

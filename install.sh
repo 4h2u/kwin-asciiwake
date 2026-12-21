@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# User-lokaler Installer. Baut nichts nach /usr. Startet KWin nicht neu.
+# User-local installer. Builds nothing into /usr. Does not restart KWin.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
@@ -178,7 +178,7 @@ cat > "$DROPIN" <<'EOF'
 ExecStart=
 ExecStart=%h/.local/bin/kwin-alpha-launch --xwayland
 EOF
-# 60- setzt QT_PLUGIN_PATH auch dann, wenn der Launcher den Patch ablehnt.
+# 60- still sets QT_PLUGIN_PATH when the launcher rejects the patch.
 rm -f "$LEAK"
 
 install -Dm755 "$ROOT/check-update.sh" "$PREFIX/share/kwin-alpha/check-update.sh"
@@ -310,7 +310,7 @@ if [[ "$ENABLE" -eq 1 ]] && command -v kwriteconfig6 >/dev/null 2>&1; then
   kwriteconfig6 --file kwinrc --group Plugins --key asciiwakeEnabled false
 fi
 
-# Alte Plugin-Ids. Nicht laden, sonst zwei Effekte oder die falsche Id.
+# Old plugin ids. Do not load them, or two effects or the wrong id appear.
 for old in "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake.so" \
            "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwake2.so"; do
   if [[ -f "$old" ]]; then

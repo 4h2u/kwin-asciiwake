@@ -23,16 +23,16 @@ export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user
 say() { printf '%s\n' "== $*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-[ -d "$REPO/.git" ] || die "kein Repo: $REPO"
-git -C "$REPO" rev-parse --verify "$BASE" >/dev/null 2>&1 || die "Tag/Commit fehlt: $BASE"
-[ -z "$(git -C "$REPO" status --porcelain)" ] || die "Arbeitsbaum ist nicht sauber"
+[ -d "$REPO/.git" ] || die "not a repo: $REPO"
+git -C "$REPO" rev-parse --verify "$BASE" >/dev/null 2>&1 || die "tag/commit missing: $BASE"
+[ -z "$(git -C "$REPO" status --porcelain)" ] || die "worktree is not clean"
 
 say "repo -> $BASE (detached)"
 git -C "$REPO" switch --detach "$BASE" >/dev/null
 git -C "$REPO" log --oneline -1
 
 SRC="$REPO/wallpaper/org.fj.asciiwake/contents"
-say "installierte Dateien zurueck"
+say "restore installed files"
 install -Dm644 "$SRC/ui/main.qml" "$WALL/contents/ui/main.qml"
 install -Dm644 "$SRC/ui/GlyphField.qml" "$WALL/contents/ui/GlyphField.qml"
 install -Dm644 "$SRC/shaders/recolor.frag" "$WALL/contents/shaders/recolor.frag"
@@ -42,21 +42,21 @@ install -Dm755 "$REPO/wallpaper/asciiwake_bridge.py" "$BRIDGE"
 install -Dm644 "$REPO/wallpaper/asciiwake-bridge.js" "$JS"
 install -Dm755 "$REPO/wallpaper/asciiwake-load-script.sh" "$LOADER"
 
-say "bridge neu starten"
+say "restart bridge"
 systemctl --user restart asciiwake-bridge.service 2>/dev/null \
-  || echo "WARN systemctl --user nicht erreichbar" >&2
+  || echo "WARN systemctl --user not reachable" >&2
 sleep 1
 
-say "KWin-Skript neu laden"
+say "reload the KWin script"
 qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript asciiwake-bridge >/dev/null 2>&1 || true
 qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$JS" asciiwake-bridge >/dev/null 2>&1 || true
 qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null 2>&1 || true
 
 say "verify"
 [ "$(qdbus6 org.fj.AsciiWake /org/fj/AsciiWake org.fj.AsciiWake.Ping 2>/dev/null || true)" = "pong" ] \
-  && echo "OK   bridge antwortet" || echo "FAIL bridge antwortet nicht"
-echo "     Effekt geladen: $(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded asciiwakeclick 2>/dev/null || true)"
+  && echo "OK   bridge responds" || echo "FAIL bridge does not respond"
+echo "     effect loaded: $(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded asciiwakeclick 2>/dev/null || true)"
 echo
-echo "Rollback fertig (Repo detached auf $BASE). main behaelt die neue Version:"
+echo "Rollback complete (repo detached at $BASE). main keeps the new version:"
 echo "  git -C $REPO switch main"
-echo "Neon- und QML-Aenderungen wirken erst nach einem plasmashell-Neustart."
+echo "Neon and QML changes take effect only after a plasmashell restart."
