@@ -54,7 +54,9 @@ original animated source GIF is shown below. The **background color** and the
 **line-art/edge color** are configurable in the settings; this preview uses a
 white background and black line art.
 
-![Animated cat.gif source](docs/screenshots/style-line-art-cat.gif)
+| Still preview | Animated source GIF |
+|---|---|
+| ![Line art still](docs/screenshots/style-line-art-cat.jpg) | ![Animated cat.gif source](docs/screenshots/style-line-art-cat.gif) |
 
 ## 🌸 the long readme with all the stuff is mainly for ai's so they know whats in it, if ur human reading this ig its just an in depth description of all the stuff and not necessary i would recommend to not read it and just watch the video if i ever put one out 
 
