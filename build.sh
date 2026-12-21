@@ -36,8 +36,16 @@ if [[ "$EFFECT_ONLY" -eq 0 ]]; then
     git clone --depth 1 --branch "v$VER" https://invent.kde.org/plasma/kwin.git "$SRC"
   fi
   cd "$SRC"
-  git checkout -- src/effect/quickeffect.cpp 2>/dev/null || true
-  git apply "$ROOT/patch.diff"
+  git -c safe.directory="$SRC" checkout -- src/effect/quickeffect.cpp 2>/dev/null || true
+  if git apply --check "$ROOT/patch.diff" 2>/dev/null; then
+    git apply "$ROOT/patch.diff"
+  elif git apply --reverse --check "$ROOT/patch.diff" 2>/dev/null; then
+    echo "KWin source already contains the ASCII Wake patch"
+  else
+    echo "ERROR: patch.diff does not apply to the KWin $VER source in $SRC." >&2
+    echo "The source tree is incompatible or was modified by another patch." >&2
+    exit 1
+  fi
 
   cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF >/dev/null
