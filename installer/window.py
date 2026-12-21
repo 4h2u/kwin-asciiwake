@@ -150,10 +150,11 @@ class AnimatedStep(QFrame, FillAnimation):
 
 
 class AnimatedButton(QPushButton, FillAnimation):
-    def __init__(self, text: str, primary: bool = False) -> None:
+    def __init__(self, text: str, primary: bool = False, borderless: bool = False) -> None:
         super().__init__(text)
         self.init_fill()
         self.primary = primary
+        self.borderless = borderless
         self._hover = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -180,8 +181,9 @@ class AnimatedButton(QPushButton, FillAnimation):
         painter.fillRect(self.rect(), QColor(base))
         if self._fill > 0.0 and not disabled:
             painter.fillRect(0, 0, int(self.width() * self._fill), self.height(), QColor("#a54a69" if self.primary else ACCENT))
-        painter.setPen(QColor(LINE))
-        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        if not self.borderless:
+            painter.setPen(QColor(LINE))
+            painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
         text_color = "#fff7f9" if self.primary or (self._fill > 0.40 and not disabled) else (MUTED if disabled else INK)
         painter.setPen(QColor(text_color))
         painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
@@ -220,7 +222,7 @@ class TitleBar(QFrame):
         titles.addWidget(subtitle)
         row.addLayout(titles)
         row.addStretch(1)
-        close = AnimatedButton("×")
+        close = AnimatedButton("×", borderless=True)
         close.setObjectName("windowCloseButton")
         close.setFixedSize(38, 38)
         close.clicked.connect(window.close)
