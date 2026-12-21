@@ -873,13 +873,9 @@ def resolve_image(image: str) -> str:
     for cand in candidates:
         if cand.is_file():
             return str(cand)
-    folder = Path.home() / "Schreibtisch/wallpaper"
-    if folder.is_dir():
-        images = sorted((q for q in folder.iterdir()
-                         if q.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")),
-                        key=lambda q: q.stat().st_mtime, reverse=True)
-        if images:
-            return str(images[0])
+    # Do not guess another image when the configured file disappeared: that
+    # silently replaces the wallpaper with whatever happens to be newest in
+    # the picture folder. Keep the missing path so the converter reports it.
     return image
 
 
