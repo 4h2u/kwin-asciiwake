@@ -631,8 +631,6 @@ WallpaperItem {
                 || String(value).toLowerCase() === "false")
         }
         glow: { root.configEpoch; return root.configuration.Glow === true }
-        perfHalfResolution: { root.configEpoch; return root.configuration.PerfHalfResolution !== false }
-        perfMusicTexture: { root.configEpoch; return root.configuration.PerfMusicTexture !== false }
         musicBlastFlameColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicBlastFlameColor1, "#ff2e05")

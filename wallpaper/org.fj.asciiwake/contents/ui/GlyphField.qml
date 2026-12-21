@@ -162,106 +162,6 @@ Item {
         // displaceScale=3. Round the actual maximum reach up, capped at 3.
         return Math.max(1, Math.min(3, Math.ceil(Math.min(1, intensity) * 3)))
     }
-    property var musicTextureOut: [0, 0]
-    function musicTextureDistance(x, y) {
-        var cx = (columns - 1) * 0.5
-        var cy = (rows - 1) * 0.5
-        var nx = x / Math.max(columns - 1, 1)
-        var ny = y / Math.max(rows - 1, 1)
-        if (musicOrigin < 0.5) return Math.abs(y - cy)
-        if (musicOrigin < 1.5) return y
-        if (musicOrigin < 2.5) return rows - 1 - y
-        if (musicOrigin < 3.5) return x
-        if (musicOrigin < 4.5) return columns - 1 - x
-        if (musicOrigin < 5.5) return Math.abs(nx - ny) * Math.max(columns, rows)
-        return Math.hypot(x - cx, y - cy)
-    }
-    // CPU counterpart of recolor.frag musicOffset(). Reuses one output array,
-    // so a full grid paint creates no per-cell temporary objects.
-    function musicTextureOffset(x, y) {
-        var out = musicTextureOut
-        out[0] = 0; out[1] = 0
-        var sens = Math.max(0.25, Math.min(3, Number(musicVibrationSensitivity) || 1))
-        var level = Math.max(0, Math.min(1, musicLevel * sens))
-        var low = Math.max(0, Math.min(1, musicLow * sens))
-        var pulse = Math.max(0, Math.min(1, musicPulse * sens))
-        if (level <= 0.005 && low <= 0.005 && pulse <= 0.01) return
-        var power = Math.max(0.2, Math.min(2.5, Number(musicVibrationStrength) || 1))
-        var repel = musicMode > 0.5
-        var intensity = (repel
-            ? 0.035 + 0.22 * level + 0.30 * low + 0.65 * pulse
-            : 0.06 + 0.26 * level + 0.34 * low + 0.38 * pulse) * power
-        if (intensity < 0.012) return
-        var dist = musicTextureDistance(x, y)
-        var falloff = Math.max(8, Math.max(columns, rows) * (repel ? 0.24 : 0.28))
-        if (musicMode > 0.5 && musicMode < 1.5) falloff *= musicRepelFalloff
-        var attenuation = Math.exp(-dist / falloff)
-        if (attenuation < 0.015) return
-        var h = ((x * 37 + y * 91 + 17) % 1000) / 1000
-        var phase = musicAge * (8 + 10 * level) + h * Math.PI * 2
-        var amp = intensity * attenuation
-        var dx = 0, dy = 0
-        if (!repel) {
-            var vibratePhase = musicAge * (8 + 10 * level) * musicVibrateSpeed + h * Math.PI * 2
-            dx = Math.sin(vibratePhase) * amp
-            dy = Math.cos(vibratePhase * 0.83 + h * 9.1) * amp
-        } else {
-            var ox = 0, oy = 0
-            var cx = (columns - 1) * 0.5, cy = (rows - 1) * 0.5
-            if (musicOrigin < 0.5) oy = y >= cy ? 1 : -1
-            else if (musicOrigin < 1.5) oy = 1
-            else if (musicOrigin < 2.5) oy = -1
-            else if (musicOrigin < 3.5) ox = 1
-            else if (musicOrigin < 4.5) ox = -1
-            else if (musicOrigin < 5.5) {
-                var diff = x / Math.max(columns - 1, 1) - y / Math.max(rows - 1, 1)
-                ox = (Math.abs(diff) < 0.0001 || diff > 0) ? 0.70710678 : -0.70710678
-                oy = -ox
-            } else {
-                var radialX = x - cx, radialY = y - cy
-                var len = Math.hypot(radialX, radialY)
-                if (len < 0.000001) { ox = 0.70710678; oy = 0.70710678 }
-                else { ox = radialX / len; oy = radialY / len }
-            }
-            if (musicMode > 1.5 && musicMode < 2.5) {
-                var ring = musicAge * (10 + 8 * level) * musicRippleSpeed
-                    - dist * 0.90 * musicRippleSpacing + h * 0.12
-                dx = ox * amp * Math.sin(ring)
-                dy = oy * amp * Math.sin(ring)
-            } else if (musicMode > 2.5 && musicMode < 3.5) {
-                var swirlPhase = phase * musicSwirlSpeed
-                var orbitX = -oy * (0.85 + 0.15 * Math.sin(swirlPhase * 0.7))
-                    + ox * (0.18 * musicSwirlRadial * Math.sin(swirlPhase * 0.5))
-                var orbitY = ox * (0.85 + 0.15 * Math.sin(swirlPhase * 0.7))
-                    + oy * (0.18 * musicSwirlRadial * Math.sin(swirlPhase * 0.5))
-                dx = orbitX * amp; dy = orbitY * amp
-            } else if (musicMode > 3.5 && musicMode < 4.5) {
-                var shakePhase = musicAge * (24 + 18 * level) * musicShakeSpeed + h * Math.PI * 2
-                var jitter = 0.35 + 0.65 * pulse * musicShakeBeat
-                dx = Math.sin(shakePhase * 1.7 + h * 9.0) * amp * jitter
-                dy = Math.cos(shakePhase * 1.3 + h * 5.0) * amp * jitter
-            } else if (musicMode > 4.5 && musicMode < 5.5) {
-                var travel = musicAge * (9 + 8 * level) * musicWaveSpeed
-                    - dist * 0.55 * musicWaveSpacing + h * 0.15
-                dx = -oy * amp * Math.sin(travel)
-                dy = ox * amp * Math.sin(travel)
-            } else if (musicMode > 5.5) {
-                var blockX = Math.floor(x / Math.max(musicMosaicSize, 2))
-                var blockY = Math.floor(y / Math.max(musicMosaicSize, 2))
-                var blockHash = ((blockX * 37 + blockY * 91 + 17) % 1000) / 1000
-                var angle = Math.floor(blockHash * 8) * 0.7853981634
-                var pulseShape = 0.85 + 0.15 * Math.sin(phase)
-                dx = Math.cos(angle) * amp * pulseShape
-                dy = Math.sin(angle) * amp * pulseShape
-            } else {
-                var sway = 0.06 * musicRepelSway * Math.sin(phase * 0.35 + h * Math.PI * 2)
-                dx = (ox - oy * sway) * amp
-                dy = (oy + ox * sway) * amp
-            }
-        }
-        out[0] = Math.max(-1, Math.min(1, dx)) * 3
-        out[1] = Math.max(-1, Math.min(1, dy)) * 3
-    }
     // Pass the inputs explicitly so Qt's binding engine tracks every level and
     // beat change, not just the ticker's running flag.
     readonly property real searchRadius: mouseMode === 8 && canvasDisplacementActive ? 2
@@ -771,8 +671,6 @@ Item {
     property real musicBlastBase: 0.12
     property bool musicSmooth: true
     property bool glow: false
-    property bool perfHalfResolution: true
-    property bool perfMusicTexture: true
     property color musicBlastFlameColor1: "#ff2e05"
     property color musicBlastFlameColor2: "#ffa82e"
     property color musicBlastFlameColor3: "#fff2c7"
@@ -1410,52 +1308,23 @@ Item {
             var scale = 3.0
             var pcw = root.videoMode ? root.width / Math.max(1, root.columns) : Math.max(0.001, root.cw)
             var pch = root.videoMode ? root.height / Math.max(1, root.rows) : Math.max(0.001, root.ch)
-            var useMusicTexture = root.perfMusicTexture && root.musicMotionActive
-            if (useMusicTexture) {
-                // One bounded grid pass computes music + pointer + wave into
-                // the existing displacement texture. No per-cell allocations.
-                for (var my = 0; my < rows; ++my) {
-                    for (var mx = 0; mx < columns; ++mx) {
-                        root.musicTextureOffset(mx, my)
-                        var mi = my * columns + mx
-                        var px = root.musicTextureOut[0] * pcw
-                        var py = root.musicTextureOut[1] * pch
-                        if (root.body.has(mi)) {
-                            px += root.body.x[mi]
-                            py += root.body.y[mi]
-                        }
-                        if (root.waveLive > 0) {
-                            var woff = root.waveOffset(mx, my)
-                            px += woff[0] * pcw
-                            py += woff[1] * pch
-                        }
-                        var ox = Math.max(-scale, Math.min(scale, px / pcw))
-                        var oy = Math.max(-scale, Math.min(scale, py / pch))
-                        var rv = Math.round(128 + ox / scale * 127)
-                        var gv = Math.round(128 + oy / scale * 127)
-                        ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
-                        ctx.fillRect(mx, my, 1, 1)
-                    }
-                }
-            } else {
-                var ids = root.bodyIds
-                for (var n = 0; n < ids.length; ++n) {
-                    var i = ids[n]
-                    var b = root.body
-                    var col = i % root.columns
-                    var row = (i / root.columns) | 0
-                    if (col < 0 || row < 0 || col >= width || row >= height)
-                        continue
-                    var ox = Math.max(-scale, Math.min(scale, b.x[i] / pcw))
-                    var oy = Math.max(-scale, Math.min(scale, b.y[i] / pch))
-                    var rv = Math.round(128 + ox / scale * 127)
-                    var gv = Math.round(128 + oy / scale * 127)
-                    ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
-                    ctx.fillRect(col, row, 1, 1)
-                }
+            var ids = root.bodyIds
+            for (var n = 0; n < ids.length; ++n) {
+                var i = ids[n]
+                var b = root.body
+                var col = i % root.columns
+                var row = (i / root.columns) | 0
+                if (col < 0 || row < 0 || col >= width || row >= height)
+                    continue
+                var ox = Math.max(-scale, Math.min(scale, b.x[i] / pcw))
+                var oy = Math.max(-scale, Math.min(scale, b.y[i] / pch))
+                var rv = Math.round(128 + ox / scale * 127)
+                var gv = Math.round(128 + oy / scale * 127)
+                ctx.fillStyle = "rgb(" + rv + "," + gv + ",255)"
+                ctx.fillRect(col, row, 1, 1)
             }
             var waveIds = root.waveField.ids()
-            for (var wn = 0; !useMusicTexture && wn < waveIds.length; ++wn) {
+            for (var wn = 0; wn < waveIds.length; ++wn) {
                 var wi = waveIds[wn]
                 var wc = wi % root.columns
                 var wr = (wi / root.columns) | 0
@@ -1532,8 +1401,6 @@ Item {
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
-        perfHalfResolution: root.perfHalfResolution
-        perfMusicTexture: root.perfMusicTexture
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3
@@ -1618,8 +1485,6 @@ Item {
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
-        perfHalfResolution: root.perfHalfResolution
-        perfMusicTexture: root.perfMusicTexture
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3

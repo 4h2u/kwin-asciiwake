@@ -59,7 +59,6 @@ layout(std140, binding = 0) uniform buf {
     float musicBlastEnabled;
     float audioBlast;
     float musicBlastFlameGradient;
-    float musicTextureActive;
     float colorGlowEnabled;
     float musicVibrationStrength;
     float musicVibrateSpeed;
@@ -484,10 +483,6 @@ vec2 pointerOffset(vec2 src) {
     return (dtex.rg - 0.5) * (2.0 * max(displaceScale, 0.001));
 }
 vec2 cellOffset(vec2 src, vec2 pointer) {
-    // In the optimized path the existing texture already contains the combined
-    // pointer + music offset. Do not evaluate the shader cell search again.
-    if (musicTextureActive > 0.5)
-        return pointer;
     // Active Fluid owns its field, including currently stationary cells. Hole
     // sampling remains separate and unchanged. Normal nonzero pointer offsets
     // replace music exactly as the old Canvas overpaint did. Avoid the music

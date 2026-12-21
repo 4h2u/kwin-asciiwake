@@ -36,7 +36,6 @@ DEFAULTS = {
     'Contrast': 0, 'Hue': 0, 'Saturation': 0, 'Brightness': 0, 'ImageTint': False,
     'ImageTintHue': 172, 'EffectHue': -1, 'ClickBurst': True, 'Glow': False, 'Mouse': 4, 'BatteryRate': 100,
     'FluidStrength': 1.8, 'WaveStrength': 1.0, 'ScrambleSpeed': 1.85, 'GlitchStrength': 2.0,
-    'PerfHalfResolution': True, 'PerfMusicTexture': True,
     'MusicReactive': True, 'MusicOrigin': 6, 'MusicMode': 4, 'MusicColor': 3,
     'MusicPauseUnderWindows': True, 'MusicCapture': False,
     'MusicBlast': True, 'MusicBlastThreshold': 0.61, 'MusicBlastFlameGradient': 0.6,

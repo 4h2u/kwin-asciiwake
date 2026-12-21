@@ -13,7 +13,7 @@ const main = fs.readFileSync(path.join(contents, "ui", "main.qml"), "utf8")
 const start = field.indexOf("    function softMusicLevel(value)")
 const end = field.indexOf("    function fluidPower()", start)
 const radiusStart = field.indexOf("    function musicSearchRadius(")
-const radiusEnd = field.indexOf("    property var musicTextureOut", radiusStart)
+const radiusEnd = field.indexOf("    // Pass the inputs explicitly", radiusStart)
 assert.ok(start >= 0 && end > start && radiusStart >= 0 && radiusEnd > radiusStart)
 
 let now = 1000

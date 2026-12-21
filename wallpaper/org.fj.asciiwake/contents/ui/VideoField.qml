@@ -70,8 +70,6 @@ Item {
     property real musicBlastDrive: 0.0
     property real musicBlastFlameGradient: 0.6
     property bool glow: false
-    property bool halfResolution: true
-    property bool musicTexture: true
     property color musicBlastFlameColor1: "#ff2e05"
     property color musicBlastFlameColor2: "#ffa82e"
     property color musicBlastFlameColor3: "#fff2c7"
@@ -130,8 +128,6 @@ Item {
         // Hidden static fields may have finished loading while not rendering.
         if (visible)
             refreshStaticTextures()
-        if (visible)
-            glyphRenderTexture.scheduleUpdate()
     }
 
     Image {
@@ -404,33 +400,8 @@ Item {
         hideSource: true
     }
 
-    ShaderEffectSource {
-        id: glyphRenderTexture
-        sourceItem: glyphShader
-        width: Math.max(1, root.halfResolution ? Math.ceil(root.width / 2) : root.width)
-        height: Math.max(1, root.halfResolution ? Math.ceil(root.height / 2) : root.height)
-        textureSize: Qt.size(width, height)
-        live: root.halfResolution && (root.playing || root.musicActive || root.canvasDisplacementActive)
-        visible: root.halfResolution
-        hideSource: true
-        smooth: false
-    }
     ShaderEffect {
-        id: upscale
         anchors.fill: parent
-        visible: root.halfResolution
-        property variant glyphTexture: glyphRenderTexture
-        property vector2d sourceSize: Qt.vector2d(glyphRenderTexture.width, glyphRenderTexture.height)
-        vertexShader: "shaders/recolor.vert.qsb"
-        fragmentShader: "shaders/upscale.frag.qsb"
-    }
-    ShaderEffect {
-        id: glyphShader
-        x: root.halfResolution ? -4096 : 0
-        y: 0
-        width: Math.max(1, root.halfResolution ? Math.ceil(root.width / 2) : root.width)
-        height: Math.max(1, root.halfResolution ? Math.ceil(root.height / 2) : root.height)
-        // Off restores the direct full-resolution path without the extra pass.
         // The main wallpaper surface is opaque. Overlay ShaderEffects keep
         // their own existing blending behavior.
         blending: false
@@ -485,7 +456,6 @@ Item {
         property real audioOrigin: root.audioOrigin
         property real musicMode: root.musicMode
         property real musicActive: root.musicActive ? 1.0 : 0.0
-        property real musicTextureActive: root.musicTexture && root.musicActive ? 1.0 : 0.0
         property real musicColorMode: root.musicColorMode
         property real musicGradient: root.musicGradient
         property real musicColorSensitivity: root.musicColorSensitivity

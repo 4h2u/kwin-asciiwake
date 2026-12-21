@@ -152,7 +152,7 @@ for (const prop of ["musicVibrateSpeed", "musicRepelSway", "musicRepelFalloff",
                        prop + " must be bound in both stillBase and videoBase")
 }
 const start = field.indexOf("    function musicSearchRadius(")
-const end = field.indexOf("    property var musicTextureOut", start)
+const end = field.indexOf("    // Pass the inputs explicitly", start)
 const context = { Math, Number }
 vm.createContext(context)
 vm.runInContext(field.slice(start, end), context)
