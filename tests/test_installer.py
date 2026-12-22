@@ -18,7 +18,7 @@ import tempfile
 
 from checks import (  # noqa: E402
     EventTracker, LineBuffer, detect_kwin_version, detect_plasma_version, evaluate,
-    installation_allowed, live_facts, normalize_kwin_version, parse_event,
+    diagnose_failure, installation_allowed, live_facts, normalize_kwin_version, parse_event,
     trusted_binary,
 )
 
@@ -81,6 +81,83 @@ def test_events() -> None:
     assert parse_event("EVENT stage packages") == ("stage", "packages")
     assert parse_event("EVENT package cmake") == ("package", "cmake")
     assert parse_event("EVENT fail pacman refused") == ("fail", "pacman refused")
+
+
+def test_failure_diagnostics_are_actionable_and_safe() -> None:
+    incomplete = EventTracker()
+    assert "without its final success event" in incomplete.finish(0)
+    incomplete.apply("EVENT done")
+    assert incomplete.finish(0).startswith("Finished")
+    cases = {
+        "sudo: a terminal is required to read the password": "./install.sh in a terminal",
+        "Error authenticating: dismissed": "Polkit",
+        "installing x breaks dependency required by y": "pacman -Syu",
+        "unable to lock database": "Close other package managers",
+        "Could not resolve host": "network",
+        "Permission denied": "source-file readability",
+        "No space left on device": "disk is full",
+    }
+    for output, expected in cases.items():
+        tracker = EventTracker()
+        tracker.last_error = output
+        message = tracker.finish(1)
+        assert expected in message, (output, message)
+        assert "Fix this, then retry" in message
+    tracker = EventTracker()
+    tracker.apply("EVENT error Package installation was not authorized. Approve Polkit, then retry.")
+    assert "Approve Polkit" in tracker.finish(126)
+    secret = "hunter2-secret-token"
+    tracker.last_error = f"unknown failure password={secret}"
+    assert secret not in tracker.finish(1)
+    assert diagnose_failure("unrecognized output") == ""
+
+
+def test_pacman_and_privilege_failure_fixtures() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        pacman = root / "pacman"
+        helper = root / "pkexec"
+        helper.write_text("#!/usr/bin/env bash\nprintf 'Error authenticating: dismissed\\n' >&2\nexit 126\n")
+        helper.chmod(0o755)
+        pacman.write_text("#!/usr/bin/env bash\nexit 99\n")
+        pacman.chmod(0o755)
+        command = f"source {ROOT / 'common.sh'}; run_pacman_install {pacman} {helper} cava"
+        done = subprocess.run(["bash", "-c", command], env={**os.environ, "ASCIIWAKE_INSTALLER_UI": "1"},
+                              capture_output=True, text=True)
+        assert done.returncode != 0
+        assert "EVENT error Package installation was not authorized" in done.stdout
+        assert "Polkit" in done.stdout
+        pacman.write_text("#!/usr/bin/env bash\nprintf 'installing x breaks dependency required by y\\n' >&2\nexit 1\n")
+        helper.write_text("#!/usr/bin/env bash\nexec \"$@\"\n")
+        done = subprocess.run(["bash", "-c", command], env={**os.environ, "ASCIIWAKE_INSTALLER_UI": "1"},
+                              capture_output=True, text=True)
+        assert "EVENT error The system has pending or conflicting package upgrades" in done.stdout
+        assert "sudo pacman -Syu" in done.stdout
+    print("pacman/pkexec fixtures emit actionable structured errors OK")
+
+
+def test_wizard_main_message_contains_failure_detail() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp, "fixture.sh")
+        script.write_text(
+            "printf 'Error authenticating: dismissed\\n' >&2\n"
+            "echo 'EVENT error Package installation was not authorized. Approve Polkit and retry.'\n"
+            "exit 126\n")
+        code = """
+from PyQt6.QtCore import QTimer
+w.go_next(); w.go_next(); w.start_install()
+w.process.finished.connect(lambda *_: QTimer.singleShot(50, app.quit))
+QTimer.singleShot(10000, app.quit)
+app.exec()
+assert w.pages.currentIndex() == 3
+assert "Approve Polkit" in w.stage_label.text()
+assert "Fix this, then retry" in w.stage_label.text()
+assert "Approve Polkit" in w.logger.path.read_text()
+print("wizard main label and persistent log contain actionable error OK")
+"""
+        done = run_wizard(code, facts(missing_packages=["cava"]), str(script))
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert "wizard main label" in done.stdout
 
 
 def test_offscreen_blocks_install() -> None:
@@ -340,7 +417,7 @@ def test_markers_services_and_out_of_tree_build() -> None:
     verify_at = install.index('if ! ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"')
     version_at = install.index('printf \'%s\\n\' "$VER" > "$PREFIX/share/kwin-alpha/version"')
     restart_at = install.index('systemctl --user enable asciiwake-bridge.service')
-    assert verify_at < version_at < restart_at
+    assert verify_at < restart_at < version_at
     print("markers/services follow verification and KWin builds out of tree OK")
 
 
@@ -713,6 +790,9 @@ def main() -> int:
     test_unsupported_distro_blocks_with_manual_list()
     test_missing_elevation_blocks_only_when_packages_missing()
     test_events()
+    test_failure_diagnostics_are_actionable_and_safe()
+    test_pacman_and_privilege_failure_fixtures()
+    test_wizard_main_message_contains_failure_detail()
     test_kwin_from_trusted_pacman()
     test_kwin_override_and_lib_fallback()
     test_missing_package_query()

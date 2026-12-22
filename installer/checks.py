@@ -75,13 +75,15 @@ def evaluate(facts: dict) -> list[Check]:
         "This window will not start an install. Install these by hand, then run install.sh: "
         + ", ".join(MANUAL_PACKAGES) + ".",
     ))
-    elevate = bool(facts.get("sudo") or facts.get("doas"))
+    pkexec = bool(facts.get("pkexec"))
+    elevate = bool(facts.get("sudo") or facts.get("doas") or pkexec)
     needs_elevation = pacman and bool(missing) and not root
     rows.append(Check(
         "elevate", "Privilege helper", elevate or not needs_elevation, needs_elevation and not elevate,
-        "sudo or doas is available for the system packages." if elevate
+        ("Polkit (pkexec) is available for GUI authorization; sudo/doas remains available for CLI installs."
+         if pkexec else "sudo or doas is available for the system packages.") if elevate
         else ("No system packages are missing, so no elevation is needed." if not needs_elevation
-              else "Missing packages need sudo or doas. Neither is available, so installation is blocked."),
+              else "Missing packages need pkexec/Polkit for the GUI or sudo/doas for the CLI. None is available."),
     ))
     rows.append(Check(
         "python", "Python 3", bool(facts.get("python")), True,
@@ -163,13 +165,21 @@ class EventTracker:
         self.packages: list[str] = []
         self.stage = "Waiting"
         self.failed = ""
+        self.failure_detail = ""
+        self.last_error = ""
+        self.done = False
 
     def apply(self, line: str) -> None:
         event = parse_event(line)
         if event is None:
             return
         kind, detail = event
-        if kind in ("package", "packages"):
+        if kind == "error":
+            # Structured diagnostics are curated; never copy arbitrary output
+            # or environment values into the main wizard message.
+            self.failure_detail = detail or "The installer reported an unspecified error."
+            self.stage = self.failure_detail
+        elif kind in ("package", "packages"):
             for name in detail.split():
                 if name and name not in self.packages:
                     self.packages.append(name)
@@ -180,6 +190,7 @@ class EventTracker:
         elif kind == "stage":
             self.stage = detail or "working"
         elif kind == "done":
+            self.done = True
             self.stage = "Finished"
         else:
             self.stage = f"{kind}: {detail}".strip(": ")
@@ -190,13 +201,58 @@ class EventTracker:
         return f"Installing {count} {noun}: {', '.join(self.packages)}"
 
     def finish(self, code: int) -> str:
-        if code == 0:
+        if code == 0 and self.done:
             return "Finished. Log out and back in for the patched KWin. KWin was not restarted."
+        if code == 0:
+            return ("Installer exited without its final success event. Do not assume the installation is active; "
+                    "check the log and service status, then retry.")
+        if self.failure_detail:
+            return f"Installation failed (exit {code}): {self.failure_detail} Fix this, then retry. Full output is in the log below."
         where = self.failed or self.stage or "unknown stage"
+        hint = diagnose_failure(self.last_error)
+        if hint:
+            return f"Installation failed (exit {code}): {hint} Fix this, then retry. Full output is in the log below."
         return (
             f"Failed (exit {code}) during {where}. "
-            "Nothing was installed to /usr. You can retry."
+            "Open the log for the failing command, fix that error, then retry."
         )
+
+
+def diagnose_failure(text: str) -> str:
+    """Map known command failures to safe, actionable user-facing advice."""
+    value = (text or "").lower()
+    if not value:
+        return ""
+    if any(token in value for token in (
+            "a terminal is required to read the password", "no password was supplied")):
+        return ("The privilege helper cannot ask for a password without a terminal. "
+                "Run ./install.sh in a terminal, or use the GUI with pkexec/Polkit installed.")
+    if any(token in value for token in (
+            "error authenticating", "authentication failed", "authentication is required",
+            "dismissed", "cancelled", "canceled", "incorrect password", "not authorized")):
+        return ("Package installation was not authorized. In the GUI, approve the Polkit dialog "
+                "and enter the correct password; in a terminal, run ./install.sh so sudo can prompt.")
+    if any(token in value for token in (
+            "breaks dependency", "unresolvable package conflicts", "partial upgrade",
+            "failed to prepare transaction")):
+        return ("The system has pending or conflicting package upgrades. Run sudo pacman -Syu, "
+                "resolve any conflicts, then retry; the installer will not force a partial upgrade.")
+    if any(token in value for token in (
+            "unable to lock database", "failed to init transaction", "lock file")):
+        return "The package database is locked. Close other package managers, then retry."
+    if any(token in value for token in (
+            "could not resolve host", "failed retrieving file", "connection timed out",
+            "temporary failure in name resolution", "network is unreachable")):
+        return "Packages or sources could not be downloaded. Check the network and mirror status, then retry."
+    if any(token in value for token in (
+            "permission denied", "read-only file system", "operation not permitted")):
+        return ("A required file could not be read or written. Check source-file readability and "
+                "write access to ~/.local; the 9p/source tree itself may remain read-only.")
+    if "no space left on device" in value:
+        return "The disk is full. Free space in the home directory and temporary directory, then retry."
+    if "modulenotfounderror" in value or "importerror" in value:
+        return "A required Python module is missing. Reinstall the Python dependencies and check the bridge log."
+    return ""
 
 
 def normalize_kwin_version(raw: str) -> str:
@@ -333,6 +389,7 @@ def live_facts(env=None, trusted=None, run=None, libdirs=None,
         "pacman": bool(pacman),
         "sudo": bool(trusted("sudo")),
         "doas": bool(trusted("doas")),
+        "pkexec": bool(trusted("pkexec")),
         "python": shutil.which("python3") is not None,
         "pyqt": _pyqt_importable() if pyqt is None else bool(pyqt),
         "network": _network_open() if network is None else bool(network),

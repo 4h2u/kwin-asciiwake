@@ -854,9 +854,13 @@ class InstallerWindow(QWidget):
             self.show_page(1)
             return
         script = self.install_script
-        if not script.is_file():
-            self.record("error", f"Installer script is missing: {script}")
-            self.show_page(2)
+        if not script.is_file() or not os.access(script, os.R_OK):
+            self.install_failed = True
+            self.stage_label.setText(
+                f"Cannot start: installer script is missing or unreadable: {script}. "
+                "Restore the checkout/package and its read permissions, then retry.")
+            self.record("error", self.stage_label.text())
+            self.show_page(3)
             return
         self.allowed = True
         self.install_failed = False
@@ -887,6 +891,8 @@ class InstallerWindow(QWidget):
 
     def _consume(self, raw: bytes, buffer: LineBuffer, stream: str) -> None:
         for line in buffer.feed(raw.decode("utf-8", "replace")):
+            if stream == "stderr":
+                self.events.last_error = line
             self.events.apply(line)
             self.stage = self.events.stage
             self.stage_label.setText(self.stage[:180])
@@ -926,7 +932,7 @@ class InstallerWindow(QWidget):
             message += " Check the log for the failing command, package-manager output and free disk space; fix that error, then retry."
         self.logger.write("exit", message)
         self.stage_label.setText(message)
-        if code == 0:
+        if code == 0 and self.events.done:
             self.install_failed = False
             self.events.failed = ""
             self.show_page(4)

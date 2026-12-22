@@ -144,6 +144,10 @@ if [[ -x "$PREFIX/share/kwin-alpha/venv/bin/python" ]] && \
   ok "installed bridge and converter imports"
 else
   bad "installed bridge/converter import failed"
+  if [[ -x "$PREFIX/share/kwin-alpha/venv/bin/python" && -d "$PREFIX/share/kwin-alpha/bridge" ]]; then
+    (cd "$PREFIX/share/kwin-alpha/bridge" && \
+     "$PREFIX/share/kwin-alpha/venv/bin/python" -c 'import asciiwake_bridge, glyph_cells, glyph_png, glyph_atlas, video_convert, grade') || true
+  fi
 fi
 if [[ -x "$PREFIX/bin/asciiwake-settings" && \
       -f "$HOME/.local/share/applications/asciiwake-settings.desktop" ]] && \
@@ -163,6 +167,13 @@ if [[ -f "$unit" ]] && grep -q '^ExecStart=.*/venv/bin/python .*/bridge/asciiwak
   ok "bridge service environment"
 else
   bad "bridge service missing or has invalid Python/AW_VENV wiring"
+fi
+if systemctl --user is-active --quiet asciiwake-bridge.service 2>/dev/null; then
+  ok "bridge service active"
+elif [[ "${ASCIIWAKE_PENDING_MARKER:-0}" == "1" ]]; then
+  ok "bridge service will be started after verification"
+else
+  bad "bridge service is not active; desktop settings/context action cannot reach it"
 fi
 unit="$HOME/.config/systemd/user/asciiwake-kwin-watch.service"
 if [[ -f "$unit" && -x "$PREFIX/bin/asciiwake-load-script.sh" ]] && \

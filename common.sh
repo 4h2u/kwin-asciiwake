@@ -21,7 +21,7 @@ ensure_bridge_python_env() {
   local requirements="$1" pyenv="$2"
   local vpy="$pyenv/bin/python"
   if [[ ! -r "$requirements" ]]; then
-    echo "Python requirements file is missing or unreadable: $requirements" >&2
+    installer_error "Python requirements are missing or unreadable: $requirements. Restore the checkout/package and file read permissions."
     return 1
   fi
   if [[ -x "$vpy" ]] && "$vpy" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
@@ -31,18 +31,18 @@ ensure_bridge_python_env() {
     installer_event "stage python-venv"
     echo "Creating user-local Python environment: $pyenv" >&2
     if ! python3 -m venv --system-site-packages "$pyenv"; then
-      echo "cannot create venv; install python (with venv/ensurepip)" >&2
+      installer_error "Cannot create the Python environment under ~/.local. Install Python venv/ensurepip support and check home-directory permissions/free space."
       return 1
     fi
   fi
   installer_event "stage python-packages"
   echo "Installing Python dependencies into $pyenv (pip)" >&2
   if ! "$vpy" -m pip install --disable-pip-version-check --quiet -r "$requirements"; then
-    echo "could not install dbus-next websockets pillow numpy into $pyenv" >&2
+    installer_error "Python dependencies could not be installed. Check the pip error above, network access and write access to ~/.local, then retry."
     return 1
   fi
   if ! "$vpy" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
-    echo "Python environment is still missing dbus_next, websockets, PIL, or numpy" >&2
+    installer_error "The Python environment still lacks dbus_next, websockets, Pillow or NumPy. Install those dependencies and rerun the installer."
     return 1
   fi
 }
@@ -199,9 +199,20 @@ replace_wallpaper() {
   local source="$1" dest="$2" icon="${3:-}"
   local parent stage backup=""
   parent="$(dirname "$dest")"
-  mkdir -p "$parent"
-  stage="$(mktemp -d "$parent/.asciiwake-new.XXXXXX")"
+  if [[ ! -d "$source" || ! -r "$source" ]]; then
+    echo "ERROR: wallpaper source is missing or unreadable: $source" >&2
+    return 1
+  fi
+  if ! mkdir -p "$parent"; then
+    echo "ERROR: cannot create wallpaper parent $parent; check ~/.local permissions" >&2
+    return 1
+  fi
+  if ! stage="$(mktemp -d "$parent/.asciiwake-new.XXXXXX")"; then
+    echo "ERROR: cannot stage wallpaper under $parent; check permissions and free space" >&2
+    return 1
+  fi
   if ! cp -a "$source/." "$stage/"; then
+    echo "ERROR: could not read/copy wallpaper source $source; check tracked-file modes over 9p" >&2
     rm -rf "$stage"
     return 1
   fi
@@ -224,11 +235,13 @@ replace_wallpaper() {
     backup="$(mktemp -d "$parent/.asciiwake-old.XXXXXX")"
     rmdir "$backup"
     if ! mv "$dest" "$backup"; then
+      echo "ERROR: cannot move existing wallpaper $dest; check ownership and permissions" >&2
       rm -rf "$stage"
       return 1
     fi
   fi
   if ! mv "$stage" "$dest"; then
+    echo "ERROR: cannot activate staged wallpaper at $dest; previous tree will be restored" >&2
     if [[ -n "$backup" && -e "$backup" ]]; then
       mv "$backup" "$dest" || true
     fi
@@ -253,15 +266,14 @@ ensure_cava() {
     if helper="$(elevation_command)"; then
       elevate=("$helper")
     else
-      echo "cava is missing and neither sudo nor doas is available to install it" >&2
+      installer_error "Cava is missing and no privilege helper is available. Install pkexec/Polkit for GUI installs or sudo/doas for CLI installs, then retry."
       return 1
     fi
   fi
   echo "cava is missing; installing it for music reactivity..." >&2
   local pm
   if pm="$(trusted_binary pacman)"; then
-    if ! "${elevate[@]}" "$pm" -S --needed --noconfirm cava; then
-      echo "could not install cava with pacman" >&2
+    if ! run_pacman_install "$pm" "${elevate[0]:-}" cava; then
       return 1
     fi
   elif pm="$(trusted_binary apt-get)"; then
@@ -280,11 +292,11 @@ ensure_cava() {
       return 1
     fi
   else
-    echo "cava is missing and no supported package manager was found; install cava manually" >&2
+    installer_error "Cava is missing and no supported package manager was found. Install Cava with your distribution package manager, then retry."
     return 1
   fi
   if ! command -v cava >/dev/null 2>&1; then
-    echo "cava is still not available after installation" >&2
+    installer_error "Cava is still not executable after package installation. Check the package manager output and PATH, then retry."
     return 1
   fi
 }
@@ -295,6 +307,73 @@ installer_event() {
   if [[ "${ASCIIWAKE_INSTALLER_UI:-0}" == "1" ]]; then
     printf 'EVENT %s\n' "$*"
   fi
+}
+
+installer_error() {
+  local message="$*"
+  installer_event "error $message"
+  printf 'ERROR: %s\n' "$message" >&2
+}
+
+diagnose_command_failure() {
+  local output="$1" step="$2"
+  if grep -Eiq 'a terminal is required to read the password|no password was supplied' <<< "$output"; then
+    installer_error "The privilege helper cannot ask for a password without a terminal. Run ./install.sh in a terminal, or use the GUI with pkexec/Polkit installed."
+  elif grep -Eiq 'error authenticating|authentication failed|dismissed|cancelled|canceled|not authorized' <<< "$output"; then
+    installer_error "Package installation was not authorized. Approve the Polkit dialog or run the CLI installer with a working sudo/doas prompt, then retry."
+  elif grep -Eiq 'breaks dependency|unresolvable package conflicts|partial upgrade|failed to prepare transaction' <<< "$output"; then
+    installer_error "The system has pending or conflicting package upgrades. Run sudo pacman -Syu, resolve conflicts, then retry."
+  elif grep -Eiq 'permission denied|read-only file system|operation not permitted' <<< "$output"; then
+    installer_error "A file operation was denied during $step. Check source readability and write access to ~/.local; builds belong outside the read-only source/9p tree."
+  elif grep -Eiq 'no space left on device' <<< "$output"; then
+    installer_error "The disk is full. Free space in the home and temporary directories, then retry."
+  elif grep -Eiq 'could not resolve host|connection timed out|network is unreachable|failed retrieving file' <<< "$output"; then
+    installer_error "A download failed during $step. Check the network and repository/mirror status, then retry."
+  elif grep -Eiq 'modulenotfounderror|importerror' <<< "$output"; then
+    installer_error "A Python import failed during $step. Check the module name and traceback in the log, reinstall dependencies, then retry."
+  else
+    return 1
+  fi
+}
+
+package_manager_error() {
+  local log="$1"
+  if grep -Eiq 'error authenticating|authentication failed|authentication is required|dismissed|cancelled|canceled|incorrect password|not authorized' "$log"; then
+    installer_error "Package installation was not authorized. Approve the Polkit dialog and enter the correct password, then retry. In a terminal, run ./install.sh so sudo can prompt."
+  elif grep -Eiq 'a terminal is required to read the password|no password was supplied' "$log"; then
+    installer_error "The privilege helper cannot ask for a password without a terminal. Run ./install.sh in a terminal, or use the GUI with pkexec/Polkit installed."
+  elif grep -Eiq 'breaks dependency|unresolvable package conflicts|partial upgrade|failed to prepare transaction' "$log"; then
+    installer_error "The system has pending or conflicting package upgrades. Run sudo pacman -Syu, resolve any conflicts, then retry. The installer will not force a partial upgrade."
+  elif grep -Eiq 'unable to lock database|failed to init transaction|lock file' "$log"; then
+    installer_error "The package database is locked. Close other package managers and wait for them to finish, then retry."
+  elif grep -Eiq 'could not resolve host|failed retrieving file|connection timed out|temporary failure in name resolution|network is unreachable' "$log"; then
+    installer_error "Packages could not be downloaded. Check the network and package mirrors, then retry."
+  else
+    installer_error "The package manager could not install the required packages. Review its output in the log, resolve the reported error, then retry."
+  fi
+}
+
+run_pacman_install() {
+  local pacman_bin="$1" helper="${2:-}"
+  shift 2
+  local log rc=0
+  if ! log="$(mktemp "${TMPDIR:-/tmp}/asciiwake-pacman.XXXXXX")"; then
+    installer_error "Cannot create a temporary package-manager log. Check /tmp permissions and free space."
+    return 1
+  fi
+  if [[ -n "$helper" ]]; then
+    "$helper" "$pacman_bin" -S --needed --noconfirm "$@" 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+  else
+    "$pacman_bin" -S --needed --noconfirm "$@" 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+  fi
+  if [[ "$rc" -ne 0 ]]; then
+    package_manager_error "$log"
+    rm -f "$log"
+    return "$rc"
+  fi
+  rm -f "$log"
 }
 
 # Install all system packages needed for the KWin build, wallpaper runtime and
@@ -324,6 +403,7 @@ ensure_system_dependencies() {
       echo "Install CMake, Ninja, extra-cmake-modules, Git, patchelf, Python 3, Rust, C compiler," >&2
       echo "PipeWire headers, Qt6 WebSockets, Qt6 tools (qdbus6), ImageMagick and Cava" >&2
       echo "with your package manager, then rerun install.sh." >&2
+      installer_error "Required dependencies are missing and automatic installation is unavailable without pacman: ${missing[*]}. Install them manually, then retry."
       return 1
     fi
     return 0
@@ -365,24 +445,11 @@ ensure_system_dependencies() {
     if helper="$(elevation_command)"; then
       elevate=("$helper")
     else
-      echo "missing packages and neither sudo nor doas is available; install them manually" >&2
+      installer_error "Missing packages require authorization, but no pkexec, sudo or doas executable is available. Install a privilege helper or install the listed packages manually."
       return 1
     fi
   fi
-  local pacman_log
-  pacman_log="$(mktemp "${TMPDIR:-/tmp}/asciiwake-pacman.XXXXXX")"
-  if ! "${elevate[@]}" "$pacman_bin" -S --needed --noconfirm "${missing[@]}" 2>&1 | tee "$pacman_log"; then
-    if grep -Eq 'breaks dependency|unresolvable package conflicts|partial upgrade|failed to prepare transaction' "$pacman_log"; then
-      installer_event "fail pacman: pending system upgrades"
-      echo "ERROR: The system package state is outdated or in a partial-upgrade state." >&2
-      echo "The installer will not force an incomplete system upgrade." >&2
-      echo "Run: sudo pacman -Syu (resolve conflicts if asked), then retry." >&2
-    else
-      installer_event "fail pacman"
-      echo "could not install the missing system packages with pacman" >&2
-    fi
-    rm -f "$pacman_log"
+  if ! run_pacman_install "$pacman_bin" "${elevate[0]:-}" "${missing[@]}"; then
     return 1
   fi
-  rm -f "$pacman_log"
 }

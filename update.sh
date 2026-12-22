@@ -185,32 +185,10 @@ if [[ "$need_lib" -eq 0 && "$need_wall" -eq 0 && "$need_bridge" -eq 0 && "$need_
 fi
 
 if [[ "$need_lib" -eq 1 ]]; then
+  # install.sh verifies files, starts services, reloads plasmashell when needed
+  # and commits the revision marker only after those steps succeed. A second
+  # reload here could fail after the marker was already committed.
   "$SOURCE/install.sh"
-  if [[ "$need_shell" -eq 1 ]]; then
-    uid="$(id -u)"
-    run="/run/user/$uid"
-    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$run}"
-    export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
-    if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
-      for name in wayland-0 wayland-1; do
-        if [[ -S "$run/$name" ]]; then
-          export WAYLAND_DISPLAY="$name"
-          break
-        fi
-      done
-    fi
-    if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
-      systemctl --user set-environment WAYLAND_DISPLAY="$WAYLAND_DISPLAY" || true
-      notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly. KWin stays up."
-      sleep 1
-      if ! systemctl --user restart plasma-plasmashell.service; then
-        echo "ERROR: plasmashell reload failed; revision marker was not advanced." >&2
-        exit 1
-      fi
-    else
-      notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper. KWin was not restarted."
-    fi
-  fi
   notify "ASCII Wake library updated" "KWin was not restarted. Log out and back in to load it."
   exit 0
 fi
@@ -225,7 +203,7 @@ if [[ "$need_wall" -eq 1 || "$need_bridge" -eq 1 ]]; then
   fi
 fi
 install_bridge_modules "$SOURCE/wallpaper" "$SHARE/bridge"
-if "$SOURCE/wallpaper/native/build.sh" "$SHARE/bridge/asciiwake-capture" >/dev/null 2>&1; then
+if "$SOURCE/wallpaper/native/build.sh" "$SHARE/bridge/asciiwake-capture"; then
   echo "Native audio capture helper updated; Cava remains the default."
 else
   echo "WARN: native audio capture helper not built; Cava fallback stays." >&2
@@ -285,15 +263,25 @@ fi
 if [[ "$need_outline" -eq 1 || ! -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so" ]]; then
   "$SOURCE/outline/build.sh"
 fi
-systemctl --user enable --now asciiwake-kwin-watch.service 2>/dev/null || true
-systemctl --user daemon-reload || true
+if ! systemctl --user daemon-reload; then
+  installer_error "The user systemd manager is unreachable; updated services were not activated and the revision marker was not advanced."
+  exit 1
+fi
+if ! systemctl --user enable --now asciiwake-kwin-watch.service || ! systemctl --user is-active --quiet asciiwake-kwin-watch.service; then
+  installer_error "The updated KWin script watcher is not active. Check systemctl --user status asciiwake-kwin-watch.service; revision marker was not advanced."
+  exit 1
+fi
 
 uid="$(id -u)"
 run="/run/user/$uid"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$run}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
 if [[ "$need_bridge" -eq 1 ]]; then
-  systemctl --user restart asciiwake-bridge.service 2>/dev/null || true
+  if ! systemctl --user restart asciiwake-bridge.service || ! systemctl --user is-active --quiet asciiwake-bridge.service; then
+    systemctl --user --no-pager --full status asciiwake-bridge.service >&2 || true
+    installer_error "The updated bridge is not active. Check Python imports and the service status above; revision marker was not advanced so the update can be retried."
+    exit 1
+  fi
 fi
 if [[ "$need_effect" -eq 1 ]]; then
   qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect asciiwakeclick >/dev/null 2>&1 || true
@@ -301,7 +289,10 @@ if [[ "$need_effect" -eq 1 ]]; then
 fi
 if [[ "$need_script" -eq 1 ]]; then
   qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript asciiwake-bridge >/dev/null 2>&1 || true
-  "$PREFIX/bin/asciiwake-load-script.sh" >/dev/null 2>&1 || true
+  if ! "$PREFIX/bin/asciiwake-load-script.sh"; then
+    installer_error "The updated KWin cursor script could not be loaded. Check qdbus6 and KWin scripting; revision marker was not advanced."
+    exit 1
+  fi
 fi
 if [[ "$need_shell" -eq 1 ]]; then
   if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
@@ -317,7 +308,7 @@ if [[ "$need_shell" -eq 1 ]]; then
     notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly. KWin stays up."
     sleep 1
     if ! systemctl --user restart plasma-plasmashell.service; then
-      echo "ERROR: plasmashell reload failed; revision marker was not advanced." >&2
+      installer_error "Plasmashell could not be reloaded. Check systemctl --user status plasma-plasmashell.service; revision marker was not advanced."
       exit 1
     fi
   else
