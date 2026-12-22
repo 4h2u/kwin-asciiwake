@@ -141,6 +141,24 @@ qt6_websockets_available() {
   return 1
 }
 
+# GUI children have no controlling terminal for sudo. Prefer the desktop's
+# Polkit askpass path there; command-line installs keep sudo/doas as before.
+elevation_command() {
+  local bin
+  if [[ "${ASCIIWAKE_INSTALLER_UI:-0}" == "1" ]] && bin="$(trusted_binary pkexec)"; then
+    printf '%s\n' "$bin"
+    return 0
+  fi
+  if bin="$(trusted_binary sudo)"; then
+    printf '%s\n' "$bin"
+    return 0
+  elif bin="$(trusted_binary doas)"; then
+    printf '%s\n' "$bin"
+    return 0
+  fi
+  return 1
+}
+
 kwin_alpha_prefix() {
   realpath -m "${KWIN_ASCIIWAKE_PREFIX:-$HOME/.local}"
 }
@@ -231,11 +249,9 @@ ensure_cava() {
   fi
   local elevate=()
   if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
-    local sudo_bin doas_bin
-    if sudo_bin="$(trusted_binary sudo)"; then
-      elevate=("$sudo_bin")
-    elif doas_bin="$(trusted_binary doas)"; then
-      elevate=("$doas_bin")
+    local helper
+    if helper="$(elevation_command)"; then
+      elevate=("$helper")
     else
       echo "cava is missing and neither sudo nor doas is available to install it" >&2
       return 1
@@ -345,11 +361,9 @@ ensure_system_dependencies() {
     return 0
   fi
   if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
-    local sudo_bin doas_bin
-    if sudo_bin="$(trusted_binary sudo)"; then
-      elevate=("$sudo_bin")
-    elif doas_bin="$(trusted_binary doas)"; then
-      elevate=("$doas_bin")
+    local helper
+    if helper="$(elevation_command)"; then
+      elevate=("$helper")
     else
       echo "missing packages and neither sudo nor doas is available; install them manually" >&2
       return 1
