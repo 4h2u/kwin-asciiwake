@@ -191,7 +191,7 @@ class EventTracker:
 
     def finish(self, code: int) -> str:
         if code == 0:
-            return "Finished. Log out and back in. KWin was not restarted."
+            return "Finished. Log out and back in for the patched KWin. KWin was not restarted."
         where = self.failed or self.stage or "unknown stage"
         return (
             f"Failed (exit {code}) during {where}. "

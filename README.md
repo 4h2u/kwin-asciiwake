@@ -184,7 +184,7 @@ Or use the graphical installer:
 
 The installer checks the requirements first, installs missing packages on Arch/EndeavourOS through `pacman` using `sudo` or `doas`, and shows progress, logs and errors in the window. The project itself always stays under `~/.local`.
 
-After installation, log out and back in so the patched KWin loads. If **ASCII Wake** is missing from the wallpaper list, restart plasmashell once. KWin is not restarted automatically.
+After installation, log out and back in so the patched KWin loads. The installer reloads plasmashell when a Wayland session is active, so the wallpaper and desktop context action appear immediately; use `ASCIIWAKE_NO_PLASMA_RESTART=1` to skip that reload. KWin is not restarted automatically.
 
 **Requirements:** Plasma 6 and KWin, plus a user systemd session. Arch and EndeavourOS are tested; other distributions need equivalent packages for CMake/Ninja, Qt6 WebSockets/Tools, Python, ImageMagick, Cava, Rust and PipeWire. `./install.sh --dry-run` shows what is missing without installing anything.
 

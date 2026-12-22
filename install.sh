@@ -342,4 +342,28 @@ else
 fi
 
 installer_event "done"
-echo "OK. Log out and back in so the patched KWin loads. If ASCII Wake is missing from the wallpaper list, restart plasmashell. KWin was not restarted by this script. Updates: kwin-asciiwake-update."
+if [[ "${ASCIIWAKE_NO_PLASMA_RESTART:-0}" != "1" ]]; then
+  uid="$(id -u)"
+  run="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+  wayland="${WAYLAND_DISPLAY:-}"
+  if [[ -z "$wayland" ]]; then
+    for name in wayland-0 wayland-1; do
+      if [[ -S "$run/$name" ]]; then
+        wayland="$name"
+        break
+      fi
+    done
+  fi
+  if [[ -n "$wayland" && -S "$run/$wayland" ]]; then
+    export XDG_RUNTIME_DIR="$run"
+    export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
+    if systemctl --user restart plasma-plasmashell.service; then
+      echo "Plasmashell reloaded; wallpaper QML and desktop context actions are active."
+    else
+      echo "WARN: could not reload plasmashell; log out and back in to load the wallpaper." >&2
+    fi
+  else
+    echo "No active Wayland session; log out and back in to load the wallpaper."
+  fi
+fi
+echo "OK. Log out and back in so the patched KWin loads. KWin was not restarted by this script. Updates: kwin-asciiwake-update."
