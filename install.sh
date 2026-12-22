@@ -75,6 +75,10 @@ if ! VER="$(kwin_version)"; then
   installer_error "KWin/Plasma 6 could not be detected. Install Plasma 6/KWin and ensure kwin_wayland or libkwin.so.6 is readable, then retry."
   exit 1
 fi
+if ! command -v plasmashell >/dev/null 2>&1; then
+  installer_error "KDE Plasma desktop (plasmashell) was not found. Install Plasma 6, then retry."
+  exit 1
+fi
 LIB="$PREFIX/lib/kwin-alpha/libkwin.so.$VER"
 HASHF="$PREFIX/share/kwin-alpha/lib.sha256"
 PLUGIN="$PREFIX/lib/qt6/plugins/kwin/effects/plugins/asciiwakeclick.so"
@@ -390,3 +394,4 @@ CURRENT_STEP="finished"
 trap - ERR
 installer_event "done"
 echo "OK. Log out and back in so the patched KWin loads. KWin was not restarted by this script. Updates: kwin-asciiwake-update."
+echo "Why log out: restarting the Wayland compositor would close open applications, so the patched libkwin is only loaded when KWin starts a new session."

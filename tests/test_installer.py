@@ -437,6 +437,7 @@ def test_markers_services_and_out_of_tree_build() -> None:
     assert 'echo "$VER" > "$MARK"' not in build
     assert 'cmake -S "$SRC" -B "$BUILD"' in build
     assert '-DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE' in build
+    assert 'KDE Plasma desktop (plasmashell) was not found' in install
     assert 'systemctl --user restart plasma-plasmashell.service' in install
     assert 'install_bridge_modules "$ROOT/wallpaper" "$BRIDGE"' in install
     assert 'ASCIIWAKE_PENDING_MARKER' in verify
