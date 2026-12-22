@@ -40,6 +40,8 @@ The same source image as original and in the three main glyph styles (they are m
 
 ### Line art
 
+Background color and Glyph color are fully changeable as you like in the examples i used a pink background and black Kanji glyphs
+
 | Cat line-art preview | Original `cat.gif` |
 |---|---|
 | ![Cat line-art preview](docs/screenshots/style-line-art-cat-pink.gif) | ![Original cat.gif](docs/screenshots/style-line-art-cat.gif) |
