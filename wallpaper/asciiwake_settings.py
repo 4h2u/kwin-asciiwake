@@ -473,6 +473,28 @@ class Backend(QObject):
         repo = Path(__file__).resolve().parent.parent
         return repo if (repo / "install.sh").is_file() else None
 
+    @staticmethod
+    def _runtime_changes(source: Path, old: str, new: str, env: dict) -> bool:
+        """True when old..new contains something other than documentation."""
+        try:
+            result = subprocess.run(
+                ["git", "-C", str(source), "diff", "--name-only", old, new],
+                capture_output=True, text=True, timeout=5, env=env)
+        except (OSError, subprocess.SubprocessError):
+            return True
+        if result.returncode != 0:
+            return True
+        for path in result.stdout.splitlines():
+            path = path.strip()
+            if not path:
+                continue
+            if (path == "README.md" or path == "LICENSE"
+                    or path == "PKGBUILD" or path == "kwin-asciiwake.install"
+                    or path.endswith(".md") or path.startswith("docs/")):
+                continue
+            return True
+        return False
+
     @pyqtSlot()
     def checkUpdates(self) -> None:
         if self.test_mode or self._update_check_started:
@@ -504,18 +526,19 @@ class Backend(QObject):
             valid_base = bool(base) and len(base) >= 7 and all(
                 c in "0123456789abcdef" for c in base.lower())
             if head and valid_base and head != base:
-                self._update_summary = (
-                    f"The installed copy ({base[:7]}) does not match the current "
-                    f"checkout ({head[:7]}). Run the updater to apply the checkout; "
-                    "plasmashell may reload, while a KWin library update waits for "
-                    "the next login."
-                )
-                self._update_available = True
-                try:
-                    self.updateAvailableChanged.emit()
-                except RuntimeError:
-                    pass
-                return
+                if self._runtime_changes(source, base, head, env):
+                    self._update_summary = (
+                        f"The installed copy ({base[:7]}) does not match the current "
+                        f"checkout ({head[:7]}). Run the updater to apply the checkout; "
+                        "plasmashell may reload, while a KWin library update waits for "
+                        "the next login."
+                    )
+                    self._update_available = True
+                    try:
+                        self.updateAvailableChanged.emit()
+                    except RuntimeError:
+                        pass
+                    return
             if subprocess.run(
                     ["git", "-C", str(source), "fetch", "--quiet", "origin"],
                     capture_output=True, timeout=20, env=env).returncode != 0:
@@ -535,6 +558,8 @@ class Backend(QObject):
             ["git", "-C", str(source), "merge-base", "--is-ancestor", upstream, head],
             capture_output=True, timeout=5, env=env).returncode == 0
         if contained:
+            return
+        if not self._runtime_changes(source, base, upstream, env):
             return
         self._update_summary = (
             "A newer upstream ASCII Wake revision is available. The updater may reload "

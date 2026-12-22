@@ -421,6 +421,10 @@ def test_update_ancestry_cases() -> None:
         commit(source, "local ahead")
         ahead = git("rev-parse", "HEAD", cwd=source)
         assert "ASCII Wake update" not in check(ahead), "local ahead is not an upstream update"
+        (seed / "README.md").write_text("documentation only\n")
+        commit(seed, "documentation only")
+        git("push", "-q", "origin", "HEAD:main", cwd=seed)
+        assert "ASCII Wake update" not in check(initial), "docs-only remote commit must stay quiet"
         git("reset", "--hard", initial, cwd=source)
         (seed / "remote.txt").write_text("behind")
         commit(seed, "remote ahead")
@@ -431,6 +435,46 @@ def test_update_ancestry_cases() -> None:
         diverged = git("rev-parse", "HEAD", cwd=source)
         assert "ASCII Wake update" in check(diverged), "diverged work needs an explicit update"
     print("update ancestry handles up-to-date, ahead, behind and diverged OK")
+
+
+def test_settings_runtime_change_filter() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        repo.mkdir()
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=repo, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+        git("init", "-q")
+        git("config", "user.email", "audit@example.invalid")
+        git("config", "user.name", "audit")
+        (repo / "README.md").write_text("docs\n")
+        (repo / "runtime.sh").write_text("one\n")
+        git("add", ".")
+        git("commit", "-qm", "initial")
+        initial = git("rev-parse", "HEAD")
+        (repo / "README.md").write_text("more docs\n")
+        git("add", "README.md")
+        git("commit", "-qm", "docs")
+        docs = git("rev-parse", "HEAD")
+        (repo / "runtime.sh").write_text("two\n")
+        git("add", "runtime.sh")
+        git("commit", "-qm", "runtime")
+        runtime = git("rev-parse", "HEAD")
+        code = f"""
+import os, sys
+sys.path.insert(0, {str(ROOT / 'wallpaper')!r})
+from asciiwake_settings import Backend
+source = __import__('pathlib').Path({str(repo)!r})
+env = os.environ.copy()
+assert not Backend._runtime_changes(source, {initial!r}, {docs!r}, env)
+assert Backend._runtime_changes(source, {docs!r}, {runtime!r}, env)
+print('runtime filter OK')
+"""
+        done = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
+                              capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr + done.stdout
+    assert "runtime filter" in done.stdout
 
 
 def test_resize_manual_drag() -> None:
@@ -559,6 +603,7 @@ def main() -> int:
     test_markers_services_and_out_of_tree_build()
     test_settings_failed_update_is_logged_and_visible()
     test_update_ancestry_cases()
+    test_settings_runtime_change_filter()
     test_resize_manual_drag()
     test_shell_syntax()
     print("installer requirements, wizard navigation/process/retry and shell syntax OK")

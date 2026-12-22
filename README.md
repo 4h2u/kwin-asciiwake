@@ -198,6 +198,8 @@ The update timer checks for new commits and KWin version changes. Deleted or mod
 
 When the settings window opens, it also checks the installed checkout revision and the current checkout. If an update is available, a dialog offers **Later** and **Update now**. Wallpaper changes reload plasmashell; a KWin library update takes effect after the next login. KWin itself is never restarted by the updater.
 
+Documentation-only commits (README, `*.md`, `docs/`, license files) do not trigger an update popup or timer notification.
+
 ## 🌸 Why user-local?
 
 The login greeter uses the system KWin library and effect plugins from `/usr`. Putting the patched library there can leave the greeter black, so ASCII Wake installs only under `~/.local` and uses a user systemd drop-in for the session. On a KWin update, the launcher automatically falls back to the system library instead of loading an incompatible patch.

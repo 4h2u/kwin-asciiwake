@@ -52,6 +52,13 @@ notify() {
   echo "$1: $2"
 }
 
+is_runtime_path() {
+  case "$1" in
+    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md|docs/*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
 VER="$(kwin_version)"
 MARK="$(cat "$SHARE/version" 2>/dev/null || true)"
 REV="$(cat "$SHARE/rev" 2>/dev/null || true)"
@@ -87,6 +94,20 @@ if [[ "$git_ok" -eq 1 ]]; then
     # false positives for local-ahead checkouts while preserving diverged work.
     if ! git -C "$SOURCE" merge-base --is-ancestor "$upstream" "$head"; then
       behind=1
+      # Documentation-only commits do not change the installed runtime.
+      if changed_files="$(git -C "$SOURCE" diff --name-only "$base" "$upstream" 2>/dev/null)"; then
+        runtime_changed=0
+        while IFS= read -r path; do
+          [[ -n "$path" ]] || continue
+          if is_runtime_path "$path"; then
+            runtime_changed=1
+            break
+          fi
+        done <<< "$changed_files"
+        if [[ "$runtime_changed" -eq 0 ]]; then
+          behind=0
+        fi
+      fi
     fi
   fi
 fi
@@ -150,7 +171,7 @@ for f in "${changed[@]}"; do
       need_wall=1; need_outline=1 ;;
     update.sh|check-update.sh)
       install -Dm755 "$SOURCE/$f" "$SHARE/$f" ;;
-    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md)
+    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md|docs/*)
       ;;
     "") ;;
     *) need_lib=1 ;;
