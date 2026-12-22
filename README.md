@@ -40,7 +40,7 @@ The same source image as original and in the three main glyph styles (they are m
 
 ### Line art
 
-Background color and Glyph color are fully changeable as you like in the examples i used a pink background and black Kanji glyphs
+Background color and Glyph color are fully changeable as you like in the examples i used a pink background and black Kanji glyphs. Something nice about this is that you can easily upscale random gifs you have without them looking not sharp, which is the usual problem when you want to upsacle something
 
 | Cat line-art preview | Original `cat.gif` |
 |---|---|
