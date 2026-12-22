@@ -56,6 +56,8 @@ Background color and Glyph color are fully changeable as you like in the example
 
 ### Partial conversion preview
 
+There are multiple styles you can pick one in the preview picture here i used the scattered style which is also set as default, the real photo share is alo configureable here it's 30% 
+
 ![Partial conversion with Shattered style](docs/screenshots/partial-shattered.jpg)
 
 **Partial (photo + ASCII)** mixes the unchanged photo with the rendered ASCII image. Both the real-photo share and the partial style are configurable.
