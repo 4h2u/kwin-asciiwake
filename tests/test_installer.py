@@ -8,6 +8,7 @@ import subprocess
 import sys
 import stat
 import shutil
+import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -333,7 +334,7 @@ def test_markers_services_and_out_of_tree_build() -> None:
     assert 'cmake -S "$SRC" -B "$BUILD"' in build
     assert '-DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE' in build
     assert 'systemctl --user restart plasma-plasmashell.service' in install
-    assert 'bridge_guard.py' in install
+    assert 'install_bridge_modules "$ROOT/wallpaper" "$BRIDGE"' in install
     assert 'ASCIIWAKE_PENDING_MARKER' in verify
     assert 'ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"' in install
     verify_at = install.index('if ! ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"')
@@ -341,6 +342,111 @@ def test_markers_services_and_out_of_tree_build() -> None:
     restart_at = install.index('systemctl --user enable asciiwake-bridge.service')
     assert verify_at < version_at < restart_at
     print("markers/services follow verification and KWin builds out of tree OK")
+
+
+def local_python_modules() -> set[str]:
+    """Resolve imports between shipped wallpaper modules, including functions."""
+    source = ROOT / "wallpaper"
+    modules = {path.stem for path in source.glob("*.py") if not path.name.startswith("test_")}
+    required = {"asciiwake_bridge", "bridge_guard"}
+    pending = ["asciiwake_bridge", "glyph_cells", "glyph_png", "glyph_atlas", "video_convert", "grade"]
+    while pending:
+        name = pending.pop()
+        tree = ast.parse((source / f"{name}.py").read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            imported = []
+            if isinstance(node, ast.Import):
+                imported = [entry.name.split(".")[0] for entry in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported = [node.module.split(".")[0]]
+            for entry in imported:
+                if entry in modules and entry not in required:
+                    required.add(entry)
+                    pending.append(entry)
+    return required
+
+
+def test_runtime_payload_manifest_and_package() -> None:
+    # Parse the shell array without sourcing or executing the shell script.
+    manifest = set((ROOT / "common.sh").read_text().split(
+        "ASCIIWAKE_BRIDGE_MODULES=(", 1)[1].split(")", 1)[0].split())
+    expected = {f"{name}.py" for name in local_python_modules()}
+    expected |= {"glyph_cells.py", "glyph_png.py", "glyph_atlas.py", "video_convert.py", "grade.py"}
+    assert manifest == expected, (manifest, expected)
+    for name in ("install.sh", "update.sh"):
+        text = (ROOT / name).read_text()
+        assert "install_bridge_modules " in text
+        assert "ensure_bridge_python_env " in text
+    package = (ROOT / "PKGBUILD").read_text()
+    for name in expected | {"asciiwake_settings.py", "asciiwake-bridge.js", "asciiwake-load-script.sh"}:
+        assert f'wallpaper/{name}"' in package, name
+    for name in ("requirements.txt", "wallpaper/native"):
+        assert name in package
+    assert "|requirements.txt|" in (ROOT / "update.sh").read_text()
+    print("shared runtime payload covers import graph, helpers and package OK")
+
+
+def test_verify_detects_missing_runtime_files() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        prefix = home / ".local"
+        share = prefix / "share/kwin-alpha"
+        bridge = share / "bridge"
+        wall = prefix / "share/plasma/wallpapers/org.fj.asciiwake"
+        for directory in (bridge, wall, prefix / "bin", home / ".config/systemd/user"):
+            directory.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(ROOT / "wallpaper/org.fj.asciiwake", wall, dirs_exist_ok=True)
+        for module in (ROOT / "common.sh").read_text().split(
+                "ASCIIWAKE_BRIDGE_MODULES=(", 1)[1].split(")", 1)[0].split():
+            shutil.copy(ROOT / "wallpaper" / module, bridge / module)
+        (bridge / "asciiwake-capture").write_text("fixture")
+        (bridge / "asciiwake-capture").chmod(0o755)
+        for name in ("kwin-alpha-launch", "asciiwake-installer", "asciiwake-settings",
+                     "asciiwake-load-script.sh", "kwin-asciiwake-update", "deskclear", "akzent", "darkwater"):
+            (prefix / "bin" / name).write_text("fixture")
+            (prefix / "bin" / name).chmod(0o755)
+        (share / "update.sh").write_text("fixture"); (share / "update.sh").chmod(0o755)
+        (share / "check-update.sh").write_text("fixture"); (share / "check-update.sh").chmod(0o755)
+        (share / "common.sh").write_text("fixture")
+        for path in (home / ".local/share/applications", home / ".local/share/kwin/scripts",
+                     home / ".local/share/icons/hicolor/256x256/apps"):
+            path.mkdir(parents=True, exist_ok=True)
+        for name in ("asciiwake-settings.desktop", "asciiwake-installer.desktop", "deskclear.desktop", "akzent.desktop"):
+            (home / ".local/share/applications" / name).write_text("Exec=asciiwake-settings\n")
+        (home / ".local/share/kwin/scripts/asciiwake-bridge.js").write_text("fixture")
+        (home / ".local/share/icons/hicolor/256x256/apps/asciiwake-settings.png").write_text("fixture")
+        vpy = share / "venv/bin/python"
+        vpy.parent.mkdir(parents=True)
+        vpy.write_text("#!/usr/bin/env bash\nexit 0\n"); vpy.chmod(0o755)
+        env = os.environ.copy(); env["HOME"] = str(home)
+        done = subprocess.run([str(ROOT / "verify.sh")], env=env, capture_output=True, text=True)
+        assert done.returncode != 0
+        assert "Bridge modules" in done.stdout and "installed bridge and converter imports" in done.stdout
+        (wall / "contents/ui/shaders/recolor.vert.qsb").unlink()
+        done = subprocess.run([str(ROOT / "verify.sh")], env=env, capture_output=True, text=True)
+        assert "wallpaper resource missing or unreadable: contents/ui/shaders/recolor.vert.qsb" in done.stdout
+        (bridge / "glyph_fit.py").unlink()
+        done = subprocess.run([str(ROOT / "verify.sh")], env=env, capture_output=True, text=True)
+        assert "bridge module missing or unreadable: glyph_fit.py" in done.stdout
+    print("verify rejects missing shader and imported bridge module OK")
+
+
+def test_shared_python_env_helper_under_nounset() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        requirements = root / "requirements.txt"
+        requirements.write_text("fixture\n")
+        vpy = root / "venv/bin/python"
+        vpy.parent.mkdir(parents=True)
+        vpy.write_text("#!/usr/bin/env bash\nexit 0\n")
+        vpy.chmod(0o755)
+        command = (
+            f"source {ROOT / 'common.sh'}; "
+            f"ensure_bridge_python_env {requirements} {root / 'venv'}")
+        done = subprocess.run(["bash", "-euo", "pipefail", "-c", command],
+                              capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+    print("shared Python environment helper is safe with set -u OK")
 
 
 def test_settings_failed_update_is_logged_and_visible() -> None:
@@ -592,6 +698,13 @@ def test_shell_syntax() -> None:
         subprocess.run(["bash", "-n", str(ROOT / name)], check=True)
 
 
+def test_tracked_files_are_readable_by_other_users() -> None:
+    tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
+    unreadable = [name for name in tracked if stat.S_IMODE((ROOT / name).stat().st_mode) & 0o044 != 0o044]
+    assert not unreadable, unreadable
+    print("all tracked files remain readable through 9p/other-user mounts OK")
+
+
 def main() -> int:
     test_ready()
     test_root_blocks()
@@ -613,11 +726,15 @@ def main() -> int:
     test_close_terminates_process_group()
     test_wallpaper_copy_failure_keeps_live_tree()
     test_markers_services_and_out_of_tree_build()
+    test_runtime_payload_manifest_and_package()
+    test_verify_detects_missing_runtime_files()
+    test_shared_python_env_helper_under_nounset()
     test_settings_failed_update_is_logged_and_visible()
     test_update_ancestry_cases()
     test_settings_runtime_change_filter()
     test_resize_manual_drag()
     test_shell_syntax()
+    test_tracked_files_are_readable_by_other_users()
     print("installer requirements, wizard navigation/process/retry and shell syntax OK")
     return 0
 

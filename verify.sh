@@ -73,17 +73,30 @@ done
 shopt -u nullglob
 if [[ "$usr_live" -eq 0 ]]; then ok "no effect plugin under /usr"; else fail=1; fi
 wall="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/metadata.json"
+wall_root="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake"
 if [[ -f "$wall" ]] && grep -q 'org.fj.asciiwake' "$wall"; then
   ok "wallpaper plugin org.fj.asciiwake"
 else
   bad "wallpaper plugin missing: $wall"
 fi
-wall_main="$HOME/.local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/main.qml"
+wall_main="$wall_root/contents/ui/main.qml"
 if [[ -f "$wall_main" ]] && grep -q 'contextualActions' "$wall_main"; then
   ok "desktop context-menu action (ASCII Wake Settings)"
 else
   bad "desktop context-menu action missing from main.qml: $wall_main"
 fi
+# These are the tracked runtime resources, not generated conversion caches.
+# Check every file so a missing QML component, font or QSB cannot pass verify.
+resource_fail=0
+while IFS= read -r resource; do
+  if [[ -f "$wall_root/$resource" && -r "$wall_root/$resource" ]]; then
+    continue
+  fi
+  bad "wallpaper resource missing or unreadable: $resource"
+  resource_fail=1
+done < <(cd "$ROOT/wallpaper/org.fj.asciiwake" && find . -type f \
+  ! -name README.md -printf '%P\n' | sort)
+if [[ "$resource_fail" -eq 0 ]]; then ok "wallpaper QML, shaders, fonts and images"; fi
 if [[ -f "$HOME/.local/share/icons/hicolor/256x256/apps/asciiwake-settings.png" ]]; then
   ok "ASCII Wake Settings icon"
 else
@@ -104,11 +117,20 @@ if [[ -x "$PREFIX/bin/akzent" && -x "$PREFIX/bin/darkwater" && -f "$HOME/.local/
 else
   bad "Akzent accent tool missing"
 fi
-if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]] && \
-   [[ -f "$PREFIX/share/kwin-alpha/bridge/bridge_guard.py" ]]; then
-  ok "Bridge"
+bridge_ok=1
+for module in "${ASCIIWAKE_BRIDGE_MODULES[@]}"; do
+  if [[ ! -f "$PREFIX/share/kwin-alpha/bridge/$module" || ! -r "$PREFIX/share/kwin-alpha/bridge/$module" ]]; then
+    bad "bridge module missing or unreadable: $module"
+    bridge_ok=0
+  fi
+done
+if [[ "$bridge_ok" -eq 1 ]]; then ok "Bridge modules"; fi
+if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake-capture" ]]; then
+  ok "native audio capture helper"
+elif command -v cava >/dev/null 2>&1; then
+  echo "  WARN native audio capture helper missing; Cava fallback is available"
 else
-  bad "bridge or bridge_guard.py missing"
+  bad "native audio capture helper and Cava fallback are missing"
 fi
 if [[ -x "$PREFIX/share/kwin-alpha/venv/bin/python" ]] && \
    "$PREFIX/share/kwin-alpha/venv/bin/python" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
@@ -116,10 +138,45 @@ if [[ -x "$PREFIX/share/kwin-alpha/venv/bin/python" ]] && \
 else
   bad "Python bridge env missing dependencies"
 fi
+if [[ -x "$PREFIX/share/kwin-alpha/venv/bin/python" ]] && \
+   (cd "$PREFIX/share/kwin-alpha/bridge" && \
+    "$PREFIX/share/kwin-alpha/venv/bin/python" -c 'import asciiwake_bridge, glyph_cells, glyph_png, glyph_atlas, video_convert, grade' >/dev/null 2>&1); then
+  ok "installed bridge and converter imports"
+else
+  bad "installed bridge/converter import failed"
+fi
+if [[ -x "$PREFIX/bin/asciiwake-settings" && \
+      -f "$HOME/.local/share/applications/asciiwake-settings.desktop" ]] && \
+   grep -q '^Exec=asciiwake-settings$' "$HOME/.local/share/applications/asciiwake-settings.desktop"; then
+  ok "ASCII Wake Settings launcher"
+else
+  bad "ASCII Wake Settings executable or desktop entry missing"
+fi
 if [[ -f "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js" ]]; then
   ok "KWin script"
 else
   bad "KWin script missing"
+fi
+unit="$HOME/.config/systemd/user/asciiwake-bridge.service"
+if [[ -f "$unit" ]] && grep -q '^ExecStart=.*/venv/bin/python .*/bridge/asciiwake_bridge.py$' "$unit" && \
+   grep -q '^Environment=AW_VENV=.*/venv/bin/python$' "$unit"; then
+  ok "bridge service environment"
+else
+  bad "bridge service missing or has invalid Python/AW_VENV wiring"
+fi
+unit="$HOME/.config/systemd/user/asciiwake-kwin-watch.service"
+if [[ -f "$unit" && -x "$PREFIX/bin/asciiwake-load-script.sh" ]] && \
+   grep -q '^ExecStart=.*/bin/asciiwake-load-script.sh --watch$' "$unit"; then
+  ok "KWin script watcher service"
+else
+  bad "KWin script watcher service or loader missing"
+fi
+if [[ -f "$HOME/.config/systemd/user/kwin-alpha-check.service" && \
+      -f "$HOME/.config/systemd/user/kwin-alpha-check.timer" && \
+      -x "$PREFIX/share/kwin-alpha/check-update.sh" ]]; then
+  ok "update check service and timer"
+else
+  bad "update check service, timer or helper missing"
 fi
 if [[ -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/winborder43.so" ]]; then
   ok "Window outline effect"

@@ -159,7 +159,7 @@ for f in "${changed[@]}"; do
       need_wall=1; need_shell=1 ;;
     effect/package/*)
       need_wall=1; need_effect=1 ;;
-    wallpaper/*.py|wallpaper/asciiwake-bridge.js|wallpaper/asciiwake-load-script.sh)
+    wallpaper/*.py|wallpaper/asciiwake-bridge.js|wallpaper/asciiwake-load-script.sh|requirements.txt|installer/*|asciiwake-installer)
       need_wall=1; need_bridge=1
       [[ "$f" == *.js ]] && need_script=1
       ;;
@@ -178,7 +178,7 @@ for f in "${changed[@]}"; do
   esac
 done
 
-if [[ "$need_lib" -eq 0 && "$need_wall" -eq 0 ]]; then
+if [[ "$need_lib" -eq 0 && "$need_wall" -eq 0 && "$need_bridge" -eq 0 && "$need_outline" -eq 0 ]]; then
   printf '%s\n' "$head" > "$SHARE/rev"
   echo "up to date $head"
   exit 0
@@ -203,7 +203,10 @@ if [[ "$need_lib" -eq 1 ]]; then
       systemctl --user set-environment WAYLAND_DISPLAY="$WAYLAND_DISPLAY" || true
       notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly. KWin stays up."
       sleep 1
-      systemctl --user restart plasma-plasmashell.service
+      if ! systemctl --user restart plasma-plasmashell.service; then
+        echo "ERROR: plasmashell reload failed; revision marker was not advanced." >&2
+        exit 1
+      fi
     else
       notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper. KWin was not restarted."
     fi
@@ -215,26 +218,18 @@ fi
 # Wallpaper, script, or effect QML only. The running compositor stays.
 if [[ "$need_wall" -eq 1 || "$need_bridge" -eq 1 ]]; then
   ensure_system_dependencies || exit 1
+  ensure_bridge_python_env "$SOURCE/requirements.txt" "$SHARE/venv"
   if ! ensure_cava; then
     echo "cava is required for music reactivity; install it and run the update again" >&2
     exit 1
   fi
 fi
-install -Dm755 "$SOURCE/wallpaper/asciiwake_bridge.py" "$SHARE/bridge/asciiwake_bridge.py"
-install -Dm755 "$SOURCE/wallpaper/bridge_guard.py" "$SHARE/bridge/bridge_guard.py"
+install_bridge_modules "$SOURCE/wallpaper" "$SHARE/bridge"
 if "$SOURCE/wallpaper/native/build.sh" "$SHARE/bridge/asciiwake-capture" >/dev/null 2>&1; then
   echo "Native audio capture helper updated; Cava remains the default."
 else
   echo "WARN: native audio capture helper not built; Cava fallback stays." >&2
 fi
-install -Dm755 "$SOURCE/wallpaper/glyph_cells.py" "$SHARE/bridge/glyph_cells.py"
-install -Dm755 "$SOURCE/wallpaper/glyph_png.py" "$SHARE/bridge/glyph_png.py"
-install -Dm755 "$SOURCE/wallpaper/glyph_atlas.py" "$SHARE/bridge/glyph_atlas.py"
-install -Dm755 "$SOURCE/wallpaper/glyph_edges.py" "$SHARE/bridge/glyph_edges.py"
-install -Dm755 "$SOURCE/wallpaper/glyph_fit.py" "$SHARE/bridge/glyph_fit.py"
-install -Dm755 "$SOURCE/wallpaper/glyph_sets.py" "$SHARE/bridge/glyph_sets.py"
-install -Dm755 "$SOURCE/wallpaper/glyph_random.py" "$SHARE/bridge/glyph_random.py"
-install -Dm755 "$SOURCE/wallpaper/video_convert.py" "$SHARE/bridge/video_convert.py"
 install -Dm755 "$SOURCE/wallpaper/asciiwake_settings.py" "$PREFIX/bin/asciiwake-settings"
 install -Dm755 "$SOURCE/asciiwake-installer" "$PREFIX/bin/asciiwake-installer"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-settings.desktop" "$HOME/.local/share/applications/asciiwake-settings.desktop"
@@ -249,9 +244,23 @@ install -Dm755 "$SOURCE/accent/darkwater" "$PREFIX/bin/darkwater"
 install -Dm644 "$SOURCE/accent/akzent.desktop" "$HOME/.local/share/applications/akzent.desktop"
 mkdir -p "$HOME/.local/share/akzent"
 cp -a "$SOURCE/accent/templates/." "$HOME/.local/share/akzent/"
-install -Dm755 "$SOURCE/wallpaper/grade.py" "$SHARE/bridge/grade.py"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$SOURCE/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
+cat > "$HOME/.config/systemd/user/asciiwake-bridge.service" <<EOF
+[Unit]
+Description=ASCII Wake cursor bridge
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=$SHARE/venv/bin/python $SHARE/bridge/asciiwake_bridge.py
+Environment=AW_VENV=$SHARE/venv/bin/python
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
 cat > "$HOME/.config/systemd/user/asciiwake-kwin-watch.service" <<EOF
 [Unit]
 Description=Keep ASCII Wake KWin cursor script loaded
@@ -277,6 +286,7 @@ if [[ "$need_outline" -eq 1 || ! -f "$PREFIX/lib/qt6/plugins/kwin/effects/plugin
   "$SOURCE/outline/build.sh"
 fi
 systemctl --user enable --now asciiwake-kwin-watch.service 2>/dev/null || true
+systemctl --user daemon-reload || true
 
 uid="$(id -u)"
 run="/run/user/$uid"
@@ -306,7 +316,10 @@ if [[ "$need_shell" -eq 1 ]]; then
     systemctl --user set-environment WAYLAND_DISPLAY="$WAYLAND_DISPLAY" || true
     notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly. KWin stays up."
     sleep 1
-    systemctl --user restart plasma-plasmashell.service
+    if ! systemctl --user restart plasma-plasmashell.service; then
+      echo "ERROR: plasmashell reload failed; revision marker was not advanced." >&2
+      exit 1
+    fi
   else
     notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper. KWin was not restarted."
   fi

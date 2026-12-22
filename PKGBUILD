@@ -24,16 +24,17 @@ package() {
   local dest="$pkgdir/usr/share/kwin-asciiwake"
   install -d "$dest/effect" "$dest/systemd" "$pkgdir/usr/bin"
   local f
-  for f in common.sh build.sh install.sh uninstall.sh verify.sh check-update.sh update.sh kwin-alpha-launch asciiwake-installer patch.diff; do
+  for f in common.sh build.sh install.sh uninstall.sh verify.sh check-update.sh update.sh kwin-alpha-launch asciiwake-installer patch.diff requirements.txt; do
     install -Dm755 "$startdir/$f" "$dest/$f"
   done
-  chmod 644 "$dest/common.sh" "$dest/patch.diff"
+  chmod 644 "$dest/common.sh" "$dest/patch.diff" "$dest/requirements.txt"
   cp -a "$startdir/effect/CMakeLists.txt" "$startdir/effect/metadata.json" "$dest/effect/"
   cp -a "$startdir/effect/src" "$dest/effect/src"
   cp -a "$startdir/effect/package" "$dest/effect/package"
   cp -a "$startdir/systemd/." "$dest/systemd/"
   mkdir -p "$dest/wallpaper"
-  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_atlas.py" "$startdir/wallpaper/glyph_edges.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/glyph_sets.py" "$startdir/wallpaper/glyph_random.py" "$startdir/wallpaper/video_convert.py" "$startdir/wallpaper/asciiwake_settings.py" "$startdir/wallpaper/asciiwake-settings.desktop" "$startdir/wallpaper/grade.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$startdir/wallpaper/asciiwake-settings-icon.png" "$dest/wallpaper/"
+  cp -a "$startdir/wallpaper/asciiwake_bridge.py" "$startdir/wallpaper/bridge_guard.py" "$startdir/wallpaper/glyph_cells.py" "$startdir/wallpaper/glyph_png.py" "$startdir/wallpaper/glyph_atlas.py" "$startdir/wallpaper/glyph_edges.py" "$startdir/wallpaper/glyph_fit.py" "$startdir/wallpaper/glyph_sets.py" "$startdir/wallpaper/glyph_random.py" "$startdir/wallpaper/video_convert.py" "$startdir/wallpaper/asciiwake_settings.py" "$startdir/wallpaper/asciiwake-settings.desktop" "$startdir/wallpaper/grade.py" "$startdir/wallpaper/asciiwake-bridge.js" "$startdir/wallpaper/asciiwake-load-script.sh" "$startdir/wallpaper/asciiwake-settings-icon.png" "$dest/wallpaper/"
+  cp -a "$startdir/wallpaper/native" "$dest/wallpaper/native"
   cp -a "$startdir/wallpaper/org.fj.asciiwake" "$dest/wallpaper/"
   cp -a "$startdir/deskclear" "$dest/deskclear"
   cp -a "$startdir/accent" "$dest/accent"

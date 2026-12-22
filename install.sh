@@ -138,31 +138,7 @@ fi
 # converters share this venv; no packages are installed into /usr.
 PYENV="$PREFIX/share/kwin-alpha/venv"
 VPY="$PYENV/bin/python"
-ensure_python_env() {
-  if [[ -x "$VPY" ]] && "$VPY" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
-    return 0
-  fi
-  if [[ ! -x "$VPY" ]]; then
-    installer_event "stage python-venv"
-    echo "Creating user-local Python environment: $PYENV" >&2
-    if ! python3 -m venv --system-site-packages "$PYENV"; then
-      echo "cannot create venv; install python (with venv/ensurepip)" >&2
-      exit 1
-    fi
-  fi
-  installer_event "stage python-packages"
-  echo "Installing Python dependencies into $PYENV (pip)" >&2
-  if ! "$VPY" -m pip install --disable-pip-version-check --quiet \
-      -r "$ROOT/requirements.txt"; then
-    echo "could not install dbus-next websockets pillow numpy into $PYENV" >&2
-    exit 1
-  fi
-  if ! "$VPY" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
-    echo "Python environment is still missing dbus_next, websockets, PIL, or numpy" >&2
-    exit 1
-  fi
-}
-ensure_python_env
+ensure_bridge_python_env "$ROOT/requirements.txt" "$PYENV"
 if ! ensure_cava; then
   echo "cava is required for music reactivity; install it and re-run install.sh" >&2
   exit 1
@@ -225,21 +201,12 @@ if ! replace_wallpaper "$ROOT/wallpaper/org.fj.asciiwake" "$WALL" "$ROOT/wallpap
   echo "ERROR: wallpaper replacement failed; the previous tree was preserved." >&2
   exit 1
 fi
-install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.py"
-install -Dm755 "$ROOT/wallpaper/bridge_guard.py" "$BRIDGE/bridge_guard.py"
+install_bridge_modules "$ROOT/wallpaper" "$BRIDGE"
 if "$ROOT/wallpaper/native/build.sh" "$BRIDGE/asciiwake-capture" >/dev/null 2>&1; then
   echo "Native audio capture helper installed; Cava remains the default."
 else
   echo "WARN: native audio capture helper not built (missing rustc/cc/PipeWire headers); Cava fallback stays." >&2
 fi
-install -Dm755 "$ROOT/wallpaper/glyph_cells.py" "$BRIDGE/glyph_cells.py"
-install -Dm755 "$ROOT/wallpaper/glyph_png.py" "$BRIDGE/glyph_png.py"
-install -Dm755 "$ROOT/wallpaper/glyph_atlas.py" "$BRIDGE/glyph_atlas.py"
-install -Dm755 "$ROOT/wallpaper/glyph_edges.py" "$BRIDGE/glyph_edges.py"
-install -Dm755 "$ROOT/wallpaper/glyph_fit.py" "$BRIDGE/glyph_fit.py"
-install -Dm755 "$ROOT/wallpaper/glyph_sets.py" "$BRIDGE/glyph_sets.py"
-install -Dm755 "$ROOT/wallpaper/glyph_random.py" "$BRIDGE/glyph_random.py"
-install -Dm755 "$ROOT/wallpaper/video_convert.py" "$BRIDGE/video_convert.py"
 install -Dm755 "$ROOT/wallpaper/asciiwake_settings.py" "$PREFIX/bin/asciiwake-settings"
 install -Dm644 "$ROOT/wallpaper/asciiwake-settings.desktop" "$HOME/.local/share/applications/asciiwake-settings.desktop"
 install -Dm644 "$ROOT/wallpaper/asciiwake-settings-icon.png" "$HOME/.local/share/icons/hicolor/256x256/apps/asciiwake-settings.png"
@@ -252,7 +219,6 @@ install -Dm755 "$ROOT/accent/darkwater" "$PREFIX/bin/darkwater"
 install -Dm644 "$ROOT/accent/akzent.desktop" "$HOME/.local/share/applications/akzent.desktop"
 mkdir -p "$HOME/.local/share/akzent"
 cp -a "$ROOT/accent/templates/." "$HOME/.local/share/akzent/"
-install -Dm755 "$ROOT/wallpaper/grade.py" "$BRIDGE/grade.py"
 install -Dm644 "$ROOT/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$ROOT/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
 cat > "$UNIT_D/asciiwake-bridge.service" <<EOF

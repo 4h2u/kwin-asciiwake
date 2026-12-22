@@ -2,6 +2,51 @@
 # Shared paths. Source this file, do not run it.
 # The greeter loads libkwin and effect plugins from /usr. Nothing may land there.
 
+# Keep the runtime payload in one list. install.sh, update.sh and verify.sh all
+# source this file; adding a converter must not silently fix only one of them.
+ASCIIWAKE_BRIDGE_MODULES=(
+  asciiwake_bridge.py bridge_guard.py grade.py
+  glyph_atlas.py glyph_cells.py glyph_edges.py glyph_fit.py glyph_png.py
+  glyph_random.py glyph_sets.py video_convert.py
+)
+
+install_bridge_modules() {
+  local source="$1" dest="$2" module
+  for module in "${ASCIIWAKE_BRIDGE_MODULES[@]}"; do
+    install -Dm755 "$source/$module" "$dest/$module"
+  done
+}
+
+ensure_bridge_python_env() {
+  local requirements="$1" pyenv="$2"
+  local vpy="$pyenv/bin/python"
+  if [[ ! -r "$requirements" ]]; then
+    echo "Python requirements file is missing or unreadable: $requirements" >&2
+    return 1
+  fi
+  if [[ -x "$vpy" ]] && "$vpy" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ ! -x "$vpy" ]]; then
+    installer_event "stage python-venv"
+    echo "Creating user-local Python environment: $pyenv" >&2
+    if ! python3 -m venv --system-site-packages "$pyenv"; then
+      echo "cannot create venv; install python (with venv/ensurepip)" >&2
+      return 1
+    fi
+  fi
+  installer_event "stage python-packages"
+  echo "Installing Python dependencies into $pyenv (pip)" >&2
+  if ! "$vpy" -m pip install --disable-pip-version-check --quiet -r "$requirements"; then
+    echo "could not install dbus-next websockets pillow numpy into $pyenv" >&2
+    return 1
+  fi
+  if ! "$vpy" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
+    echo "Python environment is still missing dbus_next, websockets, PIL, or numpy" >&2
+    return 1
+  fi
+}
+
 trusted_binary() {
   local name="$1" path mode
   for path in "/usr/bin/$name" "/usr/sbin/$name" "/bin/$name" "/sbin/$name"; do
