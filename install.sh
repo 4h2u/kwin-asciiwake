@@ -226,6 +226,7 @@ if ! replace_wallpaper "$ROOT/wallpaper/org.fj.asciiwake" "$WALL" "$ROOT/wallpap
   exit 1
 fi
 install -Dm755 "$ROOT/wallpaper/asciiwake_bridge.py" "$BRIDGE/asciiwake_bridge.py"
+install -Dm755 "$ROOT/wallpaper/bridge_guard.py" "$BRIDGE/bridge_guard.py"
 if "$ROOT/wallpaper/native/build.sh" "$BRIDGE/asciiwake-capture" >/dev/null 2>&1; then
   echo "Native audio capture helper installed; Cava remains the default."
 else

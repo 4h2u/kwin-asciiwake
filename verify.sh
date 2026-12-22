@@ -104,10 +104,11 @@ if [[ -x "$PREFIX/bin/akzent" && -x "$PREFIX/bin/darkwater" && -f "$HOME/.local/
 else
   bad "Akzent accent tool missing"
 fi
-if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]]; then
+if [[ -x "$PREFIX/share/kwin-alpha/bridge/asciiwake_bridge.py" ]] && \
+   [[ -f "$PREFIX/share/kwin-alpha/bridge/bridge_guard.py" ]]; then
   ok "Bridge"
 else
-  bad "bridge missing"
+  bad "bridge or bridge_guard.py missing"
 fi
 if [[ -x "$PREFIX/share/kwin-alpha/venv/bin/python" ]] && \
    "$PREFIX/share/kwin-alpha/venv/bin/python" -c 'import dbus_next, websockets, PIL, numpy' >/dev/null 2>&1; then
