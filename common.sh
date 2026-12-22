@@ -369,9 +369,20 @@ ensure_system_dependencies() {
       return 1
     fi
   fi
-  if ! "${elevate[@]}" "$pacman_bin" -S --needed --noconfirm "${missing[@]}"; then
-    installer_event "fail pacman"
-    echo "could not install the missing system packages with pacman" >&2
+  local pacman_log
+  pacman_log="$(mktemp "${TMPDIR:-/tmp}/asciiwake-pacman.XXXXXX")"
+  if ! "${elevate[@]}" "$pacman_bin" -S --needed --noconfirm "${missing[@]}" 2>&1 | tee "$pacman_log"; then
+    if grep -Eq 'breaks dependency|unresolvable package conflicts|partial upgrade|failed to prepare transaction' "$pacman_log"; then
+      installer_event "fail pacman: pending system upgrades"
+      echo "ERROR: The system package state is outdated or in a partial-upgrade state." >&2
+      echo "The installer will not force an incomplete system upgrade." >&2
+      echo "Run: sudo pacman -Syu (resolve conflicts if asked), then retry." >&2
+    else
+      installer_event "fail pacman"
+      echo "could not install the missing system packages with pacman" >&2
+    fi
+    rm -f "$pacman_log"
     return 1
   fi
+  rm -f "$pacman_log"
 }
