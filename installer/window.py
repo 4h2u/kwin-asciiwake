@@ -7,6 +7,7 @@ Only the Install/Reinstall button on the Packages page starts install.sh.
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import sys
 import time
@@ -467,6 +468,8 @@ class InstallerWindow(QWidget):
         self.install_button.clicked.connect(self.start_install)
         self.retry_button = AnimatedButton("Retry")
         self.retry_button.clicked.connect(self.retry_install)
+        self.logout_button = AnimatedButton("Log out now", primary=True)
+        self.logout_button.clicked.connect(self.request_logout)
         self.close_button = AnimatedButton("Close")
         self.close_button.clicked.connect(self.close)
         navigation.addWidget(self.back_button)
@@ -474,6 +477,7 @@ class InstallerWindow(QWidget):
         navigation.addWidget(self.retry_button)
         navigation.addWidget(self.next_button)
         navigation.addWidget(self.install_button)
+        navigation.addWidget(self.logout_button)
         navigation.addWidget(self.close_button)
         body.addLayout(navigation)
         log_actions = QHBoxLayout()
@@ -666,12 +670,36 @@ class InstallerWindow(QWidget):
         self.install_button.setVisible(index == 2 and not running)
         self.install_button.setEnabled(self.allowed and not running)
         self.retry_button.setVisible(index == 3 and not running and self.install_failed)
+        self.logout_button.setVisible(index == 4 and not running)
         self.close_button.setVisible(index == 4 or (index == 3 and not running))
         self.close_button.setText("Finish" if index == 4 else "Cancel")
         if index == 2:
             self.install_button.setText(
                 "Reinstall / repair" if self.facts.get("installed") else "Install")
         self.update_progress()
+
+    def logout_prompt_command(self) -> list[str] | None:
+        for name in ("qdbus6", "qdbus"):
+            binary = shutil.which(name)
+            if binary:
+                return [binary, "org.kde.LogoutPrompt", "/LogoutPrompt", "promptLogout"]
+        return None
+
+    def request_logout(self) -> None:
+        command = self.logout_prompt_command()
+        started = False
+        if command:
+            try:
+                started, _pid = QProcess.startDetached(command[0], command[1:])
+            except (OSError, RuntimeError):
+                started = False
+        if started:
+            self.record("logout", "Opened the KDE logout prompt")
+            self.stage_label.setText("KDE logout prompt opened. Save your open work and log out to load the patched KWin.")
+        else:
+            self.record("logout", "Could not open the KDE logout prompt")
+            self.stage_label.setText(
+                "Could not open the KDE logout prompt. Use the Application Launcher → Log Out instead.")
 
     def go_next(self) -> None:
         current = self.pages.currentIndex()
