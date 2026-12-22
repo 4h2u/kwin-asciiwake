@@ -56,6 +56,15 @@ def evaluate(facts: dict) -> list[Check]:
         f"Detected KWin {kwin}." if kwin
         else "KWin was not found. Install Plasma 6 / KWin, then open this window again.",
     ))
+    plasma = facts.get("plasma")
+    plasma_ok = plasma is None or bool(plasma)
+    rows.append(Check(
+        "plasma", "KDE Plasma desktop", plasma_ok, True,
+        "KDE Plasma desktop was not queried in this test fixture." if plasma is None
+        else (f"Detected KDE Plasma desktop ({plasma})." if plasma_ok
+              else "The Plasma desktop shell (plasmashell) was not found. "
+                   "Install KDE Plasma 6, then open this window again."),
+    ))
     pacman = bool(facts.get("pacman"))
     missing = list(facts.get("missing_packages") or [])
     rows.append(Check(
@@ -259,6 +268,26 @@ def detect_kwin_version(env=None, trusted=None, run=None, libdirs=None) -> str:
     return ""
 
 
+def detect_plasma_version(env=None, trusted=None, run=None) -> str:
+    """Read-only Plasma desktop presence/version; empty when not installed."""
+    env = os.environ if env is None else env
+    if "ASCIIWAKE_PLASMA_VERSION" in env:
+        raw = env["ASCIIWAKE_PLASMA_VERSION"]
+        return normalize_kwin_version(raw) or raw
+    trusted = trusted_binary if trusted is None else trusted
+    run = _run if run is None else run
+    pacman = trusted("pacman")
+    if pacman:
+        version = _version_from_command(run, [pacman, "-Q", "plasma-workspace"])
+        if version:
+            return version
+    shell = trusted("plasmashell") or shutil.which("plasmashell") or ""
+    if shell:
+        version = _version_from_command(run, [shell, "--version"])
+        return version or "present"
+    return ""
+
+
 def _version_from_command(run, cmd: list[str]) -> str:
     try:
         done = run(cmd, timeout=2)
@@ -300,6 +329,7 @@ def live_facts(env=None, trusted=None, run=None, libdirs=None,
     return {
         "root": os.geteuid() == 0,
         "kwin": detect_kwin_version(env, trusted, run, libdirs),
+        "plasma": detect_plasma_version(env, trusted, run),
         "pacman": bool(pacman),
         "sudo": bool(trusted("sudo")),
         "doas": bool(trusted("doas")),

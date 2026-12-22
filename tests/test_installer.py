@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 
 from checks import (  # noqa: E402
-    EventTracker, LineBuffer, detect_kwin_version, evaluate,
+    EventTracker, LineBuffer, detect_kwin_version, detect_plasma_version, evaluate,
     installation_allowed, live_facts, normalize_kwin_version, parse_event,
     trusted_binary,
 )
@@ -24,7 +24,7 @@ from checks import (  # noqa: E402
 
 def facts(**overrides):
     base = {
-        "root": False, "kwin": "6.5.2", "pacman": True, "sudo": True, "doas": False,
+        "root": False, "plasma": "6.5.2", "kwin": "6.5.2", "pacman": True, "sudo": True, "doas": False,
         "python": True, "pyqt": True, "network": True, "missing_packages": [],
     }
     base.update(overrides)
@@ -50,6 +50,14 @@ def test_missing_kwin_blocks() -> None:
     rows = evaluate(facts(kwin=""))
     assert not installation_allowed(rows)
     assert any(row.key == "kwin" and "Plasma 6" in row.title for row in rows)
+
+
+def test_missing_plasma_blocks() -> None:
+    rows = evaluate(facts(plasma=""))
+    assert not installation_allowed(rows)
+    blocked = next(row for row in rows if row.key == "plasma")
+    assert not blocked.ok and blocked.blocking
+    assert "plasmashell" in blocked.why
 
 
 def test_unsupported_distro_blocks_with_manual_list() -> None:
@@ -132,7 +140,7 @@ assert w.next_button.fill_animation.duration() == 170
 assert w.progress_bar.value() == 0
 w.go_next()
 assert w.pages.currentIndex() == 1
-assert len(w.checks) == 9
+assert len(w.checks) == 10
 assert "no installation running" in w.progress_label.text()
 w.go_next()
 assert w.pages.currentIndex() == 2
@@ -585,6 +593,7 @@ def main() -> int:
     test_ready()
     test_root_blocks()
     test_missing_kwin_blocks()
+    test_missing_plasma_blocks()
     test_unsupported_distro_blocks_with_manual_list()
     test_missing_elevation_blocks_only_when_packages_missing()
     test_events()

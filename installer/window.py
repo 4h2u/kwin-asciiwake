@@ -361,7 +361,11 @@ class InstallerWindow(QWidget):
         self._cancelled = False
         self.logger = InstallLog()
         self.log_dialog = None
-        self.logger.write("app", f"Installer started; source={repo_root()}; KWin={self.facts.get('kwin') or 'unknown'}")
+        self.logger.write(
+            "app",
+            f"Installer started; source={repo_root()}; "
+            f"Plasma={self.facts.get('plasma') or 'unknown'}; "
+            f"KWin={self.facts.get('kwin') or 'unknown'}")
         self._build()
         self.apply_checks(evaluate(self.facts))
         self.show_page(0)
@@ -583,7 +587,7 @@ class InstallerWindow(QWidget):
     def _requirements_page(self) -> None:
         _, layout = self._page(
             "Requirements",
-            "Read-only checks for KWin, privileges, Python, network, packages and an existing installation. "
+            "Read-only checks for KDE Plasma, KWin, privileges, Python, network, packages and an existing installation. "
             "Blocked items explain what must be fixed before installation.",
         )
         scroll = QScrollArea()
