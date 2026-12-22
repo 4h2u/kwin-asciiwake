@@ -470,6 +470,8 @@ class InstallerWindow(QWidget):
         self.retry_button.clicked.connect(self.retry_install)
         self.logout_button = AnimatedButton("Log out now", primary=True)
         self.logout_button.clicked.connect(self.request_logout)
+        self.logout_button.setToolTip(
+            "Opens the normal KDE logout dialog. Save your work before confirming.")
         self.close_button = AnimatedButton("Close")
         self.close_button.clicked.connect(self.close)
         navigation.addWidget(self.back_button)
@@ -653,6 +655,16 @@ class InstallerWindow(QWidget):
         done.setStyleSheet(f"color: {ACCENT}; font-size: 16px;")
         done.setWordWrap(True)
         layout.addWidget(done)
+        self.logout_note = QLabel(
+            "Why log out? The installer does not restart KWin itself, because restarting the "
+            "Wayland compositor would close your open applications. The patched libkwin is "
+            "only loaded when KWin starts a new session. Save your work, then use "
+            "\"Log out now\"; the normal KDE logout dialog lets you review open windows "
+            "before confirming."
+        )
+        self.logout_note.setWordWrap(True)
+        self.logout_note.setStyleSheet(f"color: {MUTED};")
+        layout.addWidget(self.logout_note)
         layout.addStretch(1)
 
     def show_page(self, index: int) -> None:

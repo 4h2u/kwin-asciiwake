@@ -267,6 +267,8 @@ assert w.progress_bar.value() == 100
 assert "no remaining time" in w.progress_label.text()
 assert not w.logout_button.isHidden()
 assert w.logout_button.text() == "Log out now"
+assert "Why log out?" in w.logout_note.text()
+assert "would close your open applications" in w.logout_note.text()
 assert w.logout_prompt_command()[-1] == "promptLogout"
 w.view_log()
 copy_button = next(b for b in w.log_dialog.findChildren(type(w.back_button)) if b.text() == "Copy full log")
