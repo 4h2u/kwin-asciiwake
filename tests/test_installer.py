@@ -403,6 +403,28 @@ def test_wallpaper_copy_failure_keeps_live_tree() -> None:
     print("wallpaper staging failure preserves the live tree OK")
 
 
+def test_wallpaper_update_preserves_generated_glyphcells() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        source = root / "source"; dest = root / "live"
+        (source / "contents/ui").mkdir(parents=True)
+        (dest / "contents/ui").mkdir(parents=True)
+        (source / "contents/ui/main.qml").write_text("contextualActions\n")
+        (source / "contents/ui/glyphcells.js").write_text("fallback\n")
+        (dest / "contents/ui/glyphcells.js").write_text("generated\n")
+        (dest / "contents/ui/main.qml").write_text("old\n")
+        command = (
+            f"source {ROOT / 'common.sh'}; "
+            f"replace_wallpaper {source} {dest}")
+        done = subprocess.run(["bash", "-c", command], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        assert (dest / "contents/ui/glyphcells.js").read_text() == "generated\n"
+        assert "contextualActions" in (dest / "contents/ui/main.qml").read_text()
+    fallback = ROOT / "wallpaper/org.fj.asciiwake/contents/ui/glyphcells.js"
+    assert fallback.is_file() and "var cols" in fallback.read_text(encoding="utf-8")
+    print("wallpaper update preserves generated glyphcells.js and ships fallback OK")
+
+
 def test_markers_services_and_out_of_tree_build() -> None:
     build = (ROOT / "build.sh").read_text()
     install = (ROOT / "install.sh").read_text()
@@ -805,6 +827,7 @@ def main() -> int:
     test_wizard_plain_failure_still_has_retry()
     test_close_terminates_process_group()
     test_wallpaper_copy_failure_keeps_live_tree()
+    test_wallpaper_update_preserves_generated_glyphcells()
     test_markers_services_and_out_of_tree_build()
     test_runtime_payload_manifest_and_package()
     test_verify_detects_missing_runtime_files()

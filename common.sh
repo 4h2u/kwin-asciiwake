@@ -219,6 +219,11 @@ replace_wallpaper() {
   if [[ -d "$dest/contents/ui" ]]; then
     mkdir -p "$stage/contents/ui"
     cp -an "$dest/contents/ui/." "$stage/contents/ui/" 2>/dev/null || true
+    # glyphcells.js is a tracked starter now, so no-clobber would replace a
+    # real converted grid with the starter on every update.
+    if [[ -f "$dest/contents/ui/glyphcells.js" ]]; then
+      cp -a "$dest/contents/ui/glyphcells.js" "$stage/contents/ui/glyphcells.js" || true
+    fi
   fi
   if ! grep -q 'contextualActions' "$stage/contents/ui/main.qml"; then
     echo "ERROR: desktop context-menu action missing from staged main.qml" >&2
