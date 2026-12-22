@@ -51,8 +51,11 @@ if [[ "$EFFECT_ONLY" -eq 0 ]]; then
   fi
 
   BUILD="$PREFIX/share/kwin-alpha/kwin-build-$VER"
+  # KDEGitCommitHooks would write .git/hooks into the source tree during
+  # configure. Keep read-only/9p source trees usable by disabling Git lookup.
   cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF >/dev/null
+    -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF \
+    -DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE >/dev/null
   ninja -C "$BUILD" kwin
   ninja -C "$BUILD" kwin_wayland || echo "WARN: kwin_wayland missing, launcher uses LD_LIBRARY_PATH"
 

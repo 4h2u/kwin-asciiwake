@@ -331,6 +331,7 @@ def test_markers_services_and_out_of_tree_build() -> None:
     verify = (ROOT / "verify.sh").read_text()
     assert 'echo "$VER" > "$MARK"' not in build
     assert 'cmake -S "$SRC" -B "$BUILD"' in build
+    assert '-DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE' in build
     assert 'ASCIIWAKE_PENDING_MARKER' in verify
     assert 'ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"' in install
     verify_at = install.index('if ! ASCIIWAKE_PENDING_MARKER=1 "$ROOT/verify.sh"')
