@@ -758,6 +758,7 @@ async def audio_loop() -> None:
         analyzer = AudioAnalyzer(AUDIO_RATE)
         last_emit = 0.0
         pending_pulse = False
+        last_native_pulse = 0.0
         config_path = None
         use_native = native_capture_requested()
         # The build writes a marker next to the helper. Never guess a frame size
@@ -806,7 +807,14 @@ async def audio_loop() -> None:
                         # dense/continuous hardtekk patterns the helper misses.
                         # Keep both so fast beats do not disappear.
                         analyzer_beat = bool(result.pop("beat", False))
-                        await publish(result, beat or analyzer_beat)
+                        pulse = bool(beat or analyzer_beat)
+                        if pulse:
+                            pulse_now = time.monotonic()
+                            if pulse_now - last_native_pulse < 0.12:
+                                pulse = False
+                            else:
+                                last_native_pulse = pulse_now
+                        await publish(result, pulse)
                 except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError,
                         ValueError):
                     await broadcast({"audio": dict(AUDIO_ZERO)}, "music")

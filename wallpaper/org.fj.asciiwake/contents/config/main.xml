@@ -151,7 +151,7 @@
       <default>false</default>
     </entry>
     <entry name="MusicBlast" type="Bool">
-      <label>Loudness blast glow at high volume (no beat required)</label>
+      <label>Loudness blast flames on fast mid-band jumps (no beat required)</label>
       <default>true</default>
     </entry>
     <entry name="MusicBlastThreshold" type="Double">

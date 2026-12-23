@@ -775,9 +775,11 @@ Item {
         if (audio.voiceNative === true && isFinite(voiceConfidence) && voiceConfidence > 0.01) {
             var voice = Number(audio.voice)
             var voiceLevel = isFinite(voice) ? Math.max(0, Math.min(1, voice)) : 0
-            // Native voice/VAD proxy drives fire when available. Cava's
-            // deliberately low-confidence fallback keeps the old mid band.
-            nextBlastLevel = voiceLevel * Math.min(1, voiceConfidence * 1.5)
+            // Native voice/VAD can add a speech-driven jump, but the native
+            // mid band must still drive flames for instruments and sudden
+            // non-speech sounds. Cava keeps its old mid-band behavior.
+            nextBlastLevel = Math.max(
+                nextBlastLevel, voiceLevel * Math.min(1, voiceConfidence * 1.5))
         }
         musicVoice = isFinite(Number(audio.voice)) ? Math.max(0, Math.min(1, Number(audio.voice))) : 0
         musicVoiceConfidence = isFinite(voiceConfidence) ? Math.max(0, Math.min(1, voiceConfidence)) : 0

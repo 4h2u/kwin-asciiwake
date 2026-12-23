@@ -92,7 +92,7 @@ def main() -> int:
     # Values measured from the native Rust analyzer, not hand-picked fixture
     # constants: speech has higher voice-band flatness than a low sine tone.
     native_speech = features(AudioAnalyzer(),
-                             (0.56, 0.35, 0.019, 0.55, 0.006, 0.9))
+                             (0.56, 0.35, 0.019, 0.412, 0.006, 0.9))
     native_sine = features(AudioAnalyzer(),
                            (0.81, 0.39, 0.0004, 0.48, 0.008, 0.9))
     assert native_speech["voiceConfidence"] > 0.45 and native_speech["voiceActive"]

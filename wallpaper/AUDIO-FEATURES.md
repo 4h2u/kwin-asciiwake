@@ -12,7 +12,7 @@ bars and beat flag; version 2 appends seven little-endian `f32` descriptors:
 | 140 | `f32` | voice-band power ratio |
 | 144 | `f32` | normalized spectral centroid / brightness |
 | 148 | `f32` | spectral flatness |
-| 152 | `f32` | spectral concentration (peak / total magnitude) |
+| 152 | `f32` | spectral concentration (peak magnitude / L2 norm of total power) |
 | 156 | `f32` | mono zero-crossing rate per frame |
 | 160 | `f32` | stereo mid / (mid + side) energy proxy |
 | 164 | `f32` | native spectral-flux onset strength |
@@ -30,7 +30,7 @@ The WebSocket `audio` object retains `level`, `levelRaw`, `low`, `mid`, `high`,
 - `voiceConfidence`: agreement of band, flatness, ZCR, concentration and stereo
   center cues, 0..1; this is **not** a semantic speech classifier or vocal stem;
 - `voiceActive`: confidence with hysteresis (on 0.32, off 0.20);
-- `transient`: fast-attack/release onset envelope, 0..1;
+- `transient`: fast-attack/release onset envelope, 0..1 (currently exposed for effects but not yet read by the shader);
 - `onsetConfidence`: normalized spectral-flux strength, 0..1 (native only);
 - `voiceNative`: true only when the descriptors came from the native helper;
   Cava's fallback values are display-only and must not replace its old
