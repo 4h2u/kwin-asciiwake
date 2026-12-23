@@ -311,6 +311,10 @@ if [[ "$need_shell" -eq 1 ]]; then
       installer_error "Plasmashell could not be reloaded. Check systemctl --user status plasma-plasmashell.service; revision marker was not advanced."
       exit 1
     fi
+    if ! systemctl --user is-active --quiet plasma-plasmashell.service; then
+      installer_error "The systemd plasmashell service is inactive after restart. A manually started plasmashell (check: pgrep -a plasmashell) can block systemd from taking over. Stop that instance, then retry; revision marker was not advanced."
+      exit 1
+    fi
   else
     notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper. KWin was not restarted."
   fi

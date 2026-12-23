@@ -12,6 +12,7 @@ const settings = fs.readFileSync(path.join(contents, "ui/settings.qml"), "utf8")
 const config = fs.readFileSync(path.join(contents, "ui/config.qml"), "utf8")
 const xml = fs.readFileSync(path.join(contents, "config/main.xml"), "utf8")
 const partialShader = fs.readFileSync(path.join(contents, "shaders/partial-tint.frag"), "utf8")
+const crypto = require("crypto")
 
 function bw(r, g, b) {
     const value = Math.max(0, Math.min(1, (r * 2.000 + g * 0.300 + b * 0.110) / 2.410))
@@ -47,6 +48,13 @@ assert.match(xml, /<entry name="BlackAndWhite" type="Bool">[\s\S]*?<default>fals
 assert.match(partialShader, /float blackAndWhiteEnabled;/)
 assert.match(partialShader, /vec3 weights = vec3\(2\.000, 0\.300, 0\.110\)/)
 assert.match(partialShader, /if \(blackAndWhiteEnabled > 0\.5\)\s+rgb = blackAndWhite\(rgb\);/)
+assert.ok(partialShader.indexOf("rgb = blackAndWhite(rgb);") < partialShader.indexOf("if (tintHue >= 0.0)"),
+          "partial B/W must precede ImageTint")
+assert.match(partialShader, /vec4\(clamp\(rgb, 0\.0, 1\.0\), src\.a\) \* qt_Opacity/)
 assert.match(main, /property real blackAndWhiteEnabled:/)
+assert.match(main, /root\.clampStyle\(root\.configuration\.Style\) !== 3/)
 assert.match(glyph, /property real blackAndWhiteEnabled: root\.blackAndWhite && !root\.lineArt/)
+const partialHashes = ["shaders/partial-tint.frag.qsb", "ui/shaders/partial-tint.frag.qsb"].map(file =>
+    crypto.createHash("sha256").update(fs.readFileSync(path.join(contents, file))).digest("hex"))
+assert.strictEqual(partialHashes[0], partialHashes[1], "both partial QSB copies must match")
 console.log("Black-and-white weighted luma, alpha, line-art, partial and image/video wiring OK")

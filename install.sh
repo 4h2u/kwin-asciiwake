@@ -373,6 +373,10 @@ if [[ "${ASCIIWAKE_NO_PLASMA_RESTART:-0}" != "1" ]]; then
     export XDG_RUNTIME_DIR="$run"
     export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
     if systemctl --user restart plasma-plasmashell.service; then
+      if ! systemctl --user is-active --quiet plasma-plasmashell.service; then
+        installer_error "The systemd plasmashell service is inactive after restart. A manually started plasmashell (check: pgrep -a plasmashell) can block systemd from taking over. Stop that instance, then retry; no success markers were committed."
+        exit 1
+      fi
       echo "Plasmashell reloaded; wallpaper QML and desktop context actions are active."
     else
       installer_error "Plasmashell could not be reloaded. Check systemctl --user status plasma-plasmashell.service, then retry or log out and back in. KWin was not restarted."
