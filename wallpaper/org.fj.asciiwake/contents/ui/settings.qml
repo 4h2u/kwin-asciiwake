@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtWebSockets
+import org.kde.kirigami as Kirigami
 
 Item {
     id: root
@@ -1449,10 +1450,20 @@ Item {
             asynchronous: false
         }
         ScrollView {
+            id: settingsScroll
             anchors.left: parent.left; anchors.right: rail.left; anchors.top: header.bottom; anchors.bottom: footer.top
             clip: true
             contentWidth: availableWidth
             visible: root.tab === 0
+            data: [
+                Kirigami.WheelHandler {
+                    target: settingsScroll.contentItem
+                    // Qt's default is wheelScrollLines * 20. Use 1.5x for a
+                    // noticeably quicker settings scroll without jumping pages.
+                    horizontalStepSize: Math.max(3, Qt.styleHints.wheelScrollLines) * 30
+                    verticalStepSize: Math.max(3, Qt.styleHints.wheelScrollLines) * 30
+                }
+            ]
             ScrollBar.vertical: ScrollBar {
                 policy: ScrollBar.AsNeeded
                 contentItem: Rectangle { color: "#b993a0"; radius: 2 }

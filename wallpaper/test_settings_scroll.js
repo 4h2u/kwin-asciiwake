@@ -1,0 +1,11 @@
+#!/usr/bin/env node
+const assert = require("assert")
+const fs = require("fs")
+const path = require("path")
+const qml = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake/contents/ui/settings.qml"), "utf8")
+assert.match(qml, /id: settingsScroll/)
+assert.match(qml, /Kirigami\.WheelHandler/)
+assert.match(qml, /target: settingsScroll\.contentItem/)
+assert.match(qml, /verticalStepSize: Math\.max\(3, Qt\.styleHints\.wheelScrollLines\) \* 30/)
+assert.match(qml, /horizontalStepSize: Math\.max\(3, Qt\.styleHints\.wheelScrollLines\) \* 30/)
+console.log("Settings wheel scroll speed wiring OK")
