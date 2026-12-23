@@ -13,6 +13,7 @@ Kirigami.FormLayout {
     property alias cfg_VideoEnabled: videoEnabledBox.checked
     property alias cfg_ClickBurst: clickBurstBox.checked
     property bool cfg_Glow: false
+    property bool cfg_BlackAndWhite: false
     property alias cfg_Columns: colsSpin.value
     property alias cfg_Radius: radiusSpin.value
     property alias cfg_PollMs: pollSpin.value
@@ -173,6 +174,15 @@ Kirigami.FormLayout {
         id: videoEnabledBox
         Kirigami.FormData.label: "Source:"
         text: "Use video colour loop"
+    }
+
+    CheckBox {
+        id: blackAndWhiteBox
+        Kirigami.FormData.label: "Colours:"
+        text: "Black and white (weighted RGB)"
+        checked: root.cfg_BlackAndWhite
+        onClicked: root.cfg_BlackAndWhite = checked
+        visible: root.cfg_Style !== 3
     }
 
     TextField {

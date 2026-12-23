@@ -60,6 +60,7 @@ layout(std140, binding = 0) uniform buf {
     float audioBlast;
     float musicBlastFlameGradient;
     float colorGlowEnabled;
+    float blackAndWhiteEnabled;
     float musicVibrationStrength;
     float musicVibrateSpeed;
     float musicRepelSway;
@@ -261,6 +262,17 @@ vec3 graded(vec3 c) {
         c = hueRotate(c);
     return clamp(c, 0.0, 1.0);
 }
+// vkpaint BlackAndWhite semantics: replace RGB with the normalized weighted
+// luma, never blend part of the original chroma back in. The screenshot preset
+// is fixed here; source alpha is not read or modified by this function.
+vec3 blackAndWhite(vec3 c) {
+    const vec3 weights = vec3(2.000, 0.300, 0.110);
+    const float weightSum = 2.410;
+    return vec3(clamp(dot(c, weights) / weightSum, 0.0, 1.0));
+}
+vec3 blackAndWhiteSource(vec3 c) {
+    return blackAndWhiteEnabled > 0.5 && lineArt < 0.5 ? blackAndWhite(c) : c;
+}
 float bayer4(vec2 p) {
     vec2 q = floor(mod(p, 4.0));
     float v = mod(q.x, 2.0) * 0.5;
@@ -272,7 +284,7 @@ float bayer4(vec2 p) {
 float cellLuma(vec2 src) {
     if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
         return 0.0;
-    vec3 col = graded(texture(videoTexture, (src + 0.5) / grid).rgb);
+        vec3 col = graded(blackAndWhiteSource(texture(videoTexture, (src + 0.5) / grid).rgb));
     return dot(col, vec3(0.299, 0.587, 0.114));
 }
 float fireLuma(vec2 src) {
@@ -520,7 +532,7 @@ void main() {
     vec3 gradedVideo = vec3(0.0);
     if (lineArt < 0.5) {
         video = texture(videoTexture, cell);
-        gradedVideo = graded(video.rgb);
+        gradedVideo = graded(blackAndWhiteSource(video.rgb));
     }
     float luma = dot(gradedVideo, vec3(0.299, 0.587, 0.114));
     float coverage = 0.0;
@@ -562,7 +574,7 @@ void main() {
                 bool black = occupancyActive && sourceColor.a <= 0.001;
                 vec3 col = vec3(0.0);
                 if (!black && lineArt < 0.5) {
-                    col = graded(sourceColor.rgb);
+                    col = graded(blackAndWhiteSource(sourceColor.rgb));
                     black = lineArt < 0.5
                             && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
                 }
@@ -661,7 +673,7 @@ void main() {
                 if (source.a <= 0.001
                         || dot(source.rgb, vec3(0.299, 0.587, 0.114)) <= 0.0001)
                     continue;
-                glowColor += vividGlow(graded(source.rgb)) * ink;
+                glowColor += vividGlow(graded(blackAndWhiteSource(source.rgb))) * ink;
             }
         }
         float exterior = 1.0 - clamp(coverage, 0.0, 1.0);
@@ -732,7 +744,7 @@ void main() {
     vec3 real = vec3(0.0);
     float m = 1.0;
     if (mosaicEnabled > 0.5) {
-        real = texture(videoTexture, qt_TexCoord0).rgb;
+        real = blackAndWhiteSource(texture(videoTexture, qt_TexCoord0).rgb);
         m = texture(mosaicTexture, qt_TexCoord0).r;
     }
     fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;

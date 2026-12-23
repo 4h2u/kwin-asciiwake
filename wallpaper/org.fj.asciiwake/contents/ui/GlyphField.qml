@@ -671,6 +671,7 @@ Item {
     property real musicBlastBase: 0.12
     property bool musicSmooth: true
     property bool glow: false
+    property bool blackAndWhite: false
     property color musicBlastFlameColor1: "#ff2e05"
     property color musicBlastFlameColor2: "#ffa82e"
     property color musicBlastFlameColor3: "#fff2c7"
@@ -1423,6 +1424,7 @@ Item {
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
+        blackAndWhite: root.blackAndWhite
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3
@@ -1507,6 +1509,7 @@ Item {
         musicBlastDrive: root.musicBlastDrive
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
+        blackAndWhite: root.blackAndWhite
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3

@@ -29,6 +29,7 @@ def main() -> int:
     assert DEFAULTS["AspectScale"] == 95
     assert DEFAULTS["BatteryRate"] == 100
     assert DEFAULTS["Glow"] is False
+    assert DEFAULTS["BlackAndWhite"] is False
     assert DEFAULTS["Radius"] == 13
     assert DEFAULTS["LineArtEffect"] == 1
     assert DEFAULTS["SobelStrength"] == 1.77
@@ -90,6 +91,7 @@ def main() -> int:
             "MusicColor1=#112233\nMusicColor2=#445566\n"
             "MusicColor3=#778899\nMusicColor4=#abcdef\n", encoding="utf-8")
         saved = read_config(config)
+        assert saved["BlackAndWhite"] is False
         assert saved["LineArtEffect"] == 1
         assert saved["SobelStrength"] == 3.3
         assert saved["SobelThreshold"] == 0.26
@@ -131,6 +133,16 @@ def main() -> int:
         assert saved["MusicColor2"] == "#445566"
         assert saved["MusicColor3"] == "#778899"
         assert saved["MusicColor4"] == "#abcdef"
+
+        config.write_text(
+            "[Containments][1][Wallpaper][org.fj.asciiwake][General]\n"
+            "BlackAndWhite=true\nImage=/tmp/preserved.png\n", encoding="utf-8")
+        enabled = read_config(config)
+        assert enabled["BlackAndWhite"] is True
+        assert enabled["Image"] == "/tmp/preserved.png"
+        script = aw_settings._plasma_script(enabled)
+        assert 'd.writeConfig("BlackAndWhite",true);' in script
+        assert 'd.writeConfig("Image","/tmp/preserved.png");' in script
 
     assert accent_matches({"accentMode": "manual", "accentColor": "#42FFE0"},
                           "manual", "#42ffe0")

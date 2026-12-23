@@ -472,6 +472,16 @@ Item {
         if (JSON.parse(backend.readSaved()).Glow !== true)
             throw new Error("saved color glow mismatch")
         root.set("Glow", false)
+        if (settings.BlackAndWhite !== false || !blackAndWhiteCheck.visible)
+            throw new Error("black-and-white default/visibility mismatch")
+        blackAndWhiteCheck.clicked()
+        if (settings.BlackAndWhite !== true)
+            throw new Error("black-and-white did not enable")
+        if (!backend.save(JSON.stringify(settings)))
+            throw new Error("black-and-white save failed")
+        if (JSON.parse(backend.readSaved()).BlackAndWhite !== true)
+            throw new Error("saved black-and-white mismatch")
+        root.set("BlackAndWhite", false)
         if (settings.MusicBlastFlameColor1 !== "#ff2e05"
                 || settings.MusicBlastFlameColor2 !== "#ffa82e"
                 || settings.MusicBlastFlameColor3 !== "#fff2c7")
@@ -1455,6 +1465,14 @@ Item {
                 y: 24
                 Section {
                     title: "Image & Video"
+                    Check {
+                        id: blackAndWhiteCheck
+                        objectName: "BlackAndWhiteCheck"
+                        text: "Black and white"
+                        checked: settings.BlackAndWhite === true
+                        visible: settings.Style !== 3
+                        onClicked: root.set("BlackAndWhite", !settings.BlackAndWhite)
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         InputField { Layout.fillWidth: true; text: settings.Image; placeholderText: "/path/to/image.jpg"; onEditingFinished: { root.set("Image", text) } }
