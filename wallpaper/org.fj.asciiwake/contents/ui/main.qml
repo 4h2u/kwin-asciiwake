@@ -473,11 +473,8 @@ WallpaperItem {
         visible: partialImage.visible
         property variant partialTexture: partialImageTexture
         property real tintHue: root.imageTintHueValue
-        property real blackAndWhiteEnabled: {
-            root.configEpoch
-            return root.configuration.BlackAndWhite === true
-                && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
-        }
+        // partial.png is generated from the B/W source by the bridge.
+        property real blackAndWhiteEnabled: 0.0
         property real colorGlowEnabled: {
             root.configEpoch
             return root.configuration.Glow === true
@@ -736,7 +733,8 @@ WallpaperItem {
                             || String(root.configuration.RandomGlyphs) === "true"
                             || Number(root.configuration.RandomGlyphs) === 1) ? 1 : 0,
             pixels[0],
-            pixels[1]
+            pixels[1],
+            root.configuration.BlackAndWhite === true && style !== 3 ? 1 : 0
         ]
         if (style > 0) {
             parts.push(root.clampEdgeThreshold(root.configuration.EdgeThreshold))
@@ -775,20 +773,21 @@ WallpaperItem {
             randomGlyphs: Number(parts[13]),
             pixelWidth: Number(parts[14]),
             pixelHeight: Number(parts[15]),
+            blackAndWhite: Number(parts[16]) !== 0,
             seq: (root.convertSeq += 1)
         }
-        if (parts.length > 17) {
-            body.edgeThreshold = Number(parts[16])
-            body.edgeColors = Number(parts[17])
+        if (parts.length > 18) {
+            body.edgeThreshold = Number(parts[17])
+            body.edgeColors = Number(parts[18])
         }
         if (body.style === 3) {
-            body.lineBackground = parts[18] || "#ffffff"
-            body.lineEdge = parts[19] || "#000000"
-            body.lineArtEffect = Number(parts[20])
-            body.sobelStrength = Number(parts[21])
-            body.sobelThreshold = Number(parts[22])
-            body.lineArtGlyphs = Number(parts[23]) !== 0
-            body.lineArtGlyphSet = Number(parts[24])
+            body.lineBackground = parts[19] || "#ffffff"
+            body.lineEdge = parts[20] || "#000000"
+            body.lineArtEffect = Number(parts[21])
+            body.sobelStrength = Number(parts[22])
+            body.sobelThreshold = Number(parts[23])
+            body.lineArtGlyphs = Number(parts[24]) !== 0
+            body.lineArtGlyphSet = Number(parts[25])
         }
         return body
     }

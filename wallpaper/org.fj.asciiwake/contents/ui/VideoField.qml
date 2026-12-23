@@ -465,7 +465,9 @@ Item {
         property real audioBlast: root.musicBlastDrive
         property real musicBlastFlameGradient: root.musicBlastFlameGradient
         property real colorGlowEnabled: root.glow ? 1.0 : 0.0
-        property real blackAndWhiteEnabled: root.blackAndWhite && root.lineArt < 0.5 ? 1.0 : 0.0
+        // Static conversion already generated its atlas/cells from the B/W
+        // source. Only animated video still needs per-frame shader conversion.
+        property real blackAndWhiteEnabled: root.playing && root.blackAndWhite && root.lineArt < 0.5 ? 1.0 : 0.0
         property vector4d musicBlastFlameColor1: Qt.vector4d(root.musicBlastFlameColor1.r, root.musicBlastFlameColor1.g, root.musicBlastFlameColor1.b, 1)
         property vector4d musicBlastFlameColor2: Qt.vector4d(root.musicBlastFlameColor2.r, root.musicBlastFlameColor2.g, root.musicBlastFlameColor2.b, 1)
         property vector4d musicBlastFlameColor3: Qt.vector4d(root.musicBlastFlameColor3.r, root.musicBlastFlameColor3.g, root.musicBlastFlameColor3.b, 1)

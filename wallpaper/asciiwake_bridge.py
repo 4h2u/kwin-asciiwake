@@ -1123,8 +1123,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
                   pixel_height: int = 0, line_background: str = "#ffffff",
                   line_edge: str = "#000000", line_art_effect: int = 0,
                   sobel_strength: float = 1.2, sobel_threshold: float = 0.12,
-                  line_art_glyphs: bool = True,
-                  line_art_glyph_set: int = 0) -> str:
+                   line_art_glyphs: bool = True,
+                   line_art_glyph_set: int = 0, black_and_white: bool = False) -> str:
     try:
         mtime = int(Path(image).stat().st_mtime)
     except OSError:
@@ -1165,6 +1165,8 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
         base += f":{contrast}:{hue}:{saturation}"
         if brightness:
             base += f":{brightness}"
+    if black_and_white:
+        base += ":black-and-white:1"
     return hashlib.sha256(base.encode()).hexdigest()
 
 
@@ -1179,8 +1181,8 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                        line_edge: str = "#000000", line_art_effect: int = 0,
                        sobel_strength: float = 1.2,
                        sobel_threshold: float = 0.12,
-                       line_art_glyphs: bool = True,
-                       line_art_glyph_set: int = 0) -> tuple[bool, str]:
+                        line_art_glyphs: bool = True,
+                        line_art_glyph_set: int = 0, black_and_white: bool = False) -> tuple[bool, str]:
     image = resolve_image(image)
     contrast = clamp_grade(contrast, -100, 100)
     hue = clamp_grade(hue, -180, 180)
@@ -1214,7 +1216,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
                         style, rows, edge_threshold, edge_colors, partial_style, glyph_set,
                         random_glyphs, pixel_width, pixel_height, line_background, line_edge,
                         line_art_effect, sobel_strength, sobel_threshold, line_art_glyphs,
-                        line_art_glyph_set)
+                        line_art_glyph_set, black_and_white)
     try:
         state = state_path()
         if state.is_file() and not state.is_symlink() and json.loads(state.read_text()).get("hash") == digest:
@@ -1224,10 +1226,18 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     except Exception:
         pass
     work = src
+    if black_and_white:
+        converted = PLUGIN / ".black-and-white.png"
+        done = subprocess.run(
+            [str(VENV), str(TOOLS / "grade.py"), str(src), str(converted), "--black-and-white"],
+            capture_output=True, text=True, timeout=180)
+        if done.returncode != 0:
+            return False, f"black-and-white: {(done.stderr or done.stdout or 'failed')[-300:]}"
+        work = converted
     if contrast or hue or saturation or brightness:
         graded = PLUGIN / ".graded.png"
         done = subprocess.run(
-            [str(VENV), str(TOOLS / "grade.py"), str(src), str(graded),
+            [str(VENV), str(TOOLS / "grade.py"), str(work), str(graded),
              "--contrast", str(contrast), "--hue", str(hue),
              "--saturation", str(saturation), "--brightness", str(brightness)],
             capture_output=True, text=True, timeout=180,
@@ -1300,6 +1310,7 @@ def convert_blocking(image: str, contrast: int = 0, hue: int = 0, saturation: in
     write_private_json(state_path(), json.dumps({
         "hash": digest, "image": image,
         "contrast": contrast, "hue": hue, "saturation": saturation, "brightness": brightness, "cols": clamp_cols(cols),
+        "blackAndWhite": bool(black_and_white),
     }))
     return True, "konvertiert"
 
@@ -1358,8 +1369,8 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
                            line_edge: str = "#000000", line_art_effect: int = 0,
                            sobel_strength: float = 1.2,
                            sobel_threshold: float = 0.12,
-                           line_art_glyphs: bool = True,
-                           line_art_glyph_set: int = 0) -> None:
+                            line_art_glyphs: bool = True,
+                            line_art_glyph_set: int = 0, black_and_white: bool = False) -> None:
     global LATEST_CONVERT
     global VIDEO_GENERATION, VIDEO_ACTIVE_KEY
     # Static Apply has priority over an expensive video conversion.
@@ -1387,7 +1398,7 @@ async def handle_convert(ws, requested: str, contrast: int = 0, hue: int = 0,
             rects, real, nonce, style, rows, edge_threshold, edge_colors,
             partial_style, glyph_set, random_glyphs, pixel_width, pixel_height,
             line_background, line_edge, line_art_effect, sobel_strength, sobel_threshold,
-            line_art_glyphs, line_art_glyph_set)
+            line_art_glyphs, line_art_glyph_set, black_and_white)
         # A newer request arrived while this one ran. Its files are on disk,
         # but showing them would flash an intermediate state; the newer run
         # overwrites them right after.
@@ -1677,7 +1688,8 @@ async def ws_handler(ws) -> None:
                     clamp_sobel_strength(data.get("sobelStrength", 1.2)),
                     clamp_sobel_threshold(data.get("sobelThreshold", 0.12)),
                     clamp_line_art_glyphs(data.get("lineArtGlyphs", True)),
-                    clamp_line_art_glyph_set(data.get("lineArtGlyphSet", 0))))
+                    clamp_line_art_glyph_set(data.get("lineArtGlyphSet", 0)),
+                    data.get("blackAndWhite") is True))
     except Exception:
         pass
     finally:

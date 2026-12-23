@@ -1701,7 +1701,8 @@ Item {
         visible: overlay.visible
         property variant partialTexture: overlayTintTexture
         property real tintHue: root.imageTintHue
-        property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
+        // Static conversion already applied B/W before glyph/partial generation.
+        property real blackAndWhiteEnabled: 0.0
         property real colorGlowEnabled: root.glow && !root.lineArt ? 1.0 : 0.0
         property vector2d grid: Qt.vector2d(root.columns, root.rows)
         vertexShader: "shaders/recolor.vert.qsb"
