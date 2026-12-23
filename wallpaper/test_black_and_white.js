@@ -12,6 +12,7 @@ const settings = fs.readFileSync(path.join(contents, "ui/settings.qml"), "utf8")
 const config = fs.readFileSync(path.join(contents, "ui/config.qml"), "utf8")
 const xml = fs.readFileSync(path.join(contents, "config/main.xml"), "utf8")
 const partialShader = fs.readFileSync(path.join(contents, "shaders/partial-tint.frag"), "utf8")
+const videoOverlayShader = fs.readFileSync(path.join(contents, "shaders/video-overlay.frag"), "utf8")
 const crypto = require("crypto")
 
 function bw(r, g, b) {

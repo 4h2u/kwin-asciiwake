@@ -1760,6 +1760,7 @@ Item {
         property real saturation: root.gradeSaturation
         property real brightness: root.gradeBrightness
         property real effectHue: -1
+        property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/video-overlay.frag.qsb"
     }
@@ -1789,6 +1790,34 @@ Item {
             root.drawPartialJelly(ctx)
             root.drawFluidChunks(ctx)
         }
+    }
+    ShaderEffectSource {
+        id: fluidOverlayTexture
+        sourceItem: fluidOverlay
+        x: fluidOverlay.x
+        y: fluidOverlay.y
+        width: fluidOverlay.width
+        height: fluidOverlay.height
+        visible: fluidOverlay.visible
+        live: fluidOverlay.visible
+        hideSource: true
+        smooth: false
+    }
+    ShaderEffect {
+        x: fluidOverlay.x
+        y: fluidOverlay.y
+        width: fluidOverlay.width
+        height: fluidOverlay.height
+        visible: fluidOverlay.visible
+        property variant partialTexture: fluidOverlayTexture
+        // B/W applies to moving fluid glyphs; tint/glow stay as on the normal
+        // partial overlay where those effects are enabled.
+        property real tintHue: -1
+        property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
+        property real colorGlowEnabled: 0.0
+        property vector2d grid: Qt.vector2d(root.columns, root.rows)
+        vertexShader: "shaders/recolor.vert.qsb"
+        fragmentShader: "shaders/partial-tint.frag.qsb"
     }
 
     FrameAnimation {
