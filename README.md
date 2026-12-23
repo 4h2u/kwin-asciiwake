@@ -50,6 +50,14 @@ Background color and Glyph color are fully changeable as you like in the example
 |---|---|
 | ![Pink Girl line-art preview](docs/screenshots/style-line-art-pinkgirl.gif) | <img src="docs/screenshots/style-line-art-pinkgirl-source.gif" width="400" alt="Original pinkgirl.gif"> |
 
+### Glow and black-and-white previews
+
+The same angel image with the optional RGB glow (left) and the Black-and-White weighted-luma effect (right).
+
+| Glow | Black and white |
+|---|---|
+| ![Glow preview](docs/screenshots/style-glow.jpg) | ![Black and white preview](docs/screenshots/style-black-and-white.jpg) |
+
 ### Music preview
 
 [**Watch the music-reactive preview on r/ASCII**](https://www.reddit.com/r/ASCII/s/uNA8qng9Dd)
