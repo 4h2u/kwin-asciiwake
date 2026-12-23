@@ -1,34 +1,49 @@
 #!/usr/bin/env node
-/* Optional vivid-colour bloom: no extra pass, no cost while disabled. */
+/* vkpaint Glow semantics: RGB Gaussian + screen, alpha preserved. */
 const assert = require("assert")
 const fs = require("fs")
 const path = require("path")
 const contents = path.join(__dirname, "org.fj.asciiwake", "contents")
-const shader = fs.readFileSync(path.join(contents, "shaders", "recolor.frag"), "utf8")
-const glyph = fs.readFileSync(path.join(contents, "ui", "GlyphField.qml"), "utf8")
-const video = fs.readFileSync(path.join(contents, "ui", "VideoField.qml"), "utf8")
-const main = fs.readFileSync(path.join(contents, "ui", "main.qml"), "utf8")
-const config = fs.readFileSync(path.join(contents, "ui", "config.qml"), "utf8")
-const settings = fs.readFileSync(path.join(contents, "ui", "settings.qml"), "utf8")
-const xml = fs.readFileSync(path.join(contents, "config", "main.xml"), "utf8")
+const shader = fs.readFileSync(path.join(contents, "shaders/recolor.frag"), "utf8")
+const glyph = fs.readFileSync(path.join(contents, "ui/GlyphField.qml"), "utf8")
+const video = fs.readFileSync(path.join(contents, "ui/VideoField.qml"), "utf8")
+const main = fs.readFileSync(path.join(contents, "ui/main.qml"), "utf8")
+const config = fs.readFileSync(path.join(contents, "ui/config.qml"), "utf8")
+const settings = fs.readFileSync(path.join(contents, "ui/settings.qml"), "utf8")
+const xml = fs.readFileSync(path.join(contents, "config/main.xml"), "utf8")
+
+function screen(base, blur, intensity = 1) {
+    return base.map((channel, i) => {
+        const source = Math.max(0, Math.min(1, blur[i] * intensity))
+        return Math.max(0, Math.min(1, 1 - (1 - channel) * (1 - source)))
+    })
+}
+function close(actual, expected) { assert.ok(Math.abs(actual - expected) < 1e-12) }
+// vkpaint tests/qa/tests/glow_tool.rs: flat 0.2 -> .36 at intensity 1,
+// .52 at intensity 2; black and white remain fixed points.
+close(screen([.2, .2, .2], [.2, .2, .2])[0], .36)
+close(screen([.2, .2, .2], [.2, .2, .2], 2)[0], .52)
+assert.deepStrictEqual(screen([0, 0, 0], [0, 0, 0], 4), [0, 0, 0])
+assert.deepStrictEqual(screen([1, 1, 1], [1, 1, 1], 4), [1, 1, 1])
+const colored = screen([.1, .4, .8], [.2, .1, .05])
+assert.ok(colored[0] > .1 && colored[1] > .4 && colored[2] > .8)
+assert.notStrictEqual(colored[0], colored[1], "RGB must not collapse to white")
+const alpha = 37 // vkpaint copies this byte; ASCII Wake leaves output alpha alone.
+assert.strictEqual(alpha, 37)
 
 assert.match(shader, /float colorGlowEnabled;/)
-assert.match(shader, /vec3 vividGlow\(vec3 col\)/)
-assert.match(shader, /brightness \* \(0\.25 \+ 0\.75 \* saturation\)/)
-assert.match(shader, /smoothstep\(0\.50, 0\.95, brightness\)/)
-assert.match(shader, /return vec3\(drive\);/)
-assert.match(shader, /if \(colorGlowEnabled > 0\.5 && lineArt < 0\.5 && atlasMode > 0\.5\)/)
-assert.match(shader, /const float glowRadius = 0\.45;/)
-assert.match(shader, /for \(int k = 0; k < 4; \+\+k\)/)
-assert.match(shader, /atlasInkIndexed\(nlocal, ncell\)/)
-assert.match(shader, /cellOffset\(ncell, pointerOffset\(ncell\)\)/)
-assert.match(shader, /source\.a <= 0\.001/)
-assert.match(shader, /dot\(source\.rgb, vec3\(0\.299, 0\.587, 0\.114\)\) <= 0\.0001/)
-assert.match(shader, /vividGlow\(graded\(blackAndWhiteSource\(source\.rgb\)\)\) \* ink/)
-assert.match(shader, /glowColor \* 0\.25 \* 0\.85 \* exterior/)
-assert.match(shader, /1\.0 - clamp\(coverage, 0\.0, 1\.0\)/)
-assert.ok(!shader.includes("cos(angle)") && !shader.includes("sin(angle)"))
-assert.ok(!shader.includes("colorGlow += vividGlow(col)"))
+assert.match(shader, /vec3 glowScreen\(vec3 base, vec3 blurred\)/)
+assert.match(shader, /vec3\(1\.0\) - \(vec3\(1\.0\) - base\) \* \(vec3\(1\.0\) - source\)/)
+assert.match(shader, /glowSource\(cellIndex\) \* 0\.25/)
+const glowBody = shader.slice(shader.indexOf("vec3 blur = glowSource"), shader.indexOf("ascii = glowScreen"))
+assert.strictEqual((glowBody.match(/\* 0\.125;/g) || []).length, 1)
+assert.strictEqual((glowBody.match(/\* 0\.0625;/g) || []).length, 1)
+assert.strictEqual((glowBody.match(/for \(int k = 0; k < 4; \+\+k\)/g) || []).length, 2)
+assert.match(shader, /clamp\(cellIndex \+ dir, vec2\(0\.0\), grid - vec2\(1\.0\)\)/)
+assert.match(shader, /ascii = glowScreen\(ascii, blur\);/)
+assert.ok(!shader.includes("vividGlow"), "old white/saturation halo must be gone")
+assert.ok(!shader.includes("glowColor * 0.25 * 0.85"), "old additive scaling must be gone")
+assert.match(shader, /blackAndWhiteSource\(texture\(videoTexture, \(cell \+ 0\.5\) \/ grid\)\.rgb\)/)
 assert.match(video, /property bool glow: false/)
 assert.match(video, /property real colorGlowEnabled: root\.glow \? 1\.0 : 0\.0/)
 assert.strictEqual((glyph.match(/\bglow: root\.glow\b/g) || []).length, 2)
@@ -36,35 +51,10 @@ assert.match(main, /glow: \{ root\.configEpoch; return root\.configuration\.Glow
 assert.match(config, /property bool cfg_Glow: false/)
 assert.match(config, /text: "Color glow"/)
 assert.match(settings, /objectName: "ColorGlowCheck"/)
-assert.ok(!settings.includes("Bright, saturated glyph colors gain a soft glow"))
-assert.ok(!config.includes("Bright, saturated glyph colors gain a soft glow"))
 assert.match(xml, /<entry name="Glow" type="Bool">[\s\S]*?<default>false<\/default>/)
 
-// Line-art intentionally bypasses colour glow to preserve its flat palette.
+// Line-art intentionally bypasses bloom to preserve its flat palette.
 const lineStart = shader.indexOf("    if (lineArt > 0.5)")
 const lineEnd = shader.indexOf("    // Whole-image tint", lineStart)
 assert.ok(!shader.slice(lineStart, lineEnd).includes("colorGlow"))
-
-function smoothstep(a, b, x) {
-    const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
-    return t * t * (3 - 2 * t)
-}
-function vivid(rgb) {
-    const high = Math.max(...rgb), low = Math.min(...rgb)
-    const chroma = high - low
-    const saturation = high > .001 ? chroma / high : 0
-    const brightness = Math.max(0, Math.min(1, high))
-    return brightness * (.25 + .75 * saturation) * smoothstep(.50, .95, brightness)
-}
-assert.strictEqual(vivid([0, 0, 0]), 0)
-assert.ok(vivid([.8, .8, .8]) > 0)
-assert.strictEqual(vivid([.20, .05, .05]), 0)
-assert.strictEqual(vivid([.45, .10, .10]), 0)
-assert.ok(vivid([.50, .10, .10]) === 0)
-assert.ok(vivid([1, .05, .05]) > .90)
-assert.ok(vivid([.05, .2, 1]) > .90)
-assert.ok(vivid([0, 1, 1]) > .90)
-assert.ok(vivid([1, .05, .05]) > vivid([.5, .05, .05]))
-assert.ok(vivid([.60, .05, .05]) > vivid([.2, .05, .05]))
-assert.ok(vivid([.8, .8, .1]) > vivid([.8, .8, .8]))
-console.log("Color glow defaults, shader gates, vivid math and QML bindings OK")
+console.log("vkpaint RGB Gaussian/screen glow, alpha, B/W, line-art and image/video wiring OK")

@@ -90,18 +90,11 @@ vec3 hueRotate(vec3 c) {
     return c * gradeHueCos + cross(k, c) * gradeHueSin
            + k * dot(k, c) * (1.0 - gradeHueCos);
 }
-// Soft white bloom from samples already used by the glyph pass. Brightness
-// leads; saturation amplifies it, so bright highlights and vivid hues glow
-// more than dark/weak colours. Very dark and black remain subdued.
-vec3 vividGlow(vec3 col) {
-    float high = max(col.r, max(col.g, col.b));
-    float low = min(col.r, min(col.g, col.b));
-    float chroma = high - low;
-    float saturation = high > 0.001 ? chroma / high : 0.0;
-    float brightness = clamp(high, 0.0, 1.0);
-    float drive = brightness * (0.25 + 0.75 * saturation)
-                * smoothstep(0.50, 0.95, brightness);
-    return vec3(drive);
+// vkpaint Glow: screen the blurred RGB over the original, with no bright-pass
+// threshold and no saturation weighting. Alpha never enters the blur/blend.
+vec3 glowScreen(vec3 base, vec3 blurred) {
+    vec3 source = clamp(blurred, 0.0, 1.0); // fixed vkpaint intensity = 1
+    return clamp(vec3(1.0) - (vec3(1.0) - base) * (vec3(1.0) - source), 0.0, 1.0);
 }
 // Fully saturated hue: the neon palette for moved glyphs.
 vec3 neonHue(float deg) {
@@ -272,6 +265,10 @@ vec3 blackAndWhite(vec3 c) {
 }
 vec3 blackAndWhiteSource(vec3 c) {
     return blackAndWhiteEnabled > 0.5 && lineArt < 0.5 ? blackAndWhite(c) : c;
+}
+vec3 glowSource(vec2 cell) {
+    vec3 c = blackAndWhiteSource(texture(videoTexture, (cell + 0.5) / grid).rgb);
+    return graded(c);
 }
 float bayer4(vec2 p) {
     vec2 q = floor(mod(p, 4.0));
@@ -631,53 +628,21 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
-    // Exterior halo: the glyph mask supplies neighbouring ink, while the
-    // current coverage is subtracted so no glyph stroke is tinted by the glow.
-    // No trig or extra colour fetches; the guard skips all work when disabled.
+    // Single-pass approximation of vkpaint's separable RGB Gaussian. A 3x3
+    // kernel keeps the wallpaper cheap; edge repeat matches its border rule.
     if (colorGlowEnabled > 0.5 && lineArt < 0.5 && atlasMode > 0.5) {
-        vec3 glowColor = vec3(0.0);
-        const float glowRadius = 0.45;
+        vec3 blur = glowSource(cellIndex) * 0.25;
         for (int k = 0; k < 4; ++k) {
-            vec2 dir = vec2(0.0);
-            if (k == 0)
-                dir = vec2(1.0, 0.0);
-            else if (k == 1)
-                dir = vec2(-1.0, 0.0);
-            else if (k == 2)
-                dir = vec2(0.0, 1.0);
-            else
-                dir = vec2(0.0, -1.0);
-            vec2 tap = localCoord + dir * glowRadius;
-            vec2 ncell = cellIndex + floor(tap);
-            if (ncell.x < 0.0 || ncell.y < 0.0
-                    || ncell.x >= grid.x || ncell.y >= grid.y)
-                continue;
-            // Follow the same displaced glyph as the main pass. Without this
-            // offset Repel/music leaves a halo at the old source position.
-            vec2 off = cellOffset(ncell, pointerOffset(ncell));
-            vec2 nlocal = fract(tap) - off;
-            if (nlocal.x < 0.0 || nlocal.y < 0.0
-                    || nlocal.x >= 1.0 || nlocal.y >= 1.0)
-                continue;
-            float ink;
-            if (glyphMode > 1.5)
-                ink = atlasInkRandom(nlocal, luma, ncell);
-            else if (glyphMode > 0.5)
-                ink = atlasInkIndexed(nlocal, ncell);
-            else
-                ink = atlasInkLocal(nlocal, luma, ncell);
-            if (ink > 0.001) {
-                vec4 source = texture(videoTexture, (ncell + 0.5) / grid);
-                // Raw black/transparent occupancy must never be lifted by
-                // grading into a background wash, even while glyphs move.
-                if (source.a <= 0.001
-                        || dot(source.rgb, vec3(0.299, 0.587, 0.114)) <= 0.0001)
-                    continue;
-                glowColor += vividGlow(graded(blackAndWhiteSource(source.rgb))) * ink;
-            }
+            vec2 dir = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0)
+                     : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
+            blur += glowSource(clamp(cellIndex + dir, vec2(0.0), grid - vec2(1.0))) * 0.125;
         }
-        float exterior = 1.0 - clamp(coverage, 0.0, 1.0);
-        ascii = clamp(ascii + glowColor * 0.25 * 0.85 * exterior, 0.0, 1.0);
+        for (int k = 0; k < 4; ++k) {
+            vec2 dir = k == 0 ? vec2(1.0, 1.0) : k == 1 ? vec2(-1.0, 1.0)
+                     : k == 2 ? vec2(1.0, -1.0) : vec2(-1.0, -1.0);
+            blur += glowSource(clamp(cellIndex + dir, vec2(0.0), grid - vec2(1.0))) * 0.0625;
+        }
+        ascii = glowScreen(ascii, blur);
     }
     bool pulseOnly = musicColorMode > 5.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
