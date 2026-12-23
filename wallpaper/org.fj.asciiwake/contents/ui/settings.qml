@@ -16,6 +16,7 @@ Item {
     property bool dirty: false
     property string videoStatus: ""
     property bool busy: false
+    property bool converting: false
     property string busyText: ""
     property string resultText: ""
     property bool busyHadEvent: false
@@ -271,7 +272,9 @@ Item {
     function showResult(text) { resultText = text; resultTimer.restart() }
     function finishWork(ok, message) {
         busy = false
+        converting = false
         busyFallback.stop()
+        conversionFallback.stop()
         showResult(message || (ok ? "Done" : "Error"))
     }
     function handleBridgeText(message) {
@@ -279,13 +282,17 @@ Item {
             var p = JSON.parse(message)
             if (p.converting) {
                 root.imageStart = Date.now()
-                busy = true; busyHadEvent = true; busyText = "Converting image · " + baseName(p.image)
-                busyFallback.restart()
+                busy = true; busyHadEvent = true; root.converting = true
+                busyText = "Converting image · " + baseName(p.image)
+                busyFallback.stop()
+                conversionFallback.restart()
             }
             if (p.videoConverting) {
                 root.videoStart = Date.now()
-                busy = true; busyHadEvent = true; busyText = "Converting video · " + baseName(p.source)
-                busyFallback.restart()
+                busy = true; busyHadEvent = true; root.converting = true
+                busyText = "Converting video · " + baseName(p.source)
+                busyFallback.stop()
+                conversionFallback.restart()
             }
             if (p.converted !== undefined && !p.superseded) {
                 if (root.imageStart > 0) {
@@ -2556,8 +2563,27 @@ Item {
         interval: 2500
         repeat: false
         onTriggered: {
+            if (root.converting) {
+                conversionFallback.restart()
+                return
+            }
             root.busy = false
             root.showResult(root.busyHadEvent ? "Work continues in the background" : "No changes")
+        }
+    }
+    Timer {
+        id: conversionFallback
+        // Image conversion (especially source-first B/W) can take well over
+        // 2.5 s. Keep the progress bar up until converted/videoConverted or a
+        // generous timeout; normal config-only saves still use busyFallback.
+        interval: 300000
+        repeat: false
+        onTriggered: {
+            if (!root.converting)
+                return
+            root.converting = false
+            root.busy = false
+            root.showResult("Conversion continues in the background")
         }
     }
     Timer {
