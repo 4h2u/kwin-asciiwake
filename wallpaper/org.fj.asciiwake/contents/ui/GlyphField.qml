@@ -206,6 +206,8 @@ Item {
     function movedColor(css, burst, displaced) {
         if (lineArt)
             return css
+        if (blackAndWhite)
+            return bwColor(css)
         if (effectHue < 0)
             return burst ? "#eaffff" : css
         if (!burst && !displaced)
@@ -222,6 +224,23 @@ Item {
             out.push(Math.round(255 * Math.max(0, Math.min(1,
                 neon[i] * (0.55 + 0.45 * luma) + core))))
         return "rgb(" + out[0] + "," + out[1] + "," + out[2] + ")"
+    }
+    function bwColor(css) {
+        // Canvas colors bypass the recolor source path in partial mode. Apply
+        // the same weighted luma at the source; repeated filtering is stable.
+        if (lineArt)
+            return css
+        var text = String(css)
+        var hex = /^#[0-9a-fA-F]{6}$/.test(text)
+        var match = hex ? null : /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/.exec(text)
+        if (!hex && !match)
+            return css
+        var r = hex ? parseInt(text.substr(1, 2), 16) : parseInt(match[1], 10)
+        var g = hex ? parseInt(text.substr(3, 2), 16) : parseInt(match[2], 10)
+        var b = hex ? parseInt(text.substr(5, 2), 16) : parseInt(match[3], 10)
+        var value = Math.round(Math.max(0, Math.min(255,
+            (r * 2.000 + g * 0.300 + b * 0.110) / 2.410)))
+        return "rgb(" + value + "," + value + "," + value + ")"
     }
     function drawOverlayGlyph(ctx, glyph, x, y) {
         ctx.fillText(glyph, x, y)
@@ -469,7 +488,7 @@ Item {
             ctx.textAlign = centred ? "center" : "left"
             var x = hx + jelly.jx[k] * cw + (centred ? cw / 2 : 0) - fluidOverlay.x
             var y = hy + jelly.jy[k] * ch + ch * (centred ? 0.5 : 0.55) - fluidOverlay.y
-            ctx.fillStyle = colors[cell]
+            ctx.fillStyle = root.blackAndWhite ? root.bwColor(colors[cell]) : colors[cell]
             ctx.globalAlpha = 1 - jelly.hole[k]
             drawOverlayGlyph(ctx, glyph, x, y)
         }
@@ -502,7 +521,7 @@ Item {
                                && glyphRamp.indexOf(glyph) >= 0
                 var centred = glyphSet !== 0 || rampFill
                 ctx.textAlign = centred ? "center" : "left"
-                ctx.fillStyle = chunk.colors[p]
+                ctx.fillStyle = root.blackAndWhite ? root.bwColor(chunk.colors[p]) : chunk.colors[p]
                 drawOverlayGlyph(ctx, glyph,
                                  (px - 2) * cw + (centred ? cw / 2 : 0),
                                  (py - 2) * ch + ch * (centred ? 0.5 : 0.55))
@@ -1669,7 +1688,7 @@ Item {
                 root.drawOverlayGlyph(ctx, glyph, glyphX, glyphY)
             }
             if (root.burstLeft > 0 && root.burstR > 0) {
-                ctx.strokeStyle = "#7ffcff"
+                ctx.strokeStyle = root.blackAndWhite ? root.bwColor("#7ffcff") : "#7ffcff"
                 ctx.lineWidth = Math.max(2, 3 * root.fit)
                 ctx.globalAlpha = Math.max(0.15, root.burstLeft / 80)
                 ctx.beginPath()
