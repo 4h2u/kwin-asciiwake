@@ -473,6 +473,11 @@ WallpaperItem {
         visible: partialImage.visible
         property variant partialTexture: partialImageTexture
         property real tintHue: root.imageTintHueValue
+        property real blackAndWhiteEnabled: {
+            root.configEpoch
+            return root.configuration.BlackAndWhite === true
+                && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
+        }
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/partial-tint.frag.qsb"
     }

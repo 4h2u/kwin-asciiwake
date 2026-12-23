@@ -1701,6 +1701,7 @@ Item {
         visible: overlay.visible
         property variant partialTexture: overlayTintTexture
         property real tintHue: root.imageTintHue
+        property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/partial-tint.frag.qsb"
     }
