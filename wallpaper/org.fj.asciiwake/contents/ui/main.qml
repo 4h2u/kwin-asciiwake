@@ -478,6 +478,12 @@ WallpaperItem {
             return root.configuration.BlackAndWhite === true
                 && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
         }
+        property real colorGlowEnabled: {
+            root.configEpoch
+            return root.configuration.Glow === true
+                && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
+        }
+        property vector2d grid: Qt.vector2d(field.columns, field.rows)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/partial-tint.frag.qsb"
     }

@@ -11,6 +11,8 @@ const main = fs.readFileSync(path.join(contents, "ui/main.qml"), "utf8")
 const config = fs.readFileSync(path.join(contents, "ui/config.qml"), "utf8")
 const settings = fs.readFileSync(path.join(contents, "ui/settings.qml"), "utf8")
 const xml = fs.readFileSync(path.join(contents, "config/main.xml"), "utf8")
+const partial = fs.readFileSync(path.join(contents, "shaders/partial-tint.frag"), "utf8")
+const crypto = require("crypto")
 
 function screen(base, blur, intensity = 1) {
     return base.map((channel, i) => {
@@ -57,4 +59,21 @@ assert.match(xml, /<entry name="Glow" type="Bool">[\s\S]*?<default>false<\/defau
 const lineStart = shader.indexOf("    if (lineArt > 0.5)")
 const lineEnd = shader.indexOf("    // Whole-image tint", lineStart)
 assert.ok(!shader.slice(lineStart, lineEnd).includes("colorGlow"))
+
+// Partial conversion uses the same RGB kernel/screen, B/W -> glow -> tint.
+assert.match(partial, /float colorGlowEnabled;/)
+assert.match(partial, /vec2 grid;/)
+assert.match(partial, /vec3 glowScreen\(vec3 base, vec3 blurred\)/)
+assert.match(partial, /partialSource\(cellIndex\) \* 0\.25/)
+assert.match(partial, /clamp\(cellIndex \+ dir, vec2\(0\.0\), grid - vec2\(1\.0\)\)/)
+assert.ok(partial.indexOf("rgb = blackAndWhite(rgb);") < partial.indexOf("rgb = glowScreen(rgb, blur);"))
+assert.ok(partial.indexOf("rgb = glowScreen(rgb, blur);") < partial.indexOf("if (tintHue >= 0.0)"))
+assert.match(partial, /vec4\(clamp\(rgb, 0\.0, 1\.0\), src\.a\) \* qt_Opacity/)
+assert.match(main, /property real colorGlowEnabled: \{[\s\S]*?root\.configuration\.Glow === true[\s\S]*?Style\) !== 3/)
+assert.match(main, /property vector2d grid: Qt\.vector2d\(field\.columns, field\.rows\)/)
+assert.match(glyph, /property real colorGlowEnabled: root\.glow && !root\.lineArt/)
+assert.match(glyph, /property vector2d grid: Qt\.vector2d\(root\.columns, root\.rows\)/)
+const partialHashes = ["shaders/partial-tint.frag.qsb", "ui/shaders/partial-tint.frag.qsb"].map(file =>
+    crypto.createHash("sha256").update(fs.readFileSync(path.join(contents, file))).digest("hex"))
+assert.strictEqual(partialHashes[0], partialHashes[1])
 console.log("vkpaint RGB Gaussian/screen glow, alpha, B/W, line-art and image/video wiring OK")
