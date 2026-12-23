@@ -18,7 +18,7 @@
 
 > *Work in progress — stable and working, still polishing a few edges.*
 
-Turn an image or animated video into a colored ASCII wallpaper for KDE Plasma 6. Glyphs react to your pointer and to your music, and a small user-local KWin patch lets effects composite with alpha. Personal settings stay in your home directory; the project never writes to `/usr`.
+Turn an image or animated video into a colored ASCII wallpaper for KDE Plasma 6. Glyphs react to your mouse and to your music, and a small user-local KWin patch lets effects composite with alpha. Personal settings stay in your home directory; the project never writes to `/usr`.
 
 ## 🌸 Screenshots
 
