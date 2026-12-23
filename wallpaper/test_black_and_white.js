@@ -36,6 +36,14 @@ assert.match(shader, /vec3 weights = vec3\(2\.000, 0\.300, 0\.110\)/)
 assert.match(shader, /weightSum = 2\.410/)
 assert.match(shader, /dot\(c, weights\) \/ weightSum/)
 assert.match(shader, /blackAndWhiteEnabled > 0\.5 && lineArt < 0\.5/)
+assert.match(shader, /if \(blackAndWhiteEnabled > 0\.5\)\s+mc = blackAndWhite\(mc\);/)
+assert.match(shader, /\? blackAndWhite\(edgeFireColor\(fire\)\) : edgeFireColor\(fire\)/)
+// Regression for cyan music-driven glyphs: palette is converted after B/W,
+// while the independent music displacement path remains active.
+const musicCyan = bw(0.0, 0.596078431372549, 1.0)
+close(musicCyan[0], musicCyan[1]); close(musicCyan[1], musicCyan[2])
+assert.ok(musicCyan[0] > 0 && musicCyan[0] < 1)
+assert.match(glyph, /musicDisplacementActive: musicTicker\.running && musicSignalActive/)
 assert.match(video, /property bool blackAndWhite: false/)
 assert.match(video, /blackAndWhiteEnabled: root\.blackAndWhite && root\.lineArt < 0\.5/)
 assert.strictEqual((glyph.match(/\bblackAndWhite: root\.blackAndWhite\b/g) || []).length, 2,
