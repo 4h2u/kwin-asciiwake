@@ -2573,8 +2573,8 @@ Item {
     }
     Timer {
         id: conversionFallback
-        // Image conversion (especially source-first B/W) can take well over
-        // 2.5 s. Keep the progress bar up until converted/videoConverted or a
+        // Image/video conversion can take well over 2.5 s. Keep the progress
+        // bar up until converted/videoConverted or a
         // generous timeout; normal config-only saves still use busyFallback.
         interval: 300000
         repeat: false

@@ -126,25 +126,6 @@ def grade_file(src: Path, dest: Path, contrast: int, hue: int, saturation: int, 
     out.save(dest, "PNG")
 
 
-def black_and_white_file(src: Path, dest: Path) -> None:
-    """Write the vkpaint-weighted source; never modify the user's image."""
-    from PIL import Image
-
-    from bridge_guard import open_rgb
-    img = open_rgb(src, Image)
-    out = Image.new("RGB", img.size)
-    px = img.load()
-    dst = out.load()
-    for y in range(img.size[1]):
-        for x in range(img.size[0]):
-            r, g, b = px[x, y]
-            value = round(max(0.0, min(1.0,
-                (r * 2.000 + g * 0.300 + b * 0.110) / (255.0 * 2.410))) * 255)
-            dst[x, y] = (value, value, value)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    out.save(dest, "PNG")
-
-
 def _check() -> None:
     red = grade_rgb(1, 0, 0, 0, 180, 0)
     assert all(abs(c - e) < 1e-6 for c, e in zip(red, (0, 1, 1))), red
@@ -170,7 +151,6 @@ def main() -> int:
     ap.add_argument("--hue", type=int, default=0)
     ap.add_argument("--saturation", type=int, default=0)
     ap.add_argument("--brightness", type=int, default=0)
-    ap.add_argument("--black-and-white", action="store_true")
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     if args.check:
@@ -179,17 +159,14 @@ def main() -> int:
         return 0
     if not args.src or not args.dest:
         ap.error("src and dest are required")
-    if args.black_and_white:
-        black_and_white_file(Path(args.src), Path(args.dest))
-    else:
-        grade_file(
-            Path(args.src),
-            Path(args.dest),
-            clamp_contrast(args.contrast),
-            clamp_hue(args.hue),
-            clamp_saturation(args.saturation),
-            clamp_contrast(args.brightness),
-        )
+    grade_file(
+        Path(args.src),
+        Path(args.dest),
+        clamp_contrast(args.contrast),
+        clamp_hue(args.hue),
+        clamp_saturation(args.saturation),
+        clamp_contrast(args.brightness),
+    )
     return 0
 
 
