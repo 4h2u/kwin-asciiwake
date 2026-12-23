@@ -363,6 +363,76 @@ class AudioAnalyzer:
         self.have_bars = False
         self.bar_count = 0
         self.last_beat = 0.0
+        self.voice = 0.0
+        self.voice_confidence = 0.0
+        self.voice_active = False
+        self.transient = 0.0
+        self.onset_confidence = 0.0
+        self.last_feature_time = 0.0
+
+    @staticmethod
+    def _smooth(value: float, target: float, attack: float, release: float) -> float:
+        return value + (target - value) * (attack if target > value else release)
+
+    def _feature_result(self, result: dict, features=None, now: float = 0.0) -> dict:
+        """Add voice/transient envelopes without changing legacy level fields.
+
+        Native descriptors are heuristic proxies, not source-separated stems.
+        Cava has no PCM/stereo data, so its confidence intentionally stays low.
+        """
+        if features is None:
+            # Cava fallback: keep a conservative display proxy, but do not
+            # replace the historical mid-band fire behavior without PCM.
+            total = max(1e-6, result["low"] + result["mid"] + result["high"])
+            band = result["mid"] / total
+            raw_voice = max(0.0, min(1.0, (band - 0.25) * 1.8))
+            confidence = 0.25 * raw_voice
+            self.voice = self._smooth(self.voice, raw_voice, 0.42, 0.12)
+            self.voice_confidence = self._smooth(
+                self.voice_confidence, confidence, 0.38, 0.10)
+            if self.voice_active:
+                self.voice_active = self.voice_confidence >= 0.20
+            else:
+                self.voice_active = self.voice_confidence >= 0.32
+            result.update(voice=self.voice, voiceConfidence=self.voice_confidence,
+                          voiceActive=self.voice_active, voiceNative=False)
+            return result
+        else:
+            band, brightness, flatness, harmonic, zcr, mid = features[:6]
+            tonal = max(0.0, min(1.0, (0.65 - flatness) / 0.50))
+            speech_zcr = max(0.0, min(1.0, 1.0 - abs(zcr - 0.075) / 0.12))
+            center = max(0.0, min(1.0, (mid - 0.35) / 0.60))
+            band_score = max(0.0, min(1.0, (band - 0.12) / 0.60))
+            # Flatness separates a narrow instrument tone from the broader
+            # spectrum of speech; both very tonal and very noisy input score
+            # low. Native flatness is much smaller than the old synthetic
+            # fixtures, so use a permissive lower edge and cap noisy input.
+            flat_score = (max(0.0, min(1.0, flatness / 0.015))
+                          * max(0.0, min(1.0, (0.85 - flatness) / 0.65)))
+            formant = max(0.0, min(1.0, 1.0 - abs(harmonic - 0.48) / 0.48))
+            raw_voice = max(0.0, min(1.0,
+                0.30 * band_score + 0.35 * flat_score + 0.15 * speech_zcr
+                + 0.10 * formant + 0.10 * center))
+            confidence = max(0.0, min(1.0,
+                raw_voice * (0.25 + 0.75 * flat_score)
+                * (0.75 + 0.25 * center) * (0.20 + 0.80 * formant)))
+        self.voice = self._smooth(self.voice, raw_voice, 0.42, 0.12)
+        self.voice_confidence = self._smooth(
+            self.voice_confidence, confidence, 0.38, 0.10)
+        # Two-state hysteresis avoids voice-gated effects flickering at threshold.
+        if self.voice_active:
+            self.voice_active = self.voice_confidence >= 0.20
+        else:
+            self.voice_active = self.voice_confidence >= 0.32
+        flux = float(features[6]) if features is not None and len(features) > 6 else 0.0
+        onset = max(0.0, min(1.0, flux / 0.65))
+        self.transient = self._smooth(self.transient, onset, 0.70, 0.16)
+        self.onset_confidence = max(onset, self.transient * 0.75)
+        result.update(voice=self.voice, voiceConfidence=self.voice_confidence,
+                      voiceActive=self.voice_active, voiceNative=True,
+                      transient=self.transient,
+                      onsetConfidence=self.onset_confidence)
+        return result
 
     def process(self, raw: bytes, now: float | None = None) -> dict:
         np = self.np
@@ -399,7 +469,7 @@ class AudioAnalyzer:
             "levelRaw": min(1.0, level),
         }
 
-    def process_bars(self, values, now: float | None = None) -> dict:
+    def process_bars(self, values, now: float | None = None, features=None) -> dict:
         """Analyze Cava's raw ASCII bars (32 bars, 0..96)."""
         np = self.np
         try:
@@ -457,11 +527,14 @@ class AudioAnalyzer:
                 self.sorted_flux.pop(old_index)
         insort(self.sorted_flux, flux)
         self.flux_history.append(flux)
-        return {
+        result = {
             "level": min(1.0, rms(bars) * 2.0), "low": low,
             "mid": mid, "high": high, "beat": beat,
             "levelRaw": min(1.0, rms(bars)),
         }
+        if features is not None:
+            features = (*features[:6], features[6] if len(features) > 6 else flux)
+        return self._feature_result(result, features, now)
 
 
 MUSIC_CLIENTS: set = set()
@@ -472,9 +545,12 @@ AUDIO_BEAT = 0
 AUDIO_RATE = 16000
 AUDIO_FRAME = 512
 NATIVE_FRAME_BYTES = 140
+NATIVE_FEATURE_FRAME_BYTES = 168
 CAPTURE_BIN = TOOLS / "asciiwake-capture"
 AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
-              "levelRaw": 0.0,
+              "levelRaw": 0.0, "voice": 0.0, "voiceConfidence": 0.0,
+              "voiceActive": False, "voiceNative": False,
+              "transient": 0.0, "onsetConfidence": 0.0,
               "beat": 0, "pulse": False}
 
 
@@ -518,14 +594,31 @@ def apply_music_interest(ws, enabled: bool) -> bool:
 
 
 def parse_native_capture_frame(raw: bytes):
-    """Parse one fixed native-helper frame: 32 f32 bars, u32 beat, u64 ms."""
-    if len(raw) != NATIVE_FRAME_BYTES:
+    """Parse legacy 140-byte or extended 168-byte native-helper frames.
+
+    Extension: seven f32 values voice-band ratio, brightness, flatness,
+    spectral concentration, zero-crossing rate, stereo mid ratio and flux.
+    """
+    if len(raw) not in (NATIVE_FRAME_BYTES, NATIVE_FEATURE_FRAME_BYTES):
         return None
     bars = struct.unpack_from("<32f", raw, 0)
-    if not all(math.isfinite(value) for value in bars):
+    features = struct.unpack_from("<7f", raw, 140) if len(raw) == NATIVE_FEATURE_FRAME_BYTES else ()
+    if not all(math.isfinite(value) for value in (*bars, *features)):
         return None
     beat = bool(struct.unpack_from("<I", raw, 128)[0])
-    return [min(1.0, max(0.0, value)) for value in bars], beat
+    clean = [min(1.0, max(0.0, value)) for value in bars]
+    if features:
+        return clean, beat, tuple(min(1.0, max(0.0, value)) for value in features)
+    return clean, beat, None
+
+
+def native_capture_extended(capture_bin=None) -> bool:
+    binary = Path(capture_bin) if capture_bin is not None else CAPTURE_BIN
+    marker = Path(str(binary) + ".features")
+    try:
+        return marker.read_text(encoding="utf-8").strip() == "2"
+    except OSError:
+        return False
 
 
 def native_capture_requested() -> bool:
@@ -667,6 +760,14 @@ async def audio_loop() -> None:
         pending_pulse = False
         config_path = None
         use_native = native_capture_requested()
+        # The build writes a marker next to the helper. Never guess a frame size
+        # from the next frame's floats: a legacy 140-byte helper would be
+        # desynchronized by consuming its next bars.
+        native_extended = native_capture_extended()
+
+        async def read_native_frame(stream):
+            size = NATIVE_FEATURE_FRAME_BYTES if native_extended else NATIVE_FRAME_BYTES
+            return await asyncio.wait_for(stream.readexactly(size), timeout=2)
 
         async def publish(result: dict, beat: bool) -> None:
             nonlocal last_emit, pending_pulse
@@ -693,13 +794,13 @@ async def audio_loop() -> None:
                         stderr=asyncio.subprocess.DEVNULL)
                     AUDIO_PROCESS = process
                     while audio_relevant() and process.returncode is None:
-                        raw = await asyncio.wait_for(
-                            process.stdout.readexactly(NATIVE_FRAME_BYTES), timeout=2)
+                        raw = await read_native_frame(process.stdout)
                         parsed = parse_native_capture_frame(raw)
                         if parsed is None:
                             continue
-                        bars, beat = parsed
-                        result = analyzer.process_bars([value * 96.0 for value in bars])
+                        bars, beat, features = parsed
+                        result = analyzer.process_bars(
+                            [value * 96.0 for value in bars], features=features)
                         # The Rust fast-onset helper catches sharp transients,
                         # while the analyzer's spectral-flux detector catches
                         # dense/continuous hardtekk patterns the helper misses.

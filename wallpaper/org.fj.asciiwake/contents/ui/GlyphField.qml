@@ -703,6 +703,10 @@ Item {
     property real musicSmoothMid: 0
     property real musicSmoothHigh: 0
     property real musicPulse: 0
+    property real musicVoice: 0
+    property real musicVoiceConfidence: 0
+    property real musicTransient: 0
+    property real musicOnsetConfidence: 0
     property real musicAge: 0
     property real musicBlastDrive: 0
     property real musicBlastBaseline: 0
@@ -725,6 +729,10 @@ Item {
         musicSmoothMid = 0
         musicSmoothHigh = 0
         musicPulse = 0
+        musicVoice = 0
+        musicVoiceConfidence = 0
+        musicTransient = 0
+        musicOnsetConfidence = 0
         musicBlastDrive = 0
         musicBlastBaseline = 0
         musicBlastLastTrigger = 0
@@ -763,6 +771,18 @@ Item {
             ? Math.max(0, Math.min(1, midLevel))
             : (isFinite(rawLevel)
                 ? Math.max(0, Math.min(1, rawLevel)) : nextLevel)
+        var voiceConfidence = Number(audio.voiceConfidence)
+        if (audio.voiceNative === true && isFinite(voiceConfidence) && voiceConfidence > 0.01) {
+            var voice = Number(audio.voice)
+            var voiceLevel = isFinite(voice) ? Math.max(0, Math.min(1, voice)) : 0
+            // Native voice/VAD proxy drives fire when available. Cava's
+            // deliberately low-confidence fallback keeps the old mid band.
+            nextBlastLevel = voiceLevel * Math.min(1, voiceConfidence * 1.5)
+        }
+        musicVoice = isFinite(Number(audio.voice)) ? Math.max(0, Math.min(1, Number(audio.voice))) : 0
+        musicVoiceConfidence = isFinite(voiceConfidence) ? Math.max(0, Math.min(1, voiceConfidence)) : 0
+        musicTransient = isFinite(Number(audio.transient)) ? Math.max(0, Math.min(1, Number(audio.transient))) : 0
+        musicOnsetConfidence = isFinite(Number(audio.onsetConfidence)) ? Math.max(0, Math.min(1, Number(audio.onsetConfidence))) : 0
         var low = Number(audio.low)
         var nextLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
         var mid = Number(audio.mid)
@@ -828,7 +848,7 @@ Item {
         var beat = Number(audio.beat) || 0
         if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
             musicBeatId = beat
-            musicPulse = 1.0
+            musicPulse = audio.onsetConfidence === undefined ? 1.0 : Math.max(0.35, musicOnsetConfidence)
             musicLastFrame = 0
         }
         // Shader uniforms repaint music without a Canvas texture upload.

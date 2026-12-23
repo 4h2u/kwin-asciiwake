@@ -268,7 +268,7 @@ def main() -> int:
     assert audio_emit_allowed(0.02, 0.0, True)
     # Native helper frames are fixed-size, clamped and reject non-finite bars.
     frame = struct.pack("<32fIQ", *([0.25] * 32), 1, 123456)
-    assert parse_native_capture_frame(frame) == ([0.25] * 32, True)
+    assert parse_native_capture_frame(frame) == ([0.25] * 32, True, None)
     assert parse_native_capture_frame(frame[:-1]) is None
     bad = struct.pack("<32fIQ", *([float("nan")] * 32), 0, 0)
     assert parse_native_capture_frame(bad) is None

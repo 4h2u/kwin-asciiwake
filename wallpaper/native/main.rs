@@ -12,6 +12,19 @@ const LOW_END: usize = 8;
 const MID_END: usize = 20;
 const HOP: usize = 512;
 
+// Seven scalar descriptors appended to the legacy 140-byte frame. Keeping the
+// expensive per-sample/Goertzel work here avoids Python PCM copies and FFTs.
+#[derive(Clone, Copy, Default)]
+struct Features {
+    voice: f32,
+    brightness: f32,
+    flatness: f32,
+    harmonic: f32,
+    zcr: f32,
+    mid: f32,
+    flux: f32,
+}
+
 #[repr(C)] struct PwMainLoop { _private: [u8; 0] }
 #[repr(C)] struct PwLoop { _private: [u8; 0] }
 #[repr(C)] struct PwStream { _private: [u8; 0] }
@@ -89,7 +102,7 @@ impl Analyze {
             history: VecDeque::with_capacity(256), last_beat: 0.0,
             ring: [0.0; N], pos: 0, filled: 0, since_hop: 0 }
     }
-    fn process(&mut self, samples: &[f32], now: f64) -> Option<([f32; BINS], bool)> {
+    fn process(&mut self, samples: &[f32], now: f64) -> Option<([f32; BINS], bool, Features)> {
         let frames = samples.len() / 2;
         for i in 0..frames {
             let m = 0.5 * (samples[2 * i] + samples[2 * i + 1]);
@@ -104,9 +117,16 @@ impl Analyze {
         }
         None
     }
-    fn analyze(&mut self, now: f64) -> ([f32; BINS], bool) {
+    fn analyze(&mut self, now: f64) -> ([f32; BINS], bool, Features) {
         let start = self.pos;
         let mut bars = [0.0f32; BINS];
+        let mut voice = 0.0f32;
+        let mut voice_total = 0.0f32;
+        let mut total = 0.0f32;
+        let mut centroid = 0.0f32;
+        let mut log_sum = 0.0f32;
+        let mut flat_count = 0u32;
+        let mut peak = 0.0f32;
         for b in 0..BINS {
             let c = self.coeff[b];
             let (mut s1, mut s2) = (0.0f32, 0.0f32);
@@ -118,6 +138,18 @@ impl Analyze {
             }
             let mag2 = (s1 * s1 + s2 * s2 - c * s1 * s2).max(0.0);
             let mag = mag2.sqrt();
+            let power = mag * mag;
+            total += power;
+            centroid += power * (b as f32 + 0.5) / BINS as f32;
+            // 335..3409 Hz: the Goertzel bins are logarithmically spaced
+            // from 50 to 10000 Hz. The previous 2..12 range was sub-400 Hz.
+            if mag > peak { peak = mag; }
+            if b >= 11 && b <= 25 {
+                voice += power;
+                voice_total += power;
+                log_sum += (power + 1e-12).ln();
+                flat_count += 1;
+            }
             let amp = mag / (N as f32 * 0.5) + 1e-9;
             let db = 20.0 * amp.log10();
             bars[b] = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
@@ -156,17 +188,50 @@ impl Analyze {
         if self.history.len() >= 256 { self.history.pop_front(); }
         self.history.push_back(flux);
         self.prev = sm;
-        (sm, beat)
+        let flatness = if flat_count > 0 {
+            ((log_sum / flat_count as f32).exp() / (voice_total / flat_count as f32 + 1e-12)).clamp(0.0, 1.0)
+        } else { 0.0 };
+        let features = Features { voice: voice / (total + 1e-12),
+            brightness: centroid / (total + 1e-12), flatness,
+            harmonic: if total > 1e-12 { (peak / total.sqrt()).clamp(0.0, 1.0) } else { 0.0 },
+            zcr: 0.0, mid: 0.0, flux: flux as f32 };
+        (sm, beat, features)
+    }
+    fn time_features(samples: &[f32]) -> (f32, f32) {
+        let frames = samples.len() / 2;
+        if frames == 0 { return (0.0, 0.0); }
+        let mut mid_energy = 0.0f32;
+        let mut total_energy = 0.0f32;
+        let mut crossings = 0u32;
+        let mut previous = 0.0f32;
+        for i in 0..frames {
+            let left = samples[2 * i];
+            let right = samples[2 * i + 1];
+            let m = 0.5 * (left + right);
+            mid_energy += m * m;
+            total_energy += 0.5 * (left * left + right * right);
+            if i > 0 && ((m >= 0.0) != (previous >= 0.0)) { crossings += 1; }
+            previous = m;
+        }
+        // mid/(mid+side) = mid_energy / total_energy, where total energy is
+        // (L^2+R^2)/2. This is a center-channel proxy, not a vocal stem.
+        let mid = (mid_energy / (total_energy + 1e-12)).clamp(0.0, 1.0);
+        let zcr = crossings as f32 / frames as f32;
+        (zcr, mid)
     }
 }
 struct Shared {
     bars: [AtomicU32; BINS],
+    features: [AtomicU32; 7],
+    publish_seq: AtomicU64,
     beat_seq: AtomicU64,
     beat_ms: AtomicU64,
 }
 impl Shared {
     fn new() -> Self {
         Self { bars: std::array::from_fn(|_| AtomicU32::new(0)),
+               features: std::array::from_fn(|_| AtomicU32::new(0)),
+               publish_seq: AtomicU64::new(0),
                beat_seq: AtomicU64::new(0), beat_ms: AtomicU64::new(0) }
     }
 }
@@ -183,14 +248,24 @@ fn writer_loop(shared: Arc<Shared>) {
         let beat = seq != last_seq;
         let now = Instant::now();
         if beat || now.duration_since(last_analog) >= Duration::from_millis(21) {
-            let mut out = [0u8; 140];
-            for i in 0..BINS {
-                let bits = shared.bars[i].load(Ordering::Relaxed);
-                out[i * 4..i * 4 + 4].copy_from_slice(&bits.to_le_bytes());
+            let mut out = [0u8; 168];
+            loop {
+                let before = shared.publish_seq.load(Ordering::Acquire);
+                if before & 1 != 0 { continue; }
+                for i in 0..BINS {
+                    let bits = shared.bars[i].load(Ordering::Relaxed);
+                    out[i * 4..i * 4 + 4].copy_from_slice(&bits.to_le_bytes());
+                }
+                out[128..132].copy_from_slice(&(if beat { 1u32 } else { 0u32 }).to_le_bytes());
+                let ms = if beat { shared.beat_ms.load(Ordering::Acquire) } else { epoch_ms() };
+                out[132..140].copy_from_slice(&ms.to_le_bytes());
+                for i in 0..7 {
+                    let bits = shared.features[i].load(Ordering::Relaxed);
+                    out[140 + i * 4..144 + i * 4].copy_from_slice(&bits.to_le_bytes());
+                }
+                let after = shared.publish_seq.load(Ordering::Acquire);
+                if before == after { break; }
             }
-            out[128..132].copy_from_slice(&(if beat { 1u32 } else { 0u32 }).to_le_bytes());
-            let ms = if beat { shared.beat_ms.load(Ordering::Acquire) } else { epoch_ms() };
-            out[132..140].copy_from_slice(&ms.to_le_bytes());
             let mut stdout = std::io::stdout().lock();
             let _ = stdout.write_all(&out);
             let _ = stdout.flush();
@@ -240,10 +315,20 @@ unsafe extern "C" fn on_process(d: *mut State) {
             let p = std::slice::from_raw_parts(sd.data as *const f32, nsamp);
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
             let mut beat = false;
-            if let Some((bars, flux_beat)) = st.analyze.process(p, now) {
+            if let Some((bars, flux_beat, mut features)) = st.analyze.process(p, now) {
+                let (zcr, mid) = Analyze::time_features(p);
+                features.zcr = zcr;
+                features.mid = mid;
                 for i in 0..BINS {
                     st.shared.bars[i].store(bars[i].to_bits(), Ordering::Relaxed);
                 }
+                let values = [features.voice, features.brightness, features.flatness,
+                              features.harmonic, features.zcr, features.mid, features.flux];
+                st.shared.publish_seq.fetch_add(1, Ordering::AcqRel);
+                for i in 0..7 {
+                    st.shared.features[i].store(values[i].to_bits(), Ordering::Relaxed);
+                }
+                st.shared.publish_seq.fetch_add(1, Ordering::AcqRel);
                 beat = flux_beat;
             }
             // Keep the low-latency energy onset and the spectral-flux beat:
@@ -285,5 +370,89 @@ fn main() {
         pw_stream_destroy(stream);
         pw_main_loop_destroy(loop_);
         pw_deinit();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stereo_mid_side_and_descriptors_are_bounded() {
+        let mut centered = vec![0.0f32; 1024];
+        let mut side_only = vec![0.0f32; 1024];
+        for i in 0..512 {
+            let x = (i as f32 * 0.07).sin() * 0.4;
+            centered[2 * i] = x;
+            centered[2 * i + 1] = x;
+            side_only[2 * i] = x;
+            side_only[2 * i + 1] = -x;
+        }
+        let (zcr, mid) = Analyze::time_features(&centered);
+        assert!(zcr > 0.0 && mid > 0.99);
+        let (_, side) = Analyze::time_features(&side_only);
+        assert!(side < 0.01);
+        let mut panned = vec![0.0f32; 1024];
+        for i in 0..512 { panned[2 * i] = (i as f32 * 0.07).sin() * 0.4; }
+        let (_, pan) = Analyze::time_features(&panned);
+        assert!((pan - 0.5).abs() < 0.02, "panned mid ratio {}", pan);
+        let mut analyzer = Analyze::new();
+        let (_, _, features) = analyzer.analyze(1.0);
+        for value in [features.voice, features.brightness, features.flatness,
+                      features.harmonic, features.zcr, features.mid] {
+            assert!(value.is_finite() && (0.0..=1.0).contains(&value));
+        }
+    }
+
+    fn analyze_tone(freq: f32) -> Features {
+        let mut analyzer = Analyze::new();
+        let mut samples = vec![0.0f32; 2048];
+        for i in 0..1024 {
+            let x = (i as f32 * freq / 48000.0 * std::f32::consts::TAU).sin() * 0.3;
+            samples[2 * i] = x;
+            samples[2 * i + 1] = x;
+        }
+        let mut result = None;
+        for _ in 0..4 {
+            result = analyzer.process(&samples, 1.0).map(|(_, _, f)| f);
+        }
+        result.expect("tone frame")
+    }
+
+    #[test]
+    fn voice_band_prefers_speech_over_low_sine() {
+        let mut analyzer = Analyze::new();
+        let mut speech = vec![0.0f32; 2048];
+        for i in 0..1024 {
+            let t = i as f32 / 48000.0;
+            let x = 0.18 * (std::f32::consts::TAU * 180.0 * t).sin()
+                + 0.08 * (std::f32::consts::TAU * 540.0 * t).sin()
+                + 0.04 * (std::f32::consts::TAU * 1260.0 * t).sin();
+            speech[2 * i] = x;
+            speech[2 * i + 1] = x;
+        }
+        let _ = analyzer.process(&speech, 1.0);
+        let speech_features = analyzer.analyze(1.0).2;
+        let sine = analyze_tone(220.0);
+        assert!(sine.flatness < 0.005, "sine flatness {}", sine.flatness);
+        assert!(speech_features.flatness > 0.005,
+                "speech flatness {}", speech_features.flatness);
+    }
+
+    #[test]
+    fn analysis_frame_budget() {
+        let mut analyzer = Analyze::new();
+        let mut samples = vec![0.0f32; 1024];
+        for i in 0..512 {
+            let x = (i as f32 * 0.07).sin() * 0.4;
+            samples[2 * i] = x;
+            samples[2 * i + 1] = x;
+        }
+        analyzer.process(&samples, 0.0);
+        let start = Instant::now();
+        for _ in 0..1000 { let _ = analyzer.analyze(1.0); }
+        let elapsed = start.elapsed().as_secs_f64() * 1000.0;
+        println!("native analysis mean={:.3}ms/frame", elapsed / 1000.0);
+        assert!(elapsed / 1000.0 < 10.0);
     }
 }

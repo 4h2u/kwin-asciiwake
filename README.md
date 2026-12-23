@@ -88,7 +88,7 @@ The CLI installer can install missing dependencies automatically.
 - **Glyph styles** — Shaded, Edges only, Edges + shading, and Line art, with ASCII, Kanji, Katakana, Hiragana and Block glyph sets.
 - **Partial conversion** — mix the original photo with ASCII in several geometric and image-aware styles.
 - **Pointer effects** — Repel, Attract, Ripple, Swirl, Glitch, Shock, Scramble, Wave and Fluid, plus click shockwaves.
-- **Music reactivity** — reads the system output monitor (never the microphone), with motion modes, color palettes, presets and optional native PipeWire capture.
+- **Music reactivity** — reads the system output monitor (never the microphone), with motion modes, color palettes, presets and optional native PipeWire capture. Lightweight voice/VAD and transient/onset proxies improve effect selection without a neural-model dependency; see [audio feature protocol](wallpaper/AUDIO-FEATURES.md).
 - **Color glow** — optional soft white halo around bright, saturated glyphs.
 - **Custom settings and installer** — Sakura-styled windows, live preview, persistent logs and an **Open Installer** button in the Performance tab.
 - **Safe updates** — a timer checks for new commits; the settings window offers an update popup with **Later** and **Update now**.

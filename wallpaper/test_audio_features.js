@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+/* Voice/transient protocol is additive and old clients retain full beats. */
+const assert = require("assert")
+const fs = require("fs")
+const path = require("path")
+const glyph = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake/contents/ui/GlyphField.qml"), "utf8")
+const main = fs.readFileSync(path.join(__dirname, "org.fj.asciiwake/contents/ui/main.qml"), "utf8")
+for (const field of ["voice", "voiceConfidence", "voiceActive", "transient", "onsetConfidence"])
+    assert.ok(fs.readFileSync(path.join(__dirname, "asciiwake_bridge.py"), "utf8").includes(field))
+assert.match(glyph, /property real musicVoice:/)
+assert.match(glyph, /property real musicVoiceConfidence:/)
+assert.match(glyph, /property real musicTransient:/)
+assert.match(glyph, /property real musicOnsetConfidence:/)
+assert.match(glyph, /audio\.voiceNative === true/)
+assert.match(glyph, /audio\.onsetConfidence === undefined \? 1\.0/)
+assert.match(main, /field\.applyAudio\(p\.audio\)/)
+console.log("Voice-gated fire, onset pulse and legacy QML compatibility OK")
