@@ -72,6 +72,8 @@ Item {
     property bool glow: false
     property bool blackAndWhite: false
     property real ambientGate: 0.0
+    property int ambientActiveCount: 0
+    readonly property bool ambientEnabled: ambientActiveCount > 0 && ambientGate > 0.0001
     property real ambientTime: 0.0
     property var ambient1: [0, 0, 0, 0]
     property var ambient2: [0, 0, 0, 0]
@@ -409,6 +411,7 @@ Item {
     ShaderEffect {
         id: recolor
         anchors.fill: parent
+        visible: !root.ambientEnabled
         // The main wallpaper surface is opaque. Overlay ShaderEffects keep
         // their own existing blending behavior.
         blending: false
@@ -501,13 +504,13 @@ Item {
     ShaderEffectSource {
         id: ambientTexture
         sourceItem: recolor
-        live: root.ambientGate > 0.0001
-        hideSource: true
-        visible: false
+        live: root.ambientEnabled
+        hideSource: root.ambientEnabled
+        visible: root.ambientEnabled
     }
     ShaderEffect {
         anchors.fill: parent
-        visible: root.ambientGate > 0.0001
+        visible: root.ambientEnabled
         property variant sourceTexture: ambientTexture
         property real ambientGate: root.ambientGate
         property real ambientTime: root.ambientTime

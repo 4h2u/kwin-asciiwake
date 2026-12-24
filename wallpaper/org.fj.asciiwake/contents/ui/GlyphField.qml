@@ -692,6 +692,7 @@ Item {
     property bool glow: false
     property bool blackAndWhite: false
     property real ambientGate: 0.0
+    property int ambientActiveCount: 0
     property real ambientTime: 0.0
     property var ambient1: [0, 0, 0, 0]
     property var ambient2: [0, 0, 0, 0]
@@ -1450,6 +1451,7 @@ Item {
         glow: root.glow
         blackAndWhite: root.blackAndWhite
         ambientGate: root.ambientGate
+        ambientActiveCount: root.ambientActiveCount
         ambientTime: root.ambientTime
         ambient1: root.ambient1
         ambient2: root.ambient2
@@ -1540,6 +1542,7 @@ Item {
         glow: root.glow
         blackAndWhite: root.blackAndWhite
         ambientGate: root.ambientGate
+        ambientActiveCount: root.ambientActiveCount
         ambientTime: root.ambientTime
         ambient1: root.ambient1
         ambient2: root.ambient2
@@ -1736,7 +1739,7 @@ Item {
         property variant partialTexture: overlayTintTexture
         property real tintHue: root.imageTintHue
         property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
-        property real ambientGate: root.ambientGate
+        property real ambientGate: root.ambientActiveCount > 0 ? root.ambientGate : 0.0
         property real ambientTime: root.ambientTime
         property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
         property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])

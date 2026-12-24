@@ -483,7 +483,7 @@ WallpaperItem {
             return root.configuration.Glow === true
                 && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
         }
-        property real ambientGate: root.ambientGate
+        property real ambientGate: root.ambientActive() ? root.ambientGate : 0.0
         property real ambientTime: root.ambientTime
         property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
         property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
@@ -649,6 +649,7 @@ WallpaperItem {
         glow: { root.configEpoch; return root.configuration.Glow === true }
         blackAndWhite: { root.configEpoch; return root.configuration.BlackAndWhite === true }
         ambientGate: root.ambientGate
+        ambientActiveCount: root.ambientEffectCount()
         ambientTime: root.ambientTime
         ambient1: root.ambientSlot(1)
         ambient2: root.ambientSlot(2)
@@ -994,6 +995,12 @@ WallpaperItem {
         return Number(root.configuration.Ambient1Effect || 0) > 0
             || Number(root.configuration.Ambient2Effect || 0) > 0
             || Number(root.configuration.Ambient3Effect || 0) > 0
+    }
+    function ambientEffectCount() {
+        root.configEpoch
+        return (Number(root.configuration.Ambient1Effect || 0) > 0 ? 1 : 0)
+            + (Number(root.configuration.Ambient2Effect || 0) > 0 ? 1 : 0)
+            + (Number(root.configuration.Ambient3Effect || 0) > 0 ? 1 : 0)
     }
     Timer {
         interval: 50

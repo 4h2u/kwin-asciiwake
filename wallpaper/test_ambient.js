@@ -23,10 +23,34 @@ assert.match(main, /p\.audio\.ambientGate !== undefined/)
 const partialEffectStart = main.indexOf("property variant partialTexture: partialImageTexture")
 const partialEffectEnd = main.indexOf("fragmentShader", partialEffectStart)
 const partialEffect = main.slice(partialEffectStart, partialEffectEnd)
-assert.match(partialEffect, /property real ambientGate: root\.ambientGate/)
 assert.match(partialEffect, /property vector4d ambient1: Qt\.vector4d\(root\.ambient1\[0\], root\.ambient1\[1\], root\.ambient1\[2\], root\.ambient1\[3\]\)/)
-assert.strictEqual((glyph.match(/ambientGate: root\.ambientGate/g) || []).length >= 3, true)
+assert.strictEqual((glyph.match(/ambientGate: root\.ambientGate/g) || []).length, 2)
+assert.match(glyph, /property real ambientGate: root\.ambientActiveCount > 0 \? root\.ambientGate : 0\.0/)
 assert.match(video, /fragmentShader: "shaders\/ambient\.frag\.qsb"/)
+assert.match(video, /readonly property bool ambientEnabled: ambientActiveCount > 0 && ambientGate > 0\.0001/)
+assert.match(video, /id: recolor[\s\S]*?visible: !root\.ambientEnabled/)
+assert.match(video, /live: root\.ambientEnabled/)
+assert.match(video, /hideSource: root\.ambientEnabled/)
+assert.match(video, /visible: root\.ambientEnabled/)
+assert.match(main, /function ambientEffectCount\(\)/)
+assert.match(main, /ambientActiveCount: root\.ambientEffectCount\(\)/)
+assert.match(partialEffect, /property real ambientGate: root\.ambientActive\(\) \? root\.ambientGate : 0\.0/)
+// Regression: all slots Off + Conversion=0 must never activate the full-image
+// ambient overlay, even when the audio gate starts at its default 1.0.
+const vm = require("vm")
+const fnStart = main.indexOf("    function ambientEffectCount()")
+const fnEnd = main.indexOf("    Timer {", fnStart)
+const context = { Number, configEpoch: 0, configuration: {
+    Ambient1Effect: 0, Ambient2Effect: 0, Ambient3Effect: 0, Conversion: 0,
+} }
+context.root = context
+vm.createContext(context)
+vm.runInContext(main.slice(fnStart, fnEnd), context)
+assert.strictEqual(context.ambientEffectCount(), 0)
+context.configuration.Ambient2Effect = 5
+assert.strictEqual(context.ambientEffectCount(), 1)
+context.configuration.Conversion = 1
+assert.strictEqual(context.ambientEffectCount(), 1)
 assert.match(ambient, /if \(ambientGate > 0\.0001\)/)
 assert.match(ambient, /fragColor = vec4\(clamp\(color, 0\.0, 1\.0\), source\.a\)/)
 assert.match(partial, /rgb = ambientSlot\(rgb, ambient1, qt_TexCoord0\)/)
