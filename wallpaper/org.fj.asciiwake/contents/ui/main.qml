@@ -483,7 +483,7 @@ WallpaperItem {
             return root.configuration.Glow === true
                 && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
         }
-        property real ambientGate: root.ambientActive() ? root.effectiveAmbientGate : 0.0
+        property real ambientGate: root.ambientActiveValue ? root.effectiveAmbientGate : 0.0
         property real ambientTime: root.ambientTime
         property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
         property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
@@ -649,7 +649,7 @@ WallpaperItem {
         glow: { root.configEpoch; return root.configuration.Glow === true }
         blackAndWhite: { root.configEpoch; return root.configuration.BlackAndWhite === true }
         ambientGate: root.effectiveAmbientGate
-        ambientActiveCount: root.ambientEffectCount()
+        ambientActiveCount: root.ambientEffectCountValue
         ambientTime: root.ambientTime
         ambient1: root.ambient1
         ambient2: root.ambient2
@@ -1004,22 +1004,24 @@ WallpaperItem {
                 Number(root.configuration.Ambient3Speed || 0),
                 Number(root.configuration.Ambient3Density || 0)]
     }
-    function ambientActive() {
+    readonly property bool ambientActiveValue: {
         root.configEpoch
         return Number(root.configuration.Ambient1Effect || 0) > 0
             || Number(root.configuration.Ambient2Effect || 0) > 0
             || Number(root.configuration.Ambient3Effect || 0) > 0
     }
-    function ambientEffectCount() {
+    readonly property int ambientEffectCountValue: {
         root.configEpoch
         return (Number(root.configuration.Ambient1Effect || 0) > 0 ? 1 : 0)
             + (Number(root.configuration.Ambient2Effect || 0) > 0 ? 1 : 0)
             + (Number(root.configuration.Ambient3Effect || 0) > 0 ? 1 : 0)
     }
+    function ambientActive() { return root.ambientActiveValue }
+    function ambientEffectCount() { return root.ambientEffectCountValue }
     Timer {
         interval: 50
         repeat: true
-        running: root.ambientActive() && root.effectiveAmbientGate > 0.0001
+        running: root.ambientActiveValue && root.effectiveAmbientGate > 0.0001
         onTriggered: root.ambientTime += interval / 1000
     }
     property int musicClients: 0
@@ -1030,7 +1032,7 @@ WallpaperItem {
             pollMs: root.clampPoll(root.configuration.PollMs),
             musicReactive: root.musicEnabled(),
             musicCapture: root.configuration.MusicCapture === true,
-            ambientActive: root.musicEnabled() && root.ambientActive()
+            ambientActive: root.musicEnabled() && root.ambientActiveValue
         })
         // Identical steady-state polls must not re-enter the bridge audio
         // start path. A reconnect clears lastPollPayload and sends once.

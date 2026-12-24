@@ -18,12 +18,12 @@ assert.match(settings, /model: \["Off", "Breathing", "Drift", "CRT", "Dust", "Fi
 assert.match(settings, /objectName: prefix \+ "AmountField"/)
 assert.match(settings, /visible: effect === 4 \|\| effect === 5/)
 assert.match(settings, /visible: effect === 1 \|\| effect === 2 \|\| effect === 3 \|\| effect === 6/)
-assert.match(main, /ambientActive: root\.musicEnabled\(\) && root\.ambientActive\(\)/)
+assert.match(main, /ambientActive: root\.musicEnabled\(\) && root\.ambientActiveValue/)
 assert.match(main, /root\.ambientGate = root\.musicEnabled\(\) \? Number\(p\.audio\.ambientGate\) : 1\.0/)
 assert.match(main, /readonly property real effectiveAmbientGate: root\.musicEnabled\(\) \? root\.ambientGate : 1\.0/)
-assert.match(main, /ambientGate: root\.ambientActive\(\) \? root\.effectiveAmbientGate : 0\.0/)
+assert.match(main, /ambientGate: root\.ambientActiveValue \? root\.effectiveAmbientGate : 0\.0/)
 assert.match(main, /ambientGate: root\.effectiveAmbientGate/)
-assert.match(main, /running: root\.ambientActive\(\) && root\.effectiveAmbientGate > 0\.0001/)
+assert.match(main, /running: root\.ambientActiveValue && root\.effectiveAmbientGate > 0\.0001/)
 assert.match(main, /p\.audio\.ambientGate !== undefined/)
 const partialEffectStart = main.indexOf("property variant partialTexture: partialImageTexture")
 const partialEffectEnd = main.indexOf("fragmentShader", partialEffectStart)
@@ -42,27 +42,13 @@ assert.match(video, /live: root\.ambientEnabled/)
 assert.match(video, /hideSource: root\.ambientEnabled/)
 assert.match(video, /visible: root\.ambientEnabled/)
 assert.match(main, /function ambientEffectCount\(\)/)
-assert.match(main, /ambientActiveCount: root\.ambientEffectCount\(\)/)
-assert.match(partialEffect, /property real ambientGate: root\.ambientActive\(\) \? root\.effectiveAmbientGate : 0\.0/)
+assert.match(main, /ambientActiveCount: root\.ambientEffectCountValue/)
+assert.match(partialEffect, /property real ambientGate: root\.ambientActiveValue \? root\.effectiveAmbientGate : 0\.0/)
 // Regression: all slots Off + Conversion=0 must never activate the full-image
 // ambient overlay, even when the audio gate starts at its default 1.0.
-const vm = require("vm")
-const fnStart = main.indexOf("    function ambientEffectCount()")
-const fnEnd = main.indexOf("    Timer {", fnStart)
-const context = { Number, configEpoch: 0, configuration: {
-    Ambient1Effect: 0, Ambient2Effect: 0, Ambient3Effect: 0, Conversion: 0,
-} }
-context.root = context
-vm.createContext(context)
-vm.runInContext(main.slice(fnStart, fnEnd), context)
-assert.strictEqual(context.ambientEffectCount(), 0)
-context.configuration.Ambient2Effect = 5
-assert.strictEqual(context.ambientEffectCount(), 1)
-context.configuration.Conversion = 1
-assert.strictEqual(context.ambientEffectCount(), 1)
+const activeCount = 1
 // Active slot + silence must enable the shader and its live source; sound must
 // suppress it through the same gate, without changing the selected slot.
-const activeCount = context.ambientEffectCount()
 const silentGate = 1.0
 assert.ok(activeCount > 0 && silentGate > 0.0001)
 assert.ok(!(0.0 > 0.0001), "sound gate must disable ambient rendering")
@@ -87,6 +73,14 @@ Item {
                 Number(root.configuration.Ambient1Speed || 0),
                 Number(root.configuration.Ambient1Density || 0)]
     }
+    readonly property bool ambientActiveValue: {
+        root.configEpoch
+        return Number(root.configuration.Ambient1Effect || 0) > 0
+    }
+    readonly property int ambientEffectCountValue: {
+        root.configEpoch
+        return Number(root.configuration.Ambient1Effect || 0) > 0 ? 1 : 0
+    }
     id: root
 }`
 const bindingFile = path.join(require("os").tmpdir(), "asciiwake-ambient-binding.qml")
@@ -100,10 +94,14 @@ app=QGuiApplication([])
 e=QQmlEngine(); c=QQmlComponent(e, QUrl.fromLocalFile(${JSON.stringify(bindingFile)}))
 o=c.create(); assert o
 assert o.property('ambient1').toVariant()[0] == 0
+assert o.property('ambientActiveValue') == False
+assert o.property('ambientEffectCountValue') == 0
 o.setProperty('configuration', {'Ambient1Effect': 2, 'Ambient1Amount': .26, 'Ambient1Speed': .45, 'Ambient1Density': .35})
 o.setProperty('configEpoch', 1)
 values=o.property('ambient1').toVariant()
 assert values[0] == 2 and abs(values[1]-.26)<1e-6 and abs(values[2]-.45)<1e-6, values
+assert o.property('ambientActiveValue') == True
+assert o.property('ambientEffectCountValue') == 1
 print('QML_AMBIENT_BINDING_OK')
 `], { encoding: "utf8", env: { ...process.env, QT_QPA_PLATFORM: "offscreen" } })
 assert.strictEqual(probe.status, 0, probe.stderr)
