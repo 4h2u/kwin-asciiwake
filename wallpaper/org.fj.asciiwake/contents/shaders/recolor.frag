@@ -665,8 +665,7 @@ void main() {
             if (fire > 0.004) {
                 float fireGlyph = atlasInkRandom(
                     localCoord, clamp(0.12 + fire * 0.90, 0.0, 1.0), cellIndex);
-                vec3 flame = blackAndWhiteEnabled > 0.5
-                    ? blackAndWhite(edgeFireColor(fire)) : edgeFireColor(fire);
+                vec3 flame = edgeFireColor(fire);
                 lineResult = clamp(lineResult + flame * fire
                                    * 1.80 * fireGlyph, 0.0, 1.0);
             }
@@ -687,10 +686,8 @@ void main() {
     }
     if (colorActive) {
         vec3 mc = musicColorAt(cellIndex);
-        // B/W must also cover music-driven motion glyphs. Keep displacement
-        // and onset strength, but never reintroduce the palette after grading.
-        if (blackAndWhiteEnabled > 0.5)
-            mc = blackAndWhite(mc);
+        // Music colors and flames are effects, not image content. Keep them
+        // colored while the source image/ASCII remains weighted monochrome.
         float asciiLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
         float inkMask = step(0.004, asciiLuma);
         float strength = musicStrength(cellIndex);
@@ -708,8 +705,7 @@ void main() {
         if (fire > 0.004) {
             float fireGlyph = atlasInkRandom(
                 localCoord, clamp(0.12 + fire * 0.90, 0.0, 1.0), cellIndex);
-            vec3 flame = blackAndWhiteEnabled > 0.5
-                ? blackAndWhite(edgeFireColor(fire)) : edgeFireColor(fire);
+            vec3 flame = edgeFireColor(fire);
             ascii = clamp(ascii + flame * fire * 1.80
                           * fireGlyph, 0.0, 1.0);
         }

@@ -206,12 +206,10 @@ Item {
     function movedColor(css, burst, displaced) {
         if (lineArt)
             return css
-        if (blackAndWhite)
-            return bwColor(css)
         if (effectHue < 0)
-            return burst ? "#eaffff" : css
+            return burst ? "#eaffff" : (blackAndWhite ? bwColor(css) : css)
         if (!burst && !displaced)
-            return css
+            return blackAndWhite ? bwColor(css) : css
         var rgb = [parseInt(css.substr(1, 2), 16) / 255,
                    parseInt(css.substr(3, 2), 16) / 255,
                    parseInt(css.substr(5, 2), 16) / 255]
@@ -1706,7 +1704,7 @@ Item {
                 root.drawOverlayGlyph(ctx, glyph, glyphX, glyphY)
             }
             if (root.burstLeft > 0 && root.burstR > 0) {
-                ctx.strokeStyle = root.blackAndWhite ? root.bwColor("#7ffcff") : "#7ffcff"
+                ctx.strokeStyle = "#7ffcff"
                 ctx.lineWidth = Math.max(2, 3 * root.fit)
                 ctx.globalAlpha = Math.max(0.15, root.burstLeft / 80)
                 ctx.beginPath()
