@@ -265,17 +265,5 @@
       <label>Brightness</label>
       <default>0</default>
     </entry>
-    <entry name="Ambient1Effect" type="Int"><default>0</default></entry>
-    <entry name="Ambient1Amount" type="Double"><default>0.18</default></entry>
-    <entry name="Ambient1Speed" type="Double"><default>0.35</default></entry>
-    <entry name="Ambient1Density" type="Double"><default>0.35</default></entry>
-    <entry name="Ambient2Effect" type="Int"><default>0</default></entry>
-    <entry name="Ambient2Amount" type="Double"><default>0.14</default></entry>
-    <entry name="Ambient2Speed" type="Double"><default>0.25</default></entry>
-    <entry name="Ambient2Density" type="Double"><default>0.25</default></entry>
-    <entry name="Ambient3Effect" type="Int"><default>0</default></entry>
-    <entry name="Ambient3Amount" type="Double"><default>0.12</default></entry>
-    <entry name="Ambient3Speed" type="Double"><default>0.20</default></entry>
-    <entry name="Ambient3Density" type="Double"><default>0.20</default></entry>
   </group>
 </kcfg>

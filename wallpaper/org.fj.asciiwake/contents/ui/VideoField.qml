@@ -71,13 +71,6 @@ Item {
     property real musicBlastFlameGradient: 0.6
     property bool glow: false
     property bool blackAndWhite: false
-    property real ambientGate: 0.0
-    property int ambientActiveCount: 0
-    readonly property bool ambientEnabled: ambientActiveCount > 0 && ambientGate > 0.0001
-    property real ambientTime: 0.0
-    property var ambient1: [0, 0, 0, 0]
-    property var ambient2: [0, 0, 0, 0]
-    property var ambient3: [0, 0, 0, 0]
     property color musicBlastFlameColor1: "#ff2e05"
     property color musicBlastFlameColor2: "#ffa82e"
     property color musicBlastFlameColor3: "#fff2c7"
@@ -412,7 +405,6 @@ Item {
         id: recolor
         anchors.fill: parent
         // Keep the source renderable. ShaderEffectSource.hideSource removes it
-        // from the normal scene while still producing the ambient texture;
         // visible=false would leave the overlay with an empty source.
         visible: true
         // The main wallpaper surface is opaque. Overlay ShaderEffects keep
@@ -478,11 +470,6 @@ Item {
         property real musicBlastFlameGradient: root.musicBlastFlameGradient
         property real colorGlowEnabled: root.glow ? 1.0 : 0.0
         property real blackAndWhiteEnabled: root.blackAndWhite && root.lineArt < 0.5 ? 1.0 : 0.0
-        property real ambientGate: root.ambientEnabled ? root.ambientGate : 0.0
-        property real ambientTime: root.ambientTime
-        property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
-        property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
-        property vector4d ambient3: Qt.vector4d(root.ambient3[0], root.ambient3[1], root.ambient3[2], root.ambient3[3])
         property vector4d musicBlastFlameColor1: Qt.vector4d(root.musicBlastFlameColor1.r, root.musicBlastFlameColor1.g, root.musicBlastFlameColor1.b, 1)
         property vector4d musicBlastFlameColor2: Qt.vector4d(root.musicBlastFlameColor2.r, root.musicBlastFlameColor2.g, root.musicBlastFlameColor2.b, 1)
         property vector4d musicBlastFlameColor3: Qt.vector4d(root.musicBlastFlameColor3.r, root.musicBlastFlameColor3.g, root.musicBlastFlameColor3.b, 1)

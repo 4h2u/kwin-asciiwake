@@ -821,7 +821,8 @@ def test_shell_syntax() -> None:
 
 def test_tracked_files_are_readable_by_other_users() -> None:
     tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
-    unreadable = [name for name in tracked if stat.S_IMODE((ROOT / name).stat().st_mode) & 0o044 != 0o044]
+    unreadable = [name for name in tracked if (ROOT / name).exists()
+                  and stat.S_IMODE((ROOT / name).stat().st_mode) & 0o044 != 0o044]
     assert not unreadable, unreadable
     print("all tracked files remain readable through 9p/other-user mounts OK")
 

@@ -1750,50 +1750,6 @@ Item {
                     }
                 }
                 Section {
-                    title: "Ambient Effects"
-                    Repeater {
-                        model: 3
-                        delegate: ColumnLayout {
-                            property int slot: index + 1
-                            property string prefix: "Ambient" + slot
-                            property int effect: Number(settings[prefix + "Effect"] || 0)
-                            Layout.fillWidth: true
-                            spacing: 6
-                            Choice {
-                                objectName: prefix + "EffectChoice"
-                                model: ["Off", "Breathing", "Drift", "CRT", "Dust", "Fireflies", "Sunlight", "Vignette"]
-                                currentIndex: effect
-                                onActivated: root.set(prefix + "Effect", currentIndex)
-                            }
-                            RealSlider {
-                                objectName: prefix + "AmountField"
-                                visible: effect > 0
-                                label: "Amount"
-                                from: 0.02; to: 0.60; stepSize: 0.01
-                                value: Number(settings[prefix + "Amount"])
-                                onModified: root.set(prefix + "Amount", value)
-                            }
-                            RealSlider {
-                                objectName: prefix + "SpeedField"
-                                visible: effect === 1 || effect === 2 || effect === 3 || effect === 6
-                                label: "Speed"
-                                from: 0.05; to: 1.50; stepSize: 0.05
-                                value: Number(settings[prefix + "Speed"])
-                                onModified: root.set(prefix + "Speed", value)
-                            }
-                            RealSlider {
-                                objectName: prefix + "DensityField"
-                                visible: effect === 4 || effect === 5
-                                label: "Density"
-                                from: 0.05; to: 1.00; stepSize: 0.05
-                                value: Number(settings[prefix + "Density"])
-                                onModified: root.set(prefix + "Density", value)
-                            }
-                        }
-                    }
-                    Label { text: "Ambient motion fades out while system sound plays; microphone is never used."; color: "#80656e"; wrapMode: Text.WordWrap }
-                }
-                Section {
                     title: "Motion"
                     Choice { model: ["Repel", "Attract", "Ripple", "Swirl", "Glitch", "Shock", "Scramble", "Wave", "Fluid"]; currentIndex: Number(settings.Mouse); onActivated: root.set("Mouse", currentIndex )}
                     RowLayout {
