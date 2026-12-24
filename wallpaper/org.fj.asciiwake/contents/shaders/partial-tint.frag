@@ -43,9 +43,9 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
     float amount = slot.y * ambientGate;
     if (effect == 0 || amount <= 0.0001) return color;
     float time = ambientTime * slot.z;
-    if (effect == 1) color *= 1.0 + amount * 0.45 * sin(time * 1.7);
-    else if (effect == 2) color *= 1.0 + amount * 0.70 * sin((uv.x * 1.3 + uv.y * 0.7 + time * 0.18) * 6.2831853);
-    else if (effect == 3) color *= 1.0 - amount * (0.30 * (0.5 + 0.5 * sin(uv.y * 900.0)) + 0.10 * (0.5 + 0.5 * sin(time * 19.0)));
+    if (effect == 1) { float b = sin(time * 1.7); color *= 1.0 + amount * 0.45 * b; color += vec3(0.10) * amount * (0.5 + 0.5 * b); }
+    else if (effect == 2) { float w = sin((uv.x * 1.3 + uv.y * 0.7 + time * 0.18) * 6.2831853); color *= 1.0 + amount * 0.70 * w; color += vec3(0.14, 0.12, 0.10) * amount * (0.5 + 0.5 * w); }
+    else if (effect == 3) { float scan = 0.5 + 0.5 * sin(uv.y * 900.0); float flicker = 0.5 + 0.5 * sin(time * 19.0); color *= 1.0 - amount * (0.30 * scan + 0.10 * flicker); color += vec3(0.10, 0.12, 0.10) * amount * (0.5 + 0.5 * scan) * (0.55 + 0.45 * flicker); }
     else if (effect == 4 || effect == 5) {
         for (int i = 0; i < 32; ++i) {
             float id = float(i + 1);
@@ -55,15 +55,15 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
             p.x += 0.025 * sin(time * 0.7 + id);
             vec2 d = (uv - p) * vec2(1.0, 1.4);
             float glow = exp(-dot(d, d) * (effect == 4 ? 9000.0 : 5000.0));
-            float pulse = effect == 5 ? 0.55 + 0.45 * sin(time * 2.0 + id) : 0.65;
+            float pulse = effect == 5 ? 0.55 + 0.45 * sin(time * 2.0 + id) : 0.90;
             color += vec3(0.65, 0.72, 0.62) * glow * amount * pulse * 0.85;
         }
     } else if (effect == 6) {
         float beam = exp(-pow((uv.x + uv.y * 0.35 - fract(time * 0.06) * 1.6) * 5.0, 2.0));
-        color += vec3(0.12, 0.10, 0.065) * beam * amount * 0.85;
+        color += vec3(0.65, 0.50, 0.28) * beam * amount * 0.85;
     } else if (effect == 7) {
         vec2 p = (uv - 0.5) * vec2(1.15, 1.0);
-        color *= 1.0 - smoothstep(0.22, 0.72, dot(p, p)) * amount * 0.80;
+        float edge = smoothstep(0.22, 0.72, dot(p, p)); color *= 1.0 - edge * amount * 0.80; color += vec3(0.06, 0.06, 0.08) * amount * edge;
     }
     return color;
 }

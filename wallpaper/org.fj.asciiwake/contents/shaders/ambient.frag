@@ -44,12 +44,12 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
             p.x += 0.025 * sin(time * 0.7 + id);
             vec2 d = (uv - p) * vec2(1.0, 1.4);
             float glow = exp(-dot(d, d) * (effect == 4 ? 9000.0 : 5000.0));
-            float pulse = effect == 5 ? 0.55 + 0.45 * sin(time * 2.0 + id) : 0.65;
+            float pulse = effect == 5 ? 0.55 + 0.45 * sin(time * 2.0 + id) : 0.90;
             color += vec3(0.65, 0.72, 0.62) * glow * amount * pulse * 0.85;
         }
     } else if (effect == 6) {
         float beam = exp(-pow((uv.x + uv.y * 0.35 - fract(time * 0.06) * 1.6) * 5.0, 2.0));
-        color += vec3(0.12, 0.10, 0.065) * beam * amount * 0.85;
+        color += vec3(0.65, 0.50, 0.28) * beam * amount * 0.85;
     } else if (effect == 7) {
         vec2 p = (uv - 0.5) * vec2(1.15, 1.0);
         float edge = smoothstep(0.22, 0.72, dot(p, p));
