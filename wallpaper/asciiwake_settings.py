@@ -57,6 +57,9 @@ DEFAULTS = {
     'MusicMosaicSize': 8.0,
     'MusicColor1': '#ff3939', 'MusicColor2': '#0098ff',
     'MusicColor3': '#ff4086', 'MusicColor4': '#a433ff',
+    'Ambient1Effect': 0, 'Ambient1Amount': 0.18, 'Ambient1Speed': 0.35, 'Ambient1Density': 0.35,
+    'Ambient2Effect': 0, 'Ambient2Amount': 0.14, 'Ambient2Speed': 0.25, 'Ambient2Density': 0.25,
+    'Ambient3Effect': 0, 'Ambient3Amount': 0.12, 'Ambient3Speed': 0.20, 'Ambient3Density': 0.20,
 }
 
 

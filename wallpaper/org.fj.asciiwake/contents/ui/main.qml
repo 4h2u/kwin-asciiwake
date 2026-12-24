@@ -483,6 +483,11 @@ WallpaperItem {
             return root.configuration.Glow === true
                 && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
         }
+        property real ambientGate: root.ambientGate
+        property real ambientTime: root.ambientTime
+        property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
+        property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
+        property vector4d ambient3: Qt.vector4d(root.ambient3[0], root.ambient3[1], root.ambient3[2], root.ambient3[3])
         property vector2d grid: Qt.vector2d(field.columns, field.rows)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/partial-tint.frag.qsb"
@@ -643,6 +648,11 @@ WallpaperItem {
         }
         glow: { root.configEpoch; return root.configuration.Glow === true }
         blackAndWhite: { root.configEpoch; return root.configuration.BlackAndWhite === true }
+        ambientGate: root.ambientGate
+        ambientTime: root.ambientTime
+        ambient1: root.ambientSlot(1)
+        ambient2: root.ambientSlot(2)
+        ambient3: root.ambientSlot(3)
         musicBlastFlameColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicBlastFlameColor1, "#ff2e05")
@@ -895,8 +905,11 @@ WallpaperItem {
                     root.perfFrames = 0
                     root.perfStart = Date.now()
                 }
-                if (p.audio)
+                if (p.audio) {
                     field.applyAudio(p.audio)
+                    if (p.audio.ambientGate !== undefined)
+                        root.ambientGate = Number(p.audio.ambientGate)
+                }
                 if (p.videoMask) {
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
                 }
@@ -963,6 +976,31 @@ WallpaperItem {
     }
 
     property string lastPollPayload: ""
+    property real ambientGate: 1.0
+    property real ambientTime: 0.0
+    property var ambient1: root.ambientSlot(1)
+    property var ambient2: root.ambientSlot(2)
+    property var ambient3: root.ambientSlot(3)
+    function ambientSlot(slot) {
+        root.configEpoch
+        var prefix = "Ambient" + slot
+        return [Number(root.configuration[prefix + "Effect"] || 0),
+                Number(root.configuration[prefix + "Amount"] || 0),
+                Number(root.configuration[prefix + "Speed"] || 0),
+                Number(root.configuration[prefix + "Density"] || 0)]
+    }
+    function ambientActive() {
+        root.configEpoch
+        return Number(root.configuration.Ambient1Effect || 0) > 0
+            || Number(root.configuration.Ambient2Effect || 0) > 0
+            || Number(root.configuration.Ambient3Effect || 0) > 0
+    }
+    Timer {
+        interval: 50
+        repeat: true
+        running: root.ambientActive() && root.ambientGate > 0.0001
+        onTriggered: root.ambientTime += interval / 1000
+    }
     property int musicClients: 0
     function pushPoll() {
         if (bridge.status !== WebSocket.Open)
@@ -970,7 +1008,8 @@ WallpaperItem {
         var payload = JSON.stringify({
             pollMs: root.clampPoll(root.configuration.PollMs),
             musicReactive: root.musicEnabled(),
-            musicCapture: root.configuration.MusicCapture === true
+            musicCapture: root.configuration.MusicCapture === true,
+            ambientActive: root.ambientActive()
         })
         // Identical steady-state polls must not re-enter the bridge audio
         // start path. A reconnect clears lastPollPayload and sends once.

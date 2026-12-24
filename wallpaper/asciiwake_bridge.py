@@ -330,7 +330,9 @@ def cursor_due() -> bool:
 
 
 async def broadcast(payload: dict, domain: str = "") -> None:
-    targets = (MUSIC_CLIENTS if domain == "music" else
+    # Ambient-only clients need audio too: they use ambientGate without
+    # enabling MusicReactive, so the music/audio domain includes both sets.
+    targets = ((MUSIC_CLIENTS | AMBIENT_CLIENTS) if domain == "music" else
                MOTION_CLIENTS if domain == "motion" else CLIENTS)
     if not targets:
         return
@@ -538,6 +540,7 @@ class AudioAnalyzer:
 
 
 MUSIC_CLIENTS: set = set()
+AMBIENT_CLIENTS: set = set()
 MUSIC_NATIVE_CLIENTS: set = set()
 AUDIO_TASK = None
 AUDIO_PROCESS = None
@@ -580,7 +583,7 @@ def wallpaper_occluded() -> None:
 
 
 def audio_relevant() -> bool:
-    return audio_should_run(MUSIC_CLIENTS, bool(PAUSED), bool(COVERED))
+    return audio_should_run(MUSIC_CLIENTS | AMBIENT_CLIENTS, bool(PAUSED), bool(COVERED))
 
 
 def apply_music_interest(ws, enabled: bool) -> bool:
@@ -591,6 +594,40 @@ def apply_music_interest(ws, enabled: bool) -> bool:
     else:
         MUSIC_CLIENTS.discard(ws)
     return had != (ws in MUSIC_CLIENTS)
+
+
+def apply_ambient_interest(ws, enabled: bool) -> bool:
+    had = ws in AMBIENT_CLIENTS
+    if enabled:
+        AMBIENT_CLIENTS.add(ws)
+    else:
+        AMBIENT_CLIENTS.discard(ws)
+    return had != (ws in AMBIENT_CLIENTS)
+
+
+class AmbientGate:
+    """Smooth sound suppression with independent attack/release hysteresis."""
+    def __init__(self) -> None:
+        self.value = 1.0
+        self.sound = False
+        self.last_time = 0.0
+        self.last_sound = -100.0
+
+    def update(self, level: float, now: float) -> float:
+        dt = max(0.0, min(0.25, now - self.last_time)) if self.last_time else 1 / 30
+        self.last_time = now
+        if level >= 0.025:
+            self.sound = True
+            self.last_sound = now
+        elif self.sound and now - self.last_sound >= 1.0:
+            self.sound = False
+        target = 0.0 if self.sound else 1.0
+        # Sound removes ambient quickly; silence restores it without a jump.
+        rate = 32.0 if target < self.value else 0.8
+        self.value += (target - self.value) * (1.0 - math.exp(-dt * rate))
+        if self.value < 0.0005 and target == 0.0:
+            self.value = 0.0
+        return self.value
 
 
 def parse_native_capture_frame(raw: bytes):
@@ -756,6 +793,7 @@ async def audio_loop() -> None:
     process = None
     try:
         analyzer = AudioAnalyzer(AUDIO_RATE)
+        ambient_gate = AmbientGate()
         last_emit = 0.0
         pending_pulse = False
         last_native_pulse = 0.0
@@ -784,6 +822,8 @@ async def audio_loop() -> None:
                 AUDIO_BEAT += 1
             result["beat"] = AUDIO_BEAT
             result["pulse"] = pulse
+            result["ambientGate"] = ambient_gate.update(
+                float(result.get("levelRaw", 0.0)), now)
             await broadcast({"audio": result}, "music")
 
         while audio_relevant():
@@ -1595,6 +1635,11 @@ async def ws_handler(ws) -> None:
                     await broadcast(client_report())
                 elif audio_needs_restart():
                     nudge_audio()
+            if "ambientActive" in data:
+                if apply_ambient_interest(ws, data.get("ambientActive") is True):
+                    refresh_audio()
+                elif audio_needs_restart():
+                    nudge_audio()
             if "musicCapture" in data:
                 changed = apply_native_capture_interest(
                     ws, data.get("musicCapture") is True)
@@ -1692,6 +1737,8 @@ async def ws_handler(ws) -> None:
         MOTION_CLIENTS.discard(ws)
         was_music = ws in MUSIC_CLIENTS
         MUSIC_CLIENTS.discard(ws)
+        was_ambient = ws in AMBIENT_CLIENTS
+        AMBIENT_CLIENTS.discard(ws)
         was_native = ws in MUSIC_NATIVE_CLIENTS
         MUSIC_NATIVE_CLIENTS.discard(ws)
         if was_music:
@@ -1700,6 +1747,8 @@ async def ws_handler(ws) -> None:
                 await broadcast(client_report())
             except Exception:
                 pass
+        if was_ambient:
+            refresh_audio()
         if was_native:
             restart_audio()
 

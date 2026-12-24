@@ -71,6 +71,11 @@ Item {
     property real musicBlastFlameGradient: 0.6
     property bool glow: false
     property bool blackAndWhite: false
+    property real ambientGate: 0.0
+    property real ambientTime: 0.0
+    property var ambient1: [0, 0, 0, 0]
+    property var ambient2: [0, 0, 0, 0]
+    property var ambient3: [0, 0, 0, 0]
     property color musicBlastFlameColor1: "#ff2e05"
     property color musicBlastFlameColor2: "#ffa82e"
     property color musicBlastFlameColor3: "#fff2c7"
@@ -402,6 +407,7 @@ Item {
     }
 
     ShaderEffect {
+        id: recolor
         anchors.fill: parent
         // The main wallpaper surface is opaque. Overlay ShaderEffects keep
         // their own existing blending behavior.
@@ -491,5 +497,24 @@ Item {
         property vector4d musicColor4: Qt.vector4d(root.musicColor4.r, root.musicColor4.g, root.musicColor4.b, 1)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
+    }
+    ShaderEffectSource {
+        id: ambientTexture
+        sourceItem: recolor
+        live: root.ambientGate > 0.0001
+        hideSource: true
+        visible: false
+    }
+    ShaderEffect {
+        anchors.fill: parent
+        visible: root.ambientGate > 0.0001
+        property variant sourceTexture: ambientTexture
+        property real ambientGate: root.ambientGate
+        property real ambientTime: root.ambientTime
+        property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
+        property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
+        property vector4d ambient3: Qt.vector4d(root.ambient3[0], root.ambient3[1], root.ambient3[2], root.ambient3[3])
+        vertexShader: "shaders/recolor.vert.qsb"
+        fragmentShader: "shaders/ambient.frag.qsb"
     }
 }

@@ -691,6 +691,11 @@ Item {
     property bool musicSmooth: true
     property bool glow: false
     property bool blackAndWhite: false
+    property real ambientGate: 0.0
+    property real ambientTime: 0.0
+    property var ambient1: [0, 0, 0, 0]
+    property var ambient2: [0, 0, 0, 0]
+    property var ambient3: [0, 0, 0, 0]
     property color musicBlastFlameColor1: "#ff2e05"
     property color musicBlastFlameColor2: "#ffa82e"
     property color musicBlastFlameColor3: "#fff2c7"
@@ -1444,6 +1449,11 @@ Item {
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
         blackAndWhite: root.blackAndWhite
+        ambientGate: root.ambientGate
+        ambientTime: root.ambientTime
+        ambient1: root.ambient1
+        ambient2: root.ambient2
+        ambient3: root.ambient3
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3
@@ -1529,6 +1539,11 @@ Item {
         musicBlastFlameGradient: root.musicBlastFlameGradient
         glow: root.glow
         blackAndWhite: root.blackAndWhite
+        ambientGate: root.ambientGate
+        ambientTime: root.ambientTime
+        ambient1: root.ambient1
+        ambient2: root.ambient2
+        ambient3: root.ambient3
         musicBlastFlameColor1: root.musicBlastFlameColor1
         musicBlastFlameColor2: root.musicBlastFlameColor2
         musicBlastFlameColor3: root.musicBlastFlameColor3
@@ -1721,6 +1736,11 @@ Item {
         property variant partialTexture: overlayTintTexture
         property real tintHue: root.imageTintHue
         property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
+        property real ambientGate: root.ambientGate
+        property real ambientTime: root.ambientTime
+        property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
+        property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
+        property vector4d ambient3: Qt.vector4d(root.ambient3[0], root.ambient3[1], root.ambient3[2], root.ambient3[3])
         property real colorGlowEnabled: root.glow && !root.lineArt ? 1.0 : 0.0
         property vector2d grid: Qt.vector2d(root.columns, root.rows)
         vertexShader: "shaders/recolor.vert.qsb"
