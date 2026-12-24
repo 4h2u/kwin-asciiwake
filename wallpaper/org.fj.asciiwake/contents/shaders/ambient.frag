@@ -24,7 +24,7 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
     float time = ambientTime * speed;
     if (effect == 1) {
         // Breathing: a slow, low-amplitude exposure envelope.
-        color *= 1.0 + amount * 0.22 * sin(time * 1.7);
+        color *= 1.0 + amount * 0.45 * sin(time * 1.7);
     } else if (effect == 2) {
         // Drift: broad, slowly travelling illumination, not a texture readback.
         float wave = sin((uv.x * 1.3 + uv.y * 0.7 + time * 0.18) * 6.2831853);
@@ -32,10 +32,10 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
     } else if (effect == 3) {
         float scan = 0.5 + 0.5 * sin(uv.y * 900.0);
         float flicker = 0.5 + 0.5 * sin(time * 19.0);
-        color *= 1.0 - amount * (0.10 * scan + 0.035 * flicker);
+        color *= 1.0 - amount * (0.30 * scan + 0.10 * flicker);
     } else if (effect == 4 || effect == 5) {
         // Fixed small candidate set; no allocations or full-frame readback.
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 32; ++i) {
             float id = float(i + 1);
             if (hash(id * 7.13) > density)
                 continue;
@@ -45,15 +45,15 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
             vec2 d = (uv - p) * vec2(1.0, 1.4);
             float glow = exp(-dot(d, d) * (effect == 4 ? 9000.0 : 5000.0));
             float pulse = effect == 5 ? 0.55 + 0.45 * sin(time * 2.0 + id) : 0.65;
-            color += vec3(0.65, 0.72, 0.62) * glow * amount * pulse * 0.22;
+            color += vec3(0.65, 0.72, 0.62) * glow * amount * pulse * 0.85;
         }
     } else if (effect == 6) {
         float beam = exp(-pow((uv.x + uv.y * 0.35 - fract(time * 0.06) * 1.6) * 5.0, 2.0));
-        color += vec3(0.12, 0.10, 0.065) * beam * amount * 0.35;
+        color += vec3(0.12, 0.10, 0.065) * beam * amount * 0.85;
     } else if (effect == 7) {
         vec2 p = (uv - 0.5) * vec2(1.15, 1.0);
         float edge = smoothstep(0.22, 0.72, dot(p, p));
-        color *= 1.0 - edge * amount * 0.65;
+        color *= 1.0 - edge * amount * 0.80;
     }
     return color;
 }
