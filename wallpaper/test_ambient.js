@@ -18,7 +18,12 @@ assert.match(settings, /model: \["Off", "Breathing", "Drift", "CRT", "Dust", "Fi
 assert.match(settings, /objectName: prefix \+ "AmountField"/)
 assert.match(settings, /visible: effect === 4 \|\| effect === 5/)
 assert.match(settings, /visible: effect === 1 \|\| effect === 2 \|\| effect === 3 \|\| effect === 6/)
-assert.match(main, /ambientActive: root\.ambientActive\(\)/)
+assert.match(main, /ambientActive: root\.musicEnabled\(\) && root\.ambientActive\(\)/)
+assert.match(main, /root\.ambientGate = root\.musicEnabled\(\) \? Number\(p\.audio\.ambientGate\) : 1\.0/)
+assert.match(main, /readonly property real effectiveAmbientGate: root\.musicEnabled\(\) \? root\.ambientGate : 1\.0/)
+assert.match(main, /ambientGate: root\.ambientActive\(\) \? root\.effectiveAmbientGate : 0\.0/)
+assert.match(main, /ambientGate: root\.effectiveAmbientGate/)
+assert.match(main, /running: root\.ambientActive\(\) && root\.effectiveAmbientGate > 0\.0001/)
 assert.match(main, /p\.audio\.ambientGate !== undefined/)
 const partialEffectStart = main.indexOf("property variant partialTexture: partialImageTexture")
 const partialEffectEnd = main.indexOf("fragmentShader", partialEffectStart)
@@ -35,7 +40,7 @@ assert.match(video, /hideSource: root\.ambientEnabled/)
 assert.match(video, /visible: root\.ambientEnabled/)
 assert.match(main, /function ambientEffectCount\(\)/)
 assert.match(main, /ambientActiveCount: root\.ambientEffectCount\(\)/)
-assert.match(partialEffect, /property real ambientGate: root\.ambientActive\(\) \? root\.ambientGate : 0\.0/)
+assert.match(partialEffect, /property real ambientGate: root\.ambientActive\(\) \? root\.effectiveAmbientGate : 0\.0/)
 // Regression: all slots Off + Conversion=0 must never activate the full-image
 // ambient overlay, even when the audio gate starts at its default 1.0.
 const vm = require("vm")
@@ -58,6 +63,16 @@ const activeCount = context.ambientEffectCount()
 const silentGate = 1.0
 assert.ok(activeCount > 0 && silentGate > 0.0001)
 assert.ok(!(0.0 > 0.0001), "sound gate must disable ambient rendering")
+function musicEnabledFixture(value) { return value === true }
+const audioGateFromBridge = 0.0
+const musicOffGate = musicEnabledFixture(false) ? audioGateFromBridge : 1.0
+assert.strictEqual(musicOffGate, 1.0, "MusicReactive off must ignore sound entirely")
+const musicOnGate = musicEnabledFixture(true) ? audioGateFromBridge : 1.0
+assert.strictEqual(musicOnGate, 0.0, "MusicReactive on must suppress ambient on sound")
+const ambientAudioClient = musicEnabledFixture(false) && activeCount > 0
+assert.strictEqual(ambientAudioClient, false, "MusicReactive off must not start ambient capture")
+assert.match(ambient, /color \*= 1\.0 \+ amount \* 0\.32 \* wave/)
+assert.match(partial, /amount \* 0\.32 \* sin/)
 assert.match(ambient, /if \(ambientGate > 0\.0001\)/)
 assert.match(ambient, /fragColor = vec4\(clamp\(color, 0\.0, 1\.0\), source\.a\)/)
 assert.match(partial, /rgb = ambientSlot\(rgb, ambient1, qt_TexCoord0\)/)

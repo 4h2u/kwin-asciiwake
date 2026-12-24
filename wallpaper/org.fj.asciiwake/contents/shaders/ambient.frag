@@ -28,7 +28,7 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
     } else if (effect == 2) {
         // Drift: broad, slowly travelling illumination, not a texture readback.
         float wave = sin((uv.x * 1.3 + uv.y * 0.7 + time * 0.18) * 6.2831853);
-        color *= 1.0 + amount * 0.16 * wave;
+        color *= 1.0 + amount * 0.32 * wave;
     } else if (effect == 3) {
         float scan = 0.5 + 0.5 * sin(uv.y * 900.0);
         float flicker = 0.5 + 0.5 * sin(time * 19.0);

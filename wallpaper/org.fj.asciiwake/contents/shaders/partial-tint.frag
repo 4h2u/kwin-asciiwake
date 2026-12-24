@@ -44,7 +44,7 @@ vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
     if (effect == 0 || amount <= 0.0001) return color;
     float time = ambientTime * slot.z;
     if (effect == 1) color *= 1.0 + amount * 0.22 * sin(time * 1.7);
-    else if (effect == 2) color *= 1.0 + amount * 0.16 * sin((uv.x * 1.3 + uv.y * 0.7 + time * 0.18) * 6.2831853);
+    else if (effect == 2) color *= 1.0 + amount * 0.32 * sin((uv.x * 1.3 + uv.y * 0.7 + time * 0.18) * 6.2831853);
     else if (effect == 3) color *= 1.0 - amount * (0.10 * (0.5 + 0.5 * sin(uv.y * 900.0)) + 0.035 * (0.5 + 0.5 * sin(time * 19.0)));
     else if (effect == 4 || effect == 5) {
         for (int i = 0; i < 8; ++i) {

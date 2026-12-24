@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ambient audio gate and capture activation without MusicReactive."""
+"""Ambient audio gate only when MusicReactive is enabled."""
 from __future__ import annotations
 
 import asyncio
@@ -23,7 +23,7 @@ def main() -> int:
         assert not audio_relevant()
         ws = object()
         assert apply_ambient_interest(ws, True)
-        assert audio_relevant(), "ambient must capture even with music disabled"
+        assert audio_relevant(), "ambient watch starts capture when explicitly enabled"
         assert apply_ambient_interest(ws, False) is True
         assert not audio_relevant()
     finally:

@@ -483,7 +483,7 @@ WallpaperItem {
             return root.configuration.Glow === true
                 && root.clampStyle(root.configuration.Style) !== 3 ? 1.0 : 0.0
         }
-        property real ambientGate: root.ambientActive() ? root.ambientGate : 0.0
+        property real ambientGate: root.ambientActive() ? root.effectiveAmbientGate : 0.0
         property real ambientTime: root.ambientTime
         property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
         property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
@@ -648,7 +648,7 @@ WallpaperItem {
         }
         glow: { root.configEpoch; return root.configuration.Glow === true }
         blackAndWhite: { root.configEpoch; return root.configuration.BlackAndWhite === true }
-        ambientGate: root.ambientGate
+        ambientGate: root.effectiveAmbientGate
         ambientActiveCount: root.ambientEffectCount()
         ambientTime: root.ambientTime
         ambient1: root.ambientSlot(1)
@@ -909,7 +909,7 @@ WallpaperItem {
                 if (p.audio) {
                     field.applyAudio(p.audio)
                     if (p.audio.ambientGate !== undefined)
-                        root.ambientGate = Number(p.audio.ambientGate)
+                        root.ambientGate = root.musicEnabled() ? Number(p.audio.ambientGate) : 1.0
                 }
                 if (p.videoMask) {
                     field.videoMaskSource = p.videoMask + "?t=" + Date.now()
@@ -978,6 +978,10 @@ WallpaperItem {
 
     property string lastPollPayload: ""
     property real ambientGate: 1.0
+    // The audio gate is authoritative only while MusicReactive is on. After
+    // turning MusicReactive off no further audio events arrive, so an old 0
+    // must not keep ambient suppressed.
+    readonly property real effectiveAmbientGate: root.musicEnabled() ? root.ambientGate : 1.0
     property real ambientTime: 0.0
     property var ambient1: root.ambientSlot(1)
     property var ambient2: root.ambientSlot(2)
@@ -1005,7 +1009,7 @@ WallpaperItem {
     Timer {
         interval: 50
         repeat: true
-        running: root.ambientActive() && root.ambientGate > 0.0001
+        running: root.ambientActive() && root.effectiveAmbientGate > 0.0001
         onTriggered: root.ambientTime += interval / 1000
     }
     property int musicClients: 0
@@ -1016,7 +1020,7 @@ WallpaperItem {
             pollMs: root.clampPoll(root.configuration.PollMs),
             musicReactive: root.musicEnabled(),
             musicCapture: root.configuration.MusicCapture === true,
-            ambientActive: root.ambientActive()
+            ambientActive: root.musicEnabled() && root.ambientActive()
         })
         // Identical steady-state polls must not re-enter the bridge audio
         // start path. A reconnect clears lastPollPayload and sends once.
