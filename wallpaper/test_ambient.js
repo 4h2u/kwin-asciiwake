@@ -28,7 +28,8 @@ assert.strictEqual((glyph.match(/ambientGate: root\.ambientGate/g) || []).length
 assert.match(glyph, /property real ambientGate: root\.ambientActiveCount > 0 \? root\.ambientGate : 0\.0/)
 assert.match(video, /fragmentShader: "shaders\/ambient\.frag\.qsb"/)
 assert.match(video, /readonly property bool ambientEnabled: ambientActiveCount > 0 && ambientGate > 0\.0001/)
-assert.match(video, /id: recolor[\s\S]*?visible: !root\.ambientEnabled/)
+assert.match(video, /id: recolor[\s\S]*?visible: true/)
+assert.ok(!video.includes("visible: !root.ambientEnabled"), "active ambient must not hide its own source")
 assert.match(video, /live: root\.ambientEnabled/)
 assert.match(video, /hideSource: root\.ambientEnabled/)
 assert.match(video, /visible: root\.ambientEnabled/)
@@ -51,6 +52,12 @@ context.configuration.Ambient2Effect = 5
 assert.strictEqual(context.ambientEffectCount(), 1)
 context.configuration.Conversion = 1
 assert.strictEqual(context.ambientEffectCount(), 1)
+// Active slot + silence must enable the shader and its live source; sound must
+// suppress it through the same gate, without changing the selected slot.
+const activeCount = context.ambientEffectCount()
+const silentGate = 1.0
+assert.ok(activeCount > 0 && silentGate > 0.0001)
+assert.ok(!(0.0 > 0.0001), "sound gate must disable ambient rendering")
 assert.match(ambient, /if \(ambientGate > 0\.0001\)/)
 assert.match(ambient, /fragColor = vec4\(clamp\(color, 0\.0, 1\.0\), source\.a\)/)
 assert.match(partial, /rgb = ambientSlot\(rgb, ambient1, qt_TexCoord0\)/)

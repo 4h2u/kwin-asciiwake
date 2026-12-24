@@ -411,7 +411,10 @@ Item {
     ShaderEffect {
         id: recolor
         anchors.fill: parent
-        visible: !root.ambientEnabled
+        // Keep the source renderable. ShaderEffectSource.hideSource removes it
+        // from the normal scene while still producing the ambient texture;
+        // visible=false would leave the overlay with an empty source.
+        visible: true
         // The main wallpaper surface is opaque. Overlay ShaderEffects keep
         // their own existing blending behavior.
         blending: false
