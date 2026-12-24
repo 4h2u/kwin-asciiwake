@@ -353,7 +353,13 @@ fn main() {
     unsafe {
         pw_init(std::ptr::null(), std::ptr::null());
         let loop_ = pw_main_loop_new(std::ptr::null_mut());
-        let props = CString::new("media.type=Audio\nmedia.category=Capture\nmedia.role=Music\nstream.capture.sink=true\nnode.latency=32/48000\n").unwrap();
+        // Passive monitor only: never become a clock follower/driver on the
+        // sink. A LDAC/A2DP sink has a variable Bluetooth clock; forcing a
+        // tiny-quantum driver follower onto it causes audible noise/zischen
+        // during playback. want-driver=false keeps us a passive consumer, and
+        // a moderate 1024/48000 (21ms) quantum halves wakeup pressure vs the
+        // old 32/48000 while staying well under one video frame for beat sync.
+        let props = CString::new("media.type=Audio\nmedia.category=Capture\nmedia.role=Music\nstream.capture.sink=true\nnode.want-driver=false\nnode.latency=1024/48000\n").unwrap();
         let props = pw_properties_new_string(props.as_ptr());
         let shared = Arc::new(Shared::new());
         let writer_shared = shared.clone();
