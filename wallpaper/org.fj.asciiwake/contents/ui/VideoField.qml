@@ -478,6 +478,11 @@ Item {
         property real musicBlastFlameGradient: root.musicBlastFlameGradient
         property real colorGlowEnabled: root.glow ? 1.0 : 0.0
         property real blackAndWhiteEnabled: root.blackAndWhite && root.lineArt < 0.5 ? 1.0 : 0.0
+        property real ambientGate: root.ambientEnabled ? root.ambientGate : 0.0
+        property real ambientTime: root.ambientTime
+        property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
+        property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
+        property vector4d ambient3: Qt.vector4d(root.ambient3[0], root.ambient3[1], root.ambient3[2], root.ambient3[3])
         property vector4d musicBlastFlameColor1: Qt.vector4d(root.musicBlastFlameColor1.r, root.musicBlastFlameColor1.g, root.musicBlastFlameColor1.b, 1)
         property vector4d musicBlastFlameColor2: Qt.vector4d(root.musicBlastFlameColor2.r, root.musicBlastFlameColor2.g, root.musicBlastFlameColor2.b, 1)
         property vector4d musicBlastFlameColor3: Qt.vector4d(root.musicBlastFlameColor3.r, root.musicBlastFlameColor3.g, root.musicBlastFlameColor3.b, 1)
@@ -503,24 +508,5 @@ Item {
         property vector4d musicColor4: Qt.vector4d(root.musicColor4.r, root.musicColor4.g, root.musicColor4.b, 1)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/recolor.frag.qsb"
-    }
-    ShaderEffectSource {
-        id: ambientTexture
-        sourceItem: recolor
-        live: root.ambientEnabled
-        hideSource: root.ambientEnabled
-        visible: root.ambientEnabled
-    }
-    ShaderEffect {
-        anchors.fill: parent
-        visible: root.ambientEnabled
-        property variant sourceTexture: ambientTexture
-        property real ambientGate: root.ambientGate
-        property real ambientTime: root.ambientTime
-        property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
-        property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
-        property vector4d ambient3: Qt.vector4d(root.ambient3[0], root.ambient3[1], root.ambient3[2], root.ambient3[3])
-        vertexShader: "shaders/recolor.vert.qsb"
-        fragmentShader: "shaders/ambient.frag.qsb"
     }
 }

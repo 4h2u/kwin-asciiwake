@@ -74,6 +74,11 @@ layout(std140, binding = 0) uniform buf {
     float musicWaveSpeed;
     float musicWaveSpacing;
     float musicMosaicSize;
+    float ambientGate;
+    float ambientTime;
+    vec4 ambient1;
+    vec4 ambient2;
+    vec4 ambient3;
 };
 layout(binding = 1) uniform sampler2D maskTexture;
 layout(binding = 2) uniform sampler2D videoTexture;
@@ -89,6 +94,43 @@ vec3 hueRotate(vec3 c) {
     vec3 k = vec3(0.57735026919);
     return c * gradeHueCos + cross(k, c) * gradeHueSin
            + k * dot(k, c) * (1.0 - gradeHueCos);
+}
+
+float ambientHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+vec3 ambientSlot(vec3 color, vec4 slot, vec2 uv) {
+    int effect = int(slot.x + 0.5);
+    float amount = slot.y * ambientGate;
+    if (effect == 0 || amount <= 0.0001) return color;
+    float time = ambientTime * slot.z;
+    if (effect == 1) color *= 1.0 + amount * 0.22 * sin(time * 1.7);
+    else if (effect == 2) color *= 1.0 + amount * 0.32 * sin((uv.x * 1.3 + uv.y * 0.7 + time * 0.18) * 6.2831853);
+    else if (effect == 3) color *= 1.0 - amount * (0.10 * (0.5 + 0.5 * sin(uv.y * 900.0)) + 0.035 * (0.5 + 0.5 * sin(time * 19.0)));
+    else if (effect == 4 || effect == 5) {
+        for (int i = 0; i < 8; ++i) {
+            float id = float(i + 1);
+            if (ambientHash(id * 7.13) > slot.w) continue;
+            vec2 p = vec2(ambientHash(id * 3.17), ambientHash(id * 9.31));
+            p.y = fract(p.y + time * (effect == 4 ? 0.025 : 0.055));
+            p.x += 0.025 * sin(time * 0.7 + id);
+            vec2 d = (uv - p) * vec2(1.0, 1.4);
+            float glow = exp(-dot(d, d) * (effect == 4 ? 9000.0 : 5000.0));
+            float pulse = effect == 5 ? 0.55 + 0.45 * sin(time * 2.0 + id) : 0.65;
+            color += vec3(0.65, 0.72, 0.62) * glow * amount * pulse * 0.22;
+        }
+    } else if (effect == 6) {
+        float beam = exp(-pow((uv.x + uv.y * 0.35 - fract(time * 0.06) * 1.6) * 5.0, 2.0));
+        color += vec3(0.12, 0.10, 0.065) * beam * amount * 0.35;
+    } else if (effect == 7) {
+        vec2 p = (uv - 0.5) * vec2(1.15, 1.0);
+        color *= 1.0 - smoothstep(0.22, 0.72, dot(p, p)) * amount * 0.65;
+    }
+    return color;
+}
+vec3 applyAmbient(vec3 color) {
+    if (ambientGate <= 0.0001) return color;
+    color = ambientSlot(color, ambient1, qt_TexCoord0);
+    color = ambientSlot(color, ambient2, qt_TexCoord0);
+    return ambientSlot(color, ambient3, qt_TexCoord0);
 }
 // vkpaint Glow: screen the blurred RGB over the original, with no bright-pass
 // threshold and no saturation weighting. Alpha never enters the blur/blend.
@@ -670,7 +712,7 @@ void main() {
                                    * 1.80 * fireGlyph, 0.0, 1.0);
             }
         }
-        fragColor = vec4(lineResult, 1.0) * qt_Opacity;
+        fragColor = vec4(clamp(applyAmbient(lineResult), 0.0, 1.0), 1.0) * qt_Opacity;
         return;
     }
     // Whole-image tint: only the glyph ink takes the hue, the black stays black.
@@ -716,5 +758,5 @@ void main() {
         real = blackAndWhiteSource(texture(videoTexture, qt_TexCoord0).rgb);
         m = texture(mosaicTexture, qt_TexCoord0).r;
     }
-    fragColor = vec4(mix(real, ascii, m), 1.0) * qt_Opacity;
+    fragColor = vec4(clamp(applyAmbient(mix(real, ascii, m)), 0.0, 1.0), 1.0) * qt_Opacity;
 }
