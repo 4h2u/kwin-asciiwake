@@ -76,9 +76,6 @@ behind=0
 upstream=""
 if [[ "$git_ok" -eq 1 ]]; then
   if ! GIT_TERMINAL_PROMPT=0 timeout 20 git -C "$SOURCE" fetch --quiet origin; then
-    if [[ "$STALE" -eq 1 ]]; then
-      notify "KWin update: $VER" "The overlay is off. Run kwin-asciiwake-update. It does not restart KWin."
-    fi
     if [[ "$CHECK" -eq 1 ]]; then
       echo "fetch failed"
       exit 0
@@ -114,7 +111,7 @@ fi
 
 if [[ "$CHECK" -eq 1 ]]; then
   if [[ "$STALE" -eq 1 ]]; then
-    notify "KWin update: $VER" "The overlay is off. Run kwin-asciiwake-update. It does not restart KWin."
+    echo "kwin mismatch: installed ${VER:-unknown}, patched ${MARK:-unknown}"
   elif [[ "$behind" -eq 1 ]]; then
     notify "ASCII Wake update" "Run kwin-asciiwake-update. Wallpaper changes reload plasmashell. A library change waits for the next login."
   else
@@ -189,7 +186,7 @@ if [[ "$need_lib" -eq 1 ]]; then
   # and commits the revision marker only after those steps succeed. A second
   # reload here could fail after the marker was already committed.
   "$SOURCE/install.sh"
-  notify "ASCII Wake library updated" "KWin was not restarted. Log out and back in to load it."
+  notify "ASCII Wake library updated" "Log out and back in to load it."
   exit 0
 fi
 
@@ -305,7 +302,7 @@ if [[ "$need_shell" -eq 1 ]]; then
   fi
   if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
     systemctl --user set-environment WAYLAND_DISPLAY="$WAYLAND_DISPLAY" || true
-    notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly. KWin stays up."
+    notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly."
     sleep 1
     if ! systemctl --user restart plasma-plasmashell.service; then
       installer_error "Plasmashell could not be reloaded. Check systemctl --user status plasma-plasmashell.service; revision marker was not advanced."
@@ -316,10 +313,10 @@ if [[ "$need_shell" -eq 1 ]]; then
       exit 1
     fi
   else
-    notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper. KWin was not restarted."
+    notify "ASCII Wake updated" "No Wayland socket. Log out and back in to load the wallpaper."
   fi
 else
-  notify "ASCII Wake updated" "Files copied. KWin was not restarted."
+  notify "ASCII Wake updated" "Files copied."
 fi
 printf '%s\n' "$head" > "$SHARE/rev"
 echo "applied $head"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Timer entry. Notifies. Does not pull and does not restart anything.
+# Timer entry. Checks only; does not pull, notify about KWin, or restart anything.
 set -euo pipefail
 cmd="$HOME/.local/bin/kwin-asciiwake-update"
 if [[ -x "$cmd" ]]; then
@@ -17,9 +17,7 @@ fi
 VER="$(kwin_version || true)"
 MARK="$(cat "$HOME/.local/share/kwin-alpha/version" 2>/dev/null || true)"
 if [[ -n "$VER" && "$VER" != "$MARK" ]]; then
-  notify-send -a "ASCII Wake" "KWin update: $VER" \
-    "The overlay is off. Run install.sh from the checkout. It does not restart KWin." \
-    2>/dev/null || true
+  echo "kwin mismatch: installed ${VER}, patched ${MARK:-unknown}"
 else
   echo "ok ${VER:-unknown}"
 fi

@@ -662,6 +662,19 @@ def test_update_ancestry_cases() -> None:
     print("update ancestry handles up-to-date, ahead, behind and diverged OK")
 
 
+def test_no_kwin_desktop_notifications() -> None:
+    update = (ROOT / "update.sh").read_text()
+    check = (ROOT / "check-update.sh").read_text()
+    launcher = (ROOT / "kwin-alpha-launch").read_text()
+    assert 'notify "KWin' not in update
+    assert "KWin update" not in update
+    assert "notify-send" not in check
+    assert "KWin update" not in check
+    assert "notify-send" not in launcher
+    assert 'notify "ASCII Wake update"' in update
+    print("no KWin desktop notifications; ASCII Wake update notices remain OK")
+
+
 def test_settings_runtime_change_filter() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -843,6 +856,7 @@ def main() -> int:
     test_shared_python_env_helper_under_nounset()
     test_settings_failed_update_is_logged_and_visible()
     test_update_ancestry_cases()
+    test_no_kwin_desktop_notifications()
     test_settings_runtime_change_filter()
     test_resize_manual_drag()
     test_shell_syntax()
