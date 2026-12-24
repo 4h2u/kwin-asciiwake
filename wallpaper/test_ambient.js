@@ -31,6 +31,9 @@ const partialEffect = main.slice(partialEffectStart, partialEffectEnd)
 assert.match(partialEffect, /property vector4d ambient1: Qt\.vector4d\(root\.ambient1\[0\], root\.ambient1\[1\], root\.ambient1\[2\], root\.ambient1\[3\]\)/)
 assert.strictEqual((glyph.match(/ambientGate: root\.ambientGate/g) || []).length, 2)
 assert.match(glyph, /property real ambientGate: root\.ambientActiveCount > 0 \? root\.ambientGate : 0\.0/)
+assert.strictEqual((glyph.match(/property vector4d ambient1:/g) || []).length, 2,
+                   "both overlay and fluidOverlay need ambient uniforms")
+assert.ok(!main.includes("root.ambientSlot("), "slot values must use direct reactive properties")
 assert.match(video, /fragmentShader: "shaders\/ambient\.frag\.qsb"/)
 assert.match(video, /readonly property bool ambientEnabled: ambientActiveCount > 0 && ambientGate > 0\.0001/)
 assert.match(video, /id: recolor[\s\S]*?visible: true/)
@@ -71,6 +74,40 @@ const musicOnGate = musicEnabledFixture(true) ? audioGateFromBridge : 1.0
 assert.strictEqual(musicOnGate, 0.0, "MusicReactive on must suppress ambient on sound")
 const ambientAudioClient = musicEnabledFixture(false) && activeCount > 0
 assert.strictEqual(ambientAudioClient, false, "MusicReactive off must not start ambient capture")
+
+// Real QML binding probe: slot arrays must update after object creation.
+const bindingSource = `import QtQuick
+Item {
+    property int configEpoch: 0
+    property var configuration: ({Ambient1Effect: 0, Ambient1Amount: 0.18, Ambient1Speed: 0.35, Ambient1Density: 0.35})
+    property var ambient1: {
+        root.configEpoch
+        return [Number(root.configuration.Ambient1Effect || 0),
+                Number(root.configuration.Ambient1Amount || 0),
+                Number(root.configuration.Ambient1Speed || 0),
+                Number(root.configuration.Ambient1Density || 0)]
+    }
+    id: root
+}`
+const bindingFile = path.join(require("os").tmpdir(), "asciiwake-ambient-binding.qml")
+fs.writeFileSync(bindingFile, bindingSource)
+const { spawnSync } = require("child_process")
+const probe = spawnSync("python3", ["-c", `
+from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtQml import QQmlEngine, QQmlComponent
+from PyQt6.QtCore import QUrl
+app=QGuiApplication([])
+e=QQmlEngine(); c=QQmlComponent(e, QUrl.fromLocalFile(${JSON.stringify(bindingFile)}))
+o=c.create(); assert o
+assert o.property('ambient1').toVariant()[0] == 0
+o.setProperty('configuration', {'Ambient1Effect': 2, 'Ambient1Amount': .26, 'Ambient1Speed': .45, 'Ambient1Density': .35})
+o.setProperty('configEpoch', 1)
+values=o.property('ambient1').toVariant()
+assert values[0] == 2 and abs(values[1]-.26)<1e-6 and abs(values[2]-.45)<1e-6, values
+print('QML_AMBIENT_BINDING_OK')
+`], { encoding: "utf8", env: { ...process.env, QT_QPA_PLATFORM: "offscreen" } })
+assert.strictEqual(probe.status, 0, probe.stderr)
+assert.match(probe.stdout, /QML_AMBIENT_BINDING_OK/)
 assert.match(ambient, /color \*= 1\.0 \+ amount \* 0\.32 \* wave/)
 assert.match(partial, /amount \* 0\.32 \* sin/)
 assert.match(ambient, /if \(ambientGate > 0\.0001\)/)

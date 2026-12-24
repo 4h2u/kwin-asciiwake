@@ -1855,6 +1855,11 @@ Item {
         property real tintHue: -1
         property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
         property real colorGlowEnabled: 0.0
+        property real ambientGate: root.ambientActiveCount > 0 ? root.ambientGate : 0.0
+        property real ambientTime: root.ambientTime
+        property vector4d ambient1: Qt.vector4d(root.ambient1[0], root.ambient1[1], root.ambient1[2], root.ambient1[3])
+        property vector4d ambient2: Qt.vector4d(root.ambient2[0], root.ambient2[1], root.ambient2[2], root.ambient2[3])
+        property vector4d ambient3: Qt.vector4d(root.ambient3[0], root.ambient3[1], root.ambient3[2], root.ambient3[3])
         property vector2d grid: Qt.vector2d(root.columns, root.rows)
         vertexShader: "shaders/recolor.vert.qsb"
         fragmentShader: "shaders/partial-tint.frag.qsb"

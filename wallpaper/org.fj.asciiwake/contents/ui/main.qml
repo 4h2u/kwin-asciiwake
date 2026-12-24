@@ -651,9 +651,9 @@ WallpaperItem {
         ambientGate: root.effectiveAmbientGate
         ambientActiveCount: root.ambientEffectCount()
         ambientTime: root.ambientTime
-        ambient1: root.ambientSlot(1)
-        ambient2: root.ambientSlot(2)
-        ambient3: root.ambientSlot(3)
+        ambient1: root.ambient1
+        ambient2: root.ambient2
+        ambient3: root.ambient3
         musicBlastFlameColor1: {
             root.configEpoch
             return root.clampHexColor(root.configuration.MusicBlastFlameColor1, "#ff2e05")
@@ -983,16 +983,26 @@ WallpaperItem {
     // must not keep ambient suppressed.
     readonly property real effectiveAmbientGate: root.musicEnabled() ? root.ambientGate : 1.0
     property real ambientTime: 0.0
-    property var ambient1: root.ambientSlot(1)
-    property var ambient2: root.ambientSlot(2)
-    property var ambient3: root.ambientSlot(3)
-    function ambientSlot(slot) {
+    property var ambient1: {
         root.configEpoch
-        var prefix = "Ambient" + slot
-        return [Number(root.configuration[prefix + "Effect"] || 0),
-                Number(root.configuration[prefix + "Amount"] || 0),
-                Number(root.configuration[prefix + "Speed"] || 0),
-                Number(root.configuration[prefix + "Density"] || 0)]
+        return [Number(root.configuration.Ambient1Effect || 0),
+                Number(root.configuration.Ambient1Amount || 0),
+                Number(root.configuration.Ambient1Speed || 0),
+                Number(root.configuration.Ambient1Density || 0)]
+    }
+    property var ambient2: {
+        root.configEpoch
+        return [Number(root.configuration.Ambient2Effect || 0),
+                Number(root.configuration.Ambient2Amount || 0),
+                Number(root.configuration.Ambient2Speed || 0),
+                Number(root.configuration.Ambient2Density || 0)]
+    }
+    property var ambient3: {
+        root.configEpoch
+        return [Number(root.configuration.Ambient3Effect || 0),
+                Number(root.configuration.Ambient3Amount || 0),
+                Number(root.configuration.Ambient3Speed || 0),
+                Number(root.configuration.Ambient3Density || 0)]
     }
     function ambientActive() {
         root.configEpoch
