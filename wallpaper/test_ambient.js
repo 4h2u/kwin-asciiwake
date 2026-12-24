@@ -111,6 +111,8 @@ assert.match(partial, /amount \* 0\.32 \* sin/)
 assert.match(ambient, /if \(ambientGate > 0\.0001\)/)
 assert.match(ambient, /fragColor = vec4\(clamp\(color, 0\.0, 1\.0\), source\.a\)/)
 assert.match(partial, /rgb = ambientSlot\(rgb, ambient1, qt_TexCoord0\)/)
+assert.ok(!xml.includes('<group name="Ambient">'), "Ambient config keys must live in General")
+assert.match(xml, /<group name="General">[\s\S]*?<entry name="Ambient1Effect" type="Int"><default>0<\/default>/)
 for (let slot = 1; slot <= 3; ++slot) {
     assert.match(xml, new RegExp(`name="Ambient${slot}Effect" type="Int"><default>0</default>`))
 }
