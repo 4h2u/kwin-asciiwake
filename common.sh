@@ -200,7 +200,9 @@ asciiwake_kwin_lib_input() {
 kwin_alpha_lib_inputs_stamp() {
   local root="$1"
   [[ -f "$root/patch.diff" && -f "$root/build.sh" ]] || return 1
-  sha256sum "$root/patch.diff" "$root/build.sh" | sha256sum | awk '{print $1}'
+  # Strip filenames before the outer hash: the stamp must not depend on
+  # whether the caller passes a relative or absolute checkout path.
+  sha256sum "$root/patch.diff" "$root/build.sh" | awk '{print $1}' | sha256sum | awk '{print $1}'
 }
 
 # 0 when the installed libkwin.so.$ver matches lib.sha256. Missing files fail.

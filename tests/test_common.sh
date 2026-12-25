@@ -134,4 +134,14 @@ if env HOME="$home" bash -c 'source "$1/common.sh"; refuse_dest "$2/escape/paylo
 fi
 [[ "$(cat "$outside/keep")" == "keep" ]]
 
+
+# lib.inputs stamp must be identical for relative and absolute checkout paths.
+STAMP_ROOT="$TMP/stamp-root"
+mkdir -p "$STAMP_ROOT"
+printf 'patch\n' > "$STAMP_ROOT/patch.diff"
+printf 'build\n' > "$STAMP_ROOT/build.sh"
+STAMP_REL=$(cd "$TMP" && source "$ROOT/common.sh" && kwin_alpha_lib_inputs_stamp stamp-root)
+STAMP_ABS=$(source "$ROOT/common.sh" && kwin_alpha_lib_inputs_stamp "$STAMP_ROOT")
+[ -n "$STAMP_REL" ] && [ "$STAMP_REL" = "$STAMP_ABS" ] || { echo "lib input stamp depends on path" >&2; exit 1; }
+
 echo "KWin version fallbacks, validation, hash, Wayland and symlink containment OK"
