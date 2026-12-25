@@ -72,6 +72,11 @@ if [[ "$DROPIN_ONLY" -eq 0 ]]; then
     "$HOME/.local/share/applications/akzent.desktop"
     "$HOME/.local/share/akzent"
   )
+  shopt -s nullglob
+  for old in "$PREFIX/lib/qt6/plugins/kwin/effects/plugins/"asciiwake*.so.disabled-*; do
+    paths+=("$old")
+  done
+  shopt -u nullglob
 fi
 
 echo "Rollback. KWin is not restarted"

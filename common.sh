@@ -176,21 +176,100 @@ refuse_prefix() {
   fi
 }
 
-refuse_dest() {
-  local dest="$1" canon
-  canon="$(realpath -m "$dest" 2>/dev/null || true)"
-  case "$dest" in
-    /usr|/usr/*|/usr/local|/usr/local/*)
-      echo "Destination $dest is under /usr — refused (greeter)." >&2
-      return 2
-      ;;
+# True for paths that must not trigger a runtime install or a desktop notice.
+# Keep wallpaper/asciiwake_settings.py:_runtime_changes in step with this list.
+asciiwake_nonruntime_path() {
+  case "$1" in
+    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md|docs/*)
+      return 0 ;;
+    tests/*|tools/*|.github/*|.gitignore|.gitattributes|.mailmap)
+      return 0 ;;
+    *)
+      return 1 ;;
   esac
+}
+
+# patch.diff and build.sh are the inputs of libkwin itself. Effect sources are not.
+asciiwake_kwin_lib_input() {
+  case "$1" in
+    patch.diff|build.sh) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+kwin_alpha_lib_inputs_stamp() {
+  local root="$1"
+  [[ -f "$root/patch.diff" && -f "$root/build.sh" ]] || return 1
+  sha256sum "$root/patch.diff" "$root/build.sh" | sha256sum | awk '{print $1}'
+}
+
+# 0 when the installed libkwin.so.$ver matches lib.sha256. Missing files fail.
+kwin_alpha_lib_hash_ok() {
+  local ver="$1" prefix="${2:-$(kwin_alpha_prefix)}"
+  local lib="$prefix/lib/kwin-alpha/libkwin.so.$ver"
+  local hashf="$prefix/share/kwin-alpha/lib.sha256"
+  local got want
+  [[ -n "$ver" && -f "$lib" && -f "$hashf" ]] || return 1
+  got="$(sha256sum "$lib" | awk '{print $1}')"
+  want="$(awk 'NR==1 {print $1}' "$hashf")"
+  [[ -n "$got" && "$got" == "$want" ]]
+}
+
+# Print "runtime_dir display" for the first usable Wayland socket.
+# XDG_RUNTIME_DIR is preferred; /run/user/$uid is the fallback. Any wayland-N counts.
+kwin_alpha_wayland_session() {
+  local uid dir name base seen="|"
+  uid="$(id -u)"
+  local -a dirs=()
+  [[ -n "${XDG_RUNTIME_DIR:-}" ]] && dirs+=("$XDG_RUNTIME_DIR")
+  dirs+=("/run/user/$uid")
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    for dir in "${dirs[@]}"; do
+      if [[ -n "$dir" && -S "$dir/$WAYLAND_DISPLAY" ]]; then
+        printf '%s %s\n' "$dir" "$WAYLAND_DISPLAY"
+        return 0
+      fi
+    done
+  fi
+  for dir in "${dirs[@]}"; do
+    [[ -n "$dir" && -d "$dir" ]] || continue
+    case "$seen" in
+      *"|$dir|"*) continue ;;
+    esac
+    seen="${seen}${dir}|"
+    for name in "$dir"/wayland-[0-9]*; do
+      [[ -S "$name" ]] || continue
+      base="$(basename "$name")"
+      printf '%s %s\n' "$dir" "$base"
+      return 0
+    done
+  done
+  return 1
+}
+
+refuse_dest() {
+  local dest="$1" canon home_local home_config
+  [[ -n "$dest" ]] || return 2
+  canon="$(realpath -m -- "$dest" 2>/dev/null || true)"
+  if [[ -z "$canon" ]]; then
+    echo "Destination $dest could not be resolved — refused." >&2
+    return 2
+  fi
   case "$canon" in
-    /usr|/usr/*|/usr/local|/usr/local/*)
+    /usr|/usr/*)
       echo "Destination $dest resolves to $canon under /usr — refused (greeter)." >&2
       return 2
       ;;
   esac
+  home_local="$(realpath -m -- "$HOME/.local")"
+  home_config="$(realpath -m -- "$HOME/.config")"
+  case "$canon" in
+    "$home_local"|"$home_local"/*|"$home_config"|"$home_config"/*)
+      return 0
+      ;;
+  esac
+  echo "Destination $dest resolves to $canon, outside ~/.local and ~/.config — refused." >&2
+  return 2
 }
 
 # Replace the wallpaper atomically. The live tree remains untouched until the
@@ -254,8 +333,37 @@ replace_wallpaper() {
     return 1
   fi
   if [[ -n "$backup" ]]; then
-    rm -rf "$backup"
+    if [[ "${ASCIIWAKE_WALLPAPER_KEEP_BACKUP:-0}" == 1 ]]; then
+      # Caller commits or restores. A later failure must still have the old tree.
+      ASCIIWAKE_WALLPAPER_BACKUP="$backup"
+      ASCIIWAKE_WALLPAPER_DEST="$dest"
+    else
+      rm -rf "$backup"
+    fi
   fi
+}
+
+commit_wallpaper_backup() {
+  if [[ -n "${ASCIIWAKE_WALLPAPER_BACKUP:-}" && -e "${ASCIIWAKE_WALLPAPER_BACKUP}" ]]; then
+    rm -rf "$ASCIIWAKE_WALLPAPER_BACKUP"
+  fi
+  ASCIIWAKE_WALLPAPER_BACKUP=""
+  ASCIIWAKE_WALLPAPER_DEST=""
+}
+
+restore_wallpaper_backup() {
+  local dest="${ASCIIWAKE_WALLPAPER_DEST:-}" backup="${ASCIIWAKE_WALLPAPER_BACKUP:-}" failed
+  [[ -n "$backup" && -e "$backup" && -n "$dest" ]] || return 0
+  failed="$(mktemp -d "$(dirname "$dest")/.asciiwake-fail.XXXXXX")" || return 1
+  if mv "$dest" "$failed" && mv "$backup" "$dest"; then
+    rm -rf "$failed"
+    ASCIIWAKE_WALLPAPER_BACKUP=""
+    ASCIIWAKE_WALLPAPER_DEST=""
+    echo "restored previous wallpaper tree at $dest" >&2
+    return 0
+  fi
+  echo "ERROR: wallpaper rollback incomplete; backup remains at $backup" >&2
+  return 1
 }
 
 # Music reactivity reads the system output monitor through Cava. Install the

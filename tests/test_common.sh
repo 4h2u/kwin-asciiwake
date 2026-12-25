@@ -77,4 +77,61 @@ stub pkg-config 'exit 1'
 mkdir -p "$TMP/qml/QtWebSockets"
 KWIN_ALPHA_QML_DIRS="$TMP/qml" qt_websockets
 
-echo "KWin version fallbacks, validation and Qt WebSockets detection OK"
+# Non-runtime paths, hash, Wayland discovery and symlink containment.
+bash -c '
+source "$1/common.sh"
+asciiwake_nonruntime_path tests/test_installer.py
+asciiwake_nonruntime_path tools/mouse-fix/apply.sh
+asciiwake_nonruntime_path .github/workflows/ci.yml
+asciiwake_nonruntime_path README.md
+if asciiwake_nonruntime_path patch.diff; then echo "patch.diff must stay runtime"; exit 1; fi
+if asciiwake_nonruntime_path build.sh; then echo "build.sh must stay a lib input"; exit 1; fi
+asciiwake_kwin_lib_input patch.diff
+asciiwake_kwin_lib_input build.sh
+if asciiwake_kwin_lib_input effect/src/click.cpp; then echo "effect source is not a lib input"; exit 1; fi
+' _ "$ROOT"
+
+home="$TMP/hashhome"
+mkdir -p "$home/.local/lib/kwin-alpha" "$home/.local/share/kwin-alpha" "$home/.config"
+printf 'LIB\n' > "$home/.local/lib/kwin-alpha/libkwin.so.1.2.3"
+sha256sum "$home/.local/lib/kwin-alpha/libkwin.so.1.2.3" | awk '{print $1}' > "$home/.local/share/kwin-alpha/lib.sha256"
+env HOME="$home" bash -c 'source "$1/common.sh"; kwin_alpha_lib_hash_ok 1.2.3 "$2/.local"' _ "$ROOT" "$home"
+printf 'deadbeef\n' > "$home/.local/share/kwin-alpha/lib.sha256"
+if env HOME="$home" bash -c 'source "$1/common.sh"; kwin_alpha_lib_hash_ok 1.2.3 "$2/.local"' _ "$ROOT" "$home"; then
+  echo "bad hash was accepted" >&2
+  exit 1
+fi
+
+run="$TMP/runtime"
+mkdir -p "$run"
+python3 - "$run/wayland-2" <<'PY'
+import os, socket, sys
+path = sys.argv[1]
+try:
+    os.remove(path)
+except FileNotFoundError:
+    pass
+sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+sock.bind(path)
+sock.listen(1)
+sock.close()
+PY
+got="$(env HOME="$home" XDG_RUNTIME_DIR="$run" WAYLAND_DISPLAY= bash -c 'source "$1/common.sh"; kwin_alpha_wayland_session' _ "$ROOT")"
+[[ "$got" == "$run wayland-2" ]] || { echo "wayland session got [$got]" >&2; exit 1; }
+
+outside="$TMP/outside-secret"
+mkdir -p "$outside"
+printf 'keep\n' > "$outside/keep"
+ln -sfn "$outside" "$TMP/escape"
+ln -sfn /usr/lib "$TMP/usr-link"
+if env HOME="$home" bash -c 'source "$1/common.sh"; refuse_dest "$2/usr-link/libkwin.so"' _ "$ROOT" "$TMP"; then
+  echo "usr symlink was allowed" >&2
+  exit 1
+fi
+if env HOME="$home" bash -c 'source "$1/common.sh"; refuse_dest "$2/escape/payload"' _ "$ROOT" "$TMP"; then
+  echo "outside symlink was allowed" >&2
+  exit 1
+fi
+[[ "$(cat "$outside/keep")" == "keep" ]]
+
+echo "KWin version fallbacks, validation, hash, Wayland and symlink containment OK"

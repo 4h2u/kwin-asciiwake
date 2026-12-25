@@ -658,7 +658,9 @@ def test_update_ancestry_cases() -> None:
         (source / "local.txt").write_text("diverged")
         commit(source, "diverged local")
         diverged = git("rev-parse", "HEAD", cwd=source)
-        assert "ASCII Wake update" in check(diverged), "diverged work needs an explicit update"
+        diverged_out = check(diverged)
+        assert "diverged" in diverged_out, diverged_out
+        assert "ASCII Wake update" not in diverged_out
     print("update ancestry handles up-to-date, ahead, behind and diverged OK")
 
 
@@ -699,6 +701,11 @@ def test_settings_runtime_change_filter() -> None:
         git("add", "runtime.sh")
         git("commit", "-qm", "runtime")
         runtime = git("rev-parse", "HEAD")
+        (repo / "tests").mkdir()
+        (repo / "tests/test_only.py").write_text("assert True\n")
+        git("add", "tests/test_only.py")
+        git("commit", "-qm", "tests only")
+        tests_only = git("rev-parse", "HEAD")
         code = f"""
 import os, sys
 sys.path.insert(0, {str(ROOT / 'wallpaper')!r})
@@ -707,6 +714,7 @@ source = __import__('pathlib').Path({str(repo)!r})
 env = os.environ.copy()
 assert not Backend._runtime_changes(source, {initial!r}, {docs!r}, env)
 assert Backend._runtime_changes(source, {docs!r}, {runtime!r}, env)
+assert not Backend._runtime_changes(source, {runtime!r}, {tests_only!r}, env)
 print('runtime filter OK')
 """
         done = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
@@ -827,6 +835,14 @@ def test_tracked_files_are_readable_by_other_users() -> None:
     print("all tracked files remain readable through 9p/other-user mounts OK")
 
 
+def test_update_regression_flows() -> None:
+    done = subprocess.run(
+        ["bash", str(ROOT / "tests/test_update_flows.sh")],
+        cwd=ROOT, capture_output=True, text=True, timeout=180)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "update flow regressions OK" in done.stdout
+
+
 def main() -> int:
     test_ready()
     test_root_blocks()
@@ -862,6 +878,7 @@ def main() -> int:
     test_resize_manual_drag()
     test_shell_syntax()
     test_tracked_files_are_readable_by_other_users()
+    test_update_regression_flows()
     print("installer requirements, wizard navigation/process/retry and shell syntax OK")
     return 0
 

@@ -24,6 +24,14 @@ unexpected_failure() {
   exit "$rc"
 }
 trap 'unexpected_failure "$LINENO" "$BASH_COMMAND"' ERR
+restore_wallpaper_on_exit() {
+  local rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    restore_wallpaper_backup || true
+  fi
+}
+trap restore_wallpaper_on_exit EXIT
+ASCIIWAKE_WALLPAPER_KEEP_BACKUP=1
 
 DRY=0
 UI=0
@@ -90,13 +98,16 @@ for dest in "$LIB" "$PLUGIN" "$PREFIX/bin/kwin-alpha-launch" "$DROPIN"; do
   refuse_dest "$dest"
 done
 
+INPUTS="$PREFIX/share/kwin-alpha/lib.inputs"
 lib_ok=0
-if [[ "$REBUILD" -eq 0 && -f "$LIB" && -f "$HASHF" ]]; then
+LIB_RESULT=full
+if [[ "$REBUILD" -eq 0 && -f "$LIB" && -f "$HASHF" && -f "$INPUTS" ]] && kwin_alpha_lib_hash_ok "$VER" "$PREFIX"; then
   mark="$(cat "$PREFIX/share/kwin-alpha/version" 2>/dev/null || true)"
-  got="$(sha256sum "$LIB" | awk '{print $1}')"
-  want="$(awk '{print $1}' "$HASHF")"
-  if [[ "$mark" == "$VER" && "$got" == "$want" ]]; then
+  have_inputs="$(awk 'NR==1 {print $1}' "$INPUTS")"
+  now_inputs="$(kwin_alpha_lib_inputs_stamp "$ROOT" || true)"
+  if [[ "$mark" == "$VER" && -n "$now_inputs" && "$have_inputs" == "$now_inputs" ]]; then
     lib_ok=1
+    LIB_RESULT=effect-only
   fi
 fi
 
@@ -186,9 +197,17 @@ else
   CURRENT_STEP="KWin build"
   installer_event "stage kwin-build"
   "$ROOT/build.sh"
+  LIB_RESULT=full
 fi
 CURRENT_STEP="outline build"
 "$ROOT/outline/build.sh"
+if [[ "$LIB_RESULT" == "full" ]]; then
+  if ! stamp="$(kwin_alpha_lib_inputs_stamp "$ROOT")"; then
+    installer_error "Could not hash patch.diff and build.sh. Refusing to mark the previous library as current."
+    exit 1
+  fi
+  printf '%s\n' "$stamp" > "$INPUTS"
+fi
 
 CURRENT_STEP="copying runtime files"
 install -Dm755 "$ROOT/kwin-alpha-launch" "$PREFIX/bin/kwin-alpha-launch"
@@ -210,11 +229,23 @@ install -Dm755 "$ROOT/update.sh" "$PREFIX/share/kwin-alpha/update.sh"
 printf '%s\n' "$ROOT" > "$PREFIX/share/kwin-alpha/source"
 cat > "$PREFIX/bin/kwin-asciiwake-update" <<'EOF'
 #!/usr/bin/env bash
-src="$(cat "$HOME/.local/share/kwin-alpha/source" 2>/dev/null || true)"
-if [[ -n "$src" && -x "$src/update.sh" ]]; then
+share="$HOME/.local/share/kwin-alpha"
+src="$(cat "$share/source" 2>/dev/null || true)"
+if [[ -n "$src" && -x "$src/update.sh" && -f "$src/install.sh" ]]; then
   exec "$src/update.sh" "$@"
 fi
-exec "$HOME/.local/share/kwin-alpha/update.sh" "$@"
+if [[ -x /usr/share/kwin-asciiwake/update.sh && -f /usr/share/kwin-asciiwake/install.sh ]]; then
+  exec /usr/share/kwin-asciiwake/update.sh "$@"
+fi
+if [[ -n "${ASCIIWAKE_SOURCE_FALLBACK:-}" && -x "${ASCIIWAKE_SOURCE_FALLBACK}/update.sh" && -f "${ASCIIWAKE_SOURCE_FALLBACK}/install.sh" ]]; then
+  exec "${ASCIIWAKE_SOURCE_FALLBACK}/update.sh" "$@"
+fi
+if [[ -x "$share/update.sh" ]]; then
+  exec "$share/update.sh" "$@"
+fi
+echo "no installer tree. The source marker is missing or stale, and no package tree was found." >&2
+echo "Run install.sh from the checkout, or set ASCIIWAKE_SOURCE_FALLBACK to that checkout." >&2
+exit 1
 EOF
 chmod 755 "$PREFIX/bin/kwin-asciiwake-update"
 cat > "$UNIT_D/kwin-alpha-check.service" <<'EOF'
@@ -358,29 +389,26 @@ fi
 
 CURRENT_STEP="plasma reload"
 if [[ "${ASCIIWAKE_NO_PLASMA_RESTART:-0}" != "1" ]]; then
-  uid="$(id -u)"
-  run="${XDG_RUNTIME_DIR:-/run/user/$uid}"
-  wayland="${WAYLAND_DISPLAY:-}"
-  if [[ -z "$wayland" ]]; then
-    for name in wayland-0 wayland-1; do
-      if [[ -S "$run/$name" ]]; then
-        wayland="$name"
-        break
-      fi
-    done
-  fi
-  if [[ -n "$wayland" && -S "$run/$wayland" ]]; then
+  session="$(kwin_alpha_wayland_session || true)"
+  if [[ -n "$session" ]]; then
+    run="${session%% *}"
+    wayland="${session##* }"
     export XDG_RUNTIME_DIR="$run"
+    export WAYLAND_DISPLAY="$wayland"
     export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
-    if systemctl --user restart plasma-plasmashell.service; then
-      if ! systemctl --user is-active --quiet plasma-plasmashell.service; then
-        installer_error "The systemd plasmashell service is inactive after restart. A manually started plasmashell (check: pgrep -a plasmashell) can block systemd from taking over. Stop that instance, then retry; no success markers were committed."
+    if [[ -S "$run/$wayland" ]]; then
+      if systemctl --user restart plasma-plasmashell.service; then
+        if ! systemctl --user is-active --quiet plasma-plasmashell.service; then
+          installer_error "The systemd plasmashell service is inactive after restart. A manually started plasmashell (check: pgrep -a plasmashell) can block systemd from taking over. Stop that instance, then retry; no success markers were committed."
+          exit 1
+        fi
+        echo "Plasmashell reloaded; wallpaper QML and desktop context actions are active."
+      else
+        installer_error "Plasmashell could not be reloaded. Check systemctl --user status plasma-plasmashell.service, then retry or log out and back in. KWin was not restarted."
         exit 1
       fi
-      echo "Plasmashell reloaded; wallpaper QML and desktop context actions are active."
     else
-      installer_error "Plasmashell could not be reloaded. Check systemctl --user status plasma-plasmashell.service, then retry or log out and back in. KWin was not restarted."
-      exit 1
+      echo "No active Wayland session; log out and back in to load the wallpaper."
     fi
   else
     echo "No active Wayland session; log out and back in to load the wallpaper."
@@ -394,8 +422,11 @@ if git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
 else
   echo package > "$PREFIX/share/kwin-alpha/rev"
 fi
+printf '%s\n' "$LIB_RESULT" > "$PREFIX/share/kwin-alpha/lib.rebuild"
+commit_wallpaper_backup
 CURRENT_STEP="finished"
 trap - ERR
 installer_event "done"
+echo "ASCIIWAKE_RESULT lib=$LIB_RESULT"
 echo "OK. Log out and back in so the patched KWin loads. KWin was not restarted by this script. Updates: kwin-asciiwake-update."
 echo "Why log out: restarting the Wayland compositor would close open applications, so the patched libkwin is only loaded when KWin starts a new session."

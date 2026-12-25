@@ -14,12 +14,18 @@ fi
 VER="$(kwin_version || true)"
 MARK="$(cat "$HOME/.local/share/kwin-alpha/version" 2>/dev/null || true)"
 BASE="$HOME/.local/lib/kwin-alpha"
-if [[ -n "$VER" && "$VER" == "$MARK" && -e "$BASE/libkwin.so.$VER" ]]; then
+hash_ok=0
+if [[ -n "$VER" ]] && declare -F kwin_alpha_lib_hash_ok >/dev/null 2>&1 && kwin_alpha_lib_hash_ok "$VER"; then
+  hash_ok=1
+fi
+if [[ -n "$VER" && "$VER" == "$MARK" && -e "$BASE/libkwin.so.$VER" && "$hash_ok" -eq 1 ]]; then
   if [[ -x "$BASE/bin/kwin_wayland" ]]; then
     export PATH="$BASE/bin:$PATH"
   fi
   export LD_LIBRARY_PATH="$BASE${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   export QT_PLUGIN_PATH="$HOME/.local/lib/qt6/plugins${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+elif [[ -n "$VER" && "$VER" == "$MARK" && -e "$BASE/libkwin.so.$VER" ]]; then
+  echo "ASCII Wake: library hash mismatch; ASCII overlay disabled. Run install.sh." >&2
 else
   echo "ASCII Wake: KWin ${VER:-unknown} patch mismatch; ASCII overlay disabled. Run install.sh." >&2
 fi

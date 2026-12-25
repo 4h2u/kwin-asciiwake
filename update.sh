@@ -34,18 +34,35 @@ fi
 SHARE="$HOME/.local/share/kwin-alpha"
 PREFIX="$HOME/.local"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SOURCE="$(cat "$SHARE/source" 2>/dev/null || true)"
-if [[ -z "$SOURCE" || ! -f "$SOURCE/install.sh" ]]; then
-  if [[ -f "$HERE/install.sh" ]]; then
-    SOURCE="$HERE"
-  fi
-fi
-if [[ -z "$SOURCE" || ! -f "$SOURCE/install.sh" ]]; then
-  echo "no installer tree. Run install.sh from the checkout or the package." >&2
+resolve_installer_source() {
+  local candidate saved extra="${ASCIIWAKE_SOURCE_FALLBACK:-}"
+  saved="$(cat "$SHARE/source" 2>/dev/null || true)"
+  for candidate in "$saved" "$HERE" "$extra" "/usr/share/kwin-asciiwake" "$HOME/.local/share/kwin-asciiwake"; do
+    [[ -n "$candidate" && -f "$candidate/install.sh" && -f "$candidate/common.sh" ]] || continue
+    printf '%s\n' "$candidate"
+    return 0
+  done
+  return 1
+}
+if ! SOURCE="$(resolve_installer_source)"; then
+  echo "no installer tree. The source marker is missing or stale, and no package tree was found at /usr/share/kwin-asciiwake or \$HOME/.local/share/kwin-asciiwake." >&2
+  echo "Run install.sh from the checkout, or set ASCIIWAKE_SOURCE_FALLBACK to that checkout." >&2
   exit 1
+fi
+mkdir -p "$SHARE"
+if [[ "$SOURCE" != "$(cat "$SHARE/source" 2>/dev/null || true)" ]]; then
+  printf '%s\n' "$SOURCE" > "$SHARE/source"
 fi
 # shellcheck source=common.sh
 source "$SOURCE/common.sh"
+ASCIIWAKE_WALLPAPER_KEEP_BACKUP=1
+restore_wallpaper_on_exit() {
+  local rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    restore_wallpaper_backup || true
+  fi
+}
+trap restore_wallpaper_on_exit EXIT
 
 notify() {
   notify-send -a "ASCII Wake" "$1" "$2" 2>/dev/null || true
@@ -53,18 +70,22 @@ notify() {
 }
 
 is_runtime_path() {
-  case "$1" in
-    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md|docs/*) return 1 ;;
-    *) return 0 ;;
-  esac
+  if asciiwake_nonruntime_path "$1"; then
+    return 1
+  fi
+  return 0
 }
 
 VER="$(kwin_version)"
 MARK="$(cat "$SHARE/version" 2>/dev/null || true)"
 REV="$(cat "$SHARE/rev" 2>/dev/null || true)"
 STALE=0
+HASH_BAD=0
 if [[ -n "$VER" && "$VER" != "$MARK" ]]; then
   STALE=1
+fi
+if [[ -n "$VER" && -f "$SHARE/lib.sha256" ]] && ! kwin_alpha_lib_hash_ok "$VER" "$PREFIX"; then
+  HASH_BAD=1
 fi
 
 git_ok=0
@@ -72,8 +93,11 @@ if git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   git_ok=1
 fi
 
-behind=0
+runtime_behind=0
+docs_behind=0
+diverged=0
 upstream=""
+head=""
 if [[ "$git_ok" -eq 1 ]]; then
   if ! GIT_TERMINAL_PROMPT=0 timeout 20 git -C "$SOURCE" fetch --quiet origin; then
     if [[ "$CHECK" -eq 1 ]]; then
@@ -87,13 +111,13 @@ if [[ "$git_ok" -eq 1 ]]; then
   head="$(git -C "$SOURCE" rev-parse HEAD)"
   base="${REV:-$head}"
   if [[ -n "$upstream" && "$base" != "$upstream" ]]; then
-    # An ancestor already contained in HEAD is not an update. This suppresses
-    # false positives for local-ahead checkouts while preserving diverged work.
-    if ! git -C "$SOURCE" merge-base --is-ancestor "$upstream" "$head"; then
-      behind=1
-      # Documentation-only commits do not change the installed runtime.
+    if git -C "$SOURCE" merge-base --is-ancestor "$upstream" "$head"; then
+      : # local HEAD already contains upstream
+    elif ! git -C "$SOURCE" merge-base --is-ancestor "$head" "$upstream"; then
+      diverged=1
+    else
+      runtime_changed=0
       if changed_files="$(git -C "$SOURCE" diff --name-only "$base" "$upstream" 2>/dev/null)"; then
-        runtime_changed=0
         while IFS= read -r path; do
           [[ -n "$path" ]] || continue
           if is_runtime_path "$path"; then
@@ -101,9 +125,13 @@ if [[ "$git_ok" -eq 1 ]]; then
             break
           fi
         done <<< "$changed_files"
-        if [[ "$runtime_changed" -eq 0 ]]; then
-          behind=0
-        fi
+      else
+        runtime_changed=1
+      fi
+      if [[ "$runtime_changed" -eq 1 ]]; then
+        runtime_behind=1
+      else
+        docs_behind=1
       fi
     fi
   fi
@@ -112,9 +140,16 @@ fi
 if [[ "$CHECK" -eq 1 ]]; then
   if [[ "$STALE" -eq 1 ]]; then
     echo "kwin mismatch: installed ${VER:-unknown}, patched ${MARK:-unknown}"
-  elif [[ "$behind" -eq 1 ]]; then
+  fi
+  if [[ "$HASH_BAD" -eq 1 ]]; then
+    echo "library hash mismatch"
+  fi
+  if [[ "$diverged" -eq 1 ]]; then
+    echo "diverged: local checkout is not a fast-forward of upstream"
+    notify "ASCII Wake diverged" "Local commits are not contained in upstream. Merge or rebase, then run kwin-asciiwake-update. Nothing will be applied automatically."
+  elif [[ "$runtime_behind" -eq 1 ]]; then
     notify "ASCII Wake update" "Run kwin-asciiwake-update. Wallpaper changes reload plasmashell. A library change waits for the next login."
-  else
+  elif [[ "$STALE" -eq 0 && "$HASH_BAD" -eq 0 ]]; then
     echo "ok ${VER:-unknown}"
   fi
   exit 0
@@ -133,15 +168,36 @@ if [[ -n "$(git -C "$SOURCE" status --porcelain)" ]]; then
 fi
 
 before="$(git -C "$SOURCE" rev-parse HEAD)"
-if [[ "$behind" -eq 1 ]]; then
+if [[ "$diverged" -eq 1 ]]; then
+  echo "diverged: $SOURCE is not a fast-forward of upstream." >&2
+  echo "Merge or rebase onto origin, then run the update again. Nothing was pulled." >&2
+  exit 2
+fi
+if [[ "$runtime_behind" -eq 1 || "$docs_behind" -eq 1 ]]; then
+  if ! git -C "$SOURCE" merge-base --is-ancestor "$before" "$upstream"; then
+    echo "diverged: $SOURCE is not a fast-forward of upstream." >&2
+    echo "Merge or rebase onto origin, then run the update again. Nothing was pulled." >&2
+    exit 2
+  fi
   git -C "$SOURCE" pull --ff-only
 fi
 
 head="$(git -C "$SOURCE" rev-parse HEAD)"
+if [[ "${ASCIIWAKE_UPDATE_REEXEC:-0}" != 1 && "$head" != "$before" ]]; then
+  if git -C "$SOURCE" diff --name-only "$before" "$head" | grep -Eq '^(update\.sh|common\.sh)$'; then
+    echo "re-exec update.sh after pull"
+    ASCIIWAKE_UPDATE_REEXEC=1 exec "$SOURCE/update.sh" "$@"
+  fi
+fi
+
 old="${REV:-$before}"
 mapfile -t changed < <(git -C "$SOURCE" diff --name-only "$old" "$head" || true)
 
-need_lib=$STALE
+need_kwin_rebuild=$STALE
+if [[ "$HASH_BAD" -eq 1 ]]; then
+  need_kwin_rebuild=1
+fi
+need_install=0
 need_wall=0
 need_shell=0
 need_effect=0
@@ -150,12 +206,16 @@ need_bridge=0
 need_outline=0
 for f in "${changed[@]}"; do
   case "$f" in
-    effect/src/*|effect/CMakeLists.txt|patch.diff|build.sh|install.sh|common.sh|kwin-alpha-launch)
-      need_lib=1 ;;
+    patch.diff|build.sh)
+      need_kwin_rebuild=1 ;;
+    effect/src/*|effect/CMakeLists.txt|install.sh|common.sh|kwin-alpha-launch|systemd/*)
+      need_install=1 ;;
     wallpaper/org.fj.asciiwake/*)
       need_wall=1; need_shell=1 ;;
     effect/package/*)
       need_wall=1; need_effect=1 ;;
+    wallpaper/test_*.py)
+      ;;
     wallpaper/*.py|wallpaper/asciiwake-bridge.js|wallpaper/asciiwake-load-script.sh|requirements.txt|installer/*|asciiwake-installer)
       need_wall=1; need_bridge=1
       [[ "$f" == *.js ]] && need_script=1
@@ -168,25 +228,40 @@ for f in "${changed[@]}"; do
       need_wall=1; need_outline=1 ;;
     update.sh|check-update.sh)
       install -Dm755 "$SOURCE/$f" "$SHARE/$f" ;;
-    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md|docs/*)
+    README.md|LICENSE|PKGBUILD|kwin-asciiwake.install|*.md|docs/*|tests/*|tools/*|.github/*|.gitignore|.gitattributes)
       ;;
     "") ;;
-    *) need_lib=1 ;;
+    *)
+      echo "WARN: no install mapping for $f; not rebuilding libkwin" >&2
+      ;;
   esac
 done
 
-if [[ "$need_lib" -eq 0 && "$need_wall" -eq 0 && "$need_bridge" -eq 0 && "$need_outline" -eq 0 ]]; then
+if [[ "$need_kwin_rebuild" -eq 0 && "$need_install" -eq 0 && "$need_wall" -eq 0 && "$need_bridge" -eq 0 && "$need_outline" -eq 0 ]]; then
   printf '%s\n' "$head" > "$SHARE/rev"
-  echo "up to date $head"
+  if [[ "$head" != "$old" ]]; then
+    echo "no runtime install $head"
+  else
+    echo "up to date $head"
+  fi
   exit 0
 fi
 
-if [[ "$need_lib" -eq 1 ]]; then
+if [[ "$need_kwin_rebuild" -eq 1 || "$need_install" -eq 1 ]]; then
   # install.sh verifies files, starts services, reloads plasmashell when needed
-  # and commits the revision marker only after those steps succeed. A second
-  # reload here could fail after the marker was already committed.
-  "$SOURCE/install.sh"
-  notify "ASCII Wake library updated" "Log out and back in to load it."
+  # and commits markers only after those steps succeed. --rebuild is required
+  # when the KWin library inputs changed; effect-only must not claim a lib update.
+  install_args=()
+  if [[ "$need_kwin_rebuild" -eq 1 ]]; then
+    install_args+=(--rebuild)
+  fi
+  "$SOURCE/install.sh" "${install_args[@]}"
+  result="$(cat "$SHARE/lib.rebuild" 2>/dev/null || true)"
+  if [[ "$result" == "full" ]]; then
+    notify "ASCII Wake library updated" "Log out and back in to load it."
+  else
+    notify "ASCII Wake updated" "Runtime files were refreshed. The KWin library was not rebuilt."
+  fi
   exit 0
 fi
 
@@ -221,6 +296,7 @@ mkdir -p "$HOME/.local/share/akzent"
 cp -a "$SOURCE/accent/templates/." "$HOME/.local/share/akzent/"
 install -Dm644 "$SOURCE/wallpaper/asciiwake-bridge.js" "$HOME/.local/share/kwin/scripts/asciiwake-bridge.js"
 install -Dm755 "$SOURCE/wallpaper/asciiwake-load-script.sh" "$PREFIX/bin/asciiwake-load-script.sh"
+mkdir -p "$HOME/.config/systemd/user" "$HOME/.config/autostart"
 cat > "$HOME/.config/systemd/user/asciiwake-bridge.service" <<EOF
 [Unit]
 Description=ASCII Wake cursor bridge
@@ -269,10 +345,12 @@ if ! systemctl --user enable --now asciiwake-kwin-watch.service || ! systemctl -
   exit 1
 fi
 
-uid="$(id -u)"
-run="/run/user/$uid"
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$run}"
-export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$run/bus}"
+session="$(kwin_alpha_wayland_session || true)"
+if [[ -n "$session" ]]; then
+  export XDG_RUNTIME_DIR="${session%% *}"
+  export WAYLAND_DISPLAY="${session##* }"
+  export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+fi
 if [[ "$need_bridge" -eq 1 ]]; then
   if ! systemctl --user restart asciiwake-bridge.service || ! systemctl --user is-active --quiet asciiwake-bridge.service; then
     systemctl --user --no-pager --full status asciiwake-bridge.service >&2 || true
@@ -292,15 +370,7 @@ if [[ "$need_script" -eq 1 ]]; then
   fi
 fi
 if [[ "$need_shell" -eq 1 ]]; then
-  if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
-    for name in wayland-0 wayland-1; do
-      if [[ -S "$run/$name" ]]; then
-        export WAYLAND_DISPLAY="$name"
-        break
-      fi
-    done
-  fi
-  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+  if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" && -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then
     systemctl --user set-environment WAYLAND_DISPLAY="$WAYLAND_DISPLAY" || true
     notify "ASCII Wake updated" "plasmashell restarts now. The screen goes black briefly."
     sleep 1
@@ -318,6 +388,7 @@ if [[ "$need_shell" -eq 1 ]]; then
 else
   notify "ASCII Wake updated" "Files copied."
 fi
+commit_wallpaper_backup
 printf '%s\n' "$head" > "$SHARE/rev"
 echo "applied $head"
 exit 0

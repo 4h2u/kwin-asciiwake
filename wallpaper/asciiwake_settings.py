@@ -490,7 +490,10 @@ class Backend(QObject):
                 continue
             if (path == "README.md" or path == "LICENSE"
                     or path == "PKGBUILD" or path == "kwin-asciiwake.install"
-                    or path.endswith(".md") or path.startswith("docs/")):
+                    or path.endswith(".md") or path.startswith("docs/")
+                    or path.startswith("tests/") or path.startswith("tools/")
+                    or path.startswith(".github/")
+                    or path in {".gitignore", ".gitattributes", ".mailmap"}):
                 continue
             return True
         return False

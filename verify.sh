@@ -37,6 +37,18 @@ if [[ -f "$lib" && -f "$hashf" ]]; then
 else
   bad "hash marker missing"
 fi
+inputs="$PREFIX/share/kwin-alpha/lib.inputs"
+if [[ -f "$inputs" ]]; then
+  have_inputs="$(awk 'NR==1 {print $1}' "$inputs")"
+  now_inputs="$(kwin_alpha_lib_inputs_stamp "$ROOT" || true)"
+  if [[ -n "$now_inputs" && "$have_inputs" == "$now_inputs" ]]; then
+    ok "lib inputs match patch.diff and build.sh"
+  else
+    bad "lib inputs do not match patch.diff and build.sh; run install.sh --rebuild"
+  fi
+else
+  echo "  WARN lib input stamp missing; the next install rebuilds libkwin once"
+fi
 if [[ -f "$plugin" ]]; then
   if grep -q -a -F 'ASCII Wake Click' "$plugin"; then
     ok "plugin asciiwakeclick"
