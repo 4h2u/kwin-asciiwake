@@ -28,7 +28,7 @@ Turn an image or animated video into a colored ASCII wallpaper for KDE Plasma 6.
 
 ## 🌸 Style previews
 
-The same source image as original and in the three main glyph styles (they are more green themed than the original because i used a taint effect) also you can  control through the row option how detailed the pictures get, in this sample they row options isn't that hight because i like the raw ascii look more:
+The same source image as original and in the three main glyph styles (they are more green themed than the original because i used a taint effect) also you can  control through the row option how detailed the pictures get, in this sample the row option isn't that high because i like the raw ascii look more:
 
 | Original | Shaded |
 |---|---|
