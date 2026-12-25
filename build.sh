@@ -51,6 +51,7 @@ if [[ "$EFFECT_ONLY" -eq 0 ]]; then
   fi
 
   BUILD="$PREFIX/share/kwin-alpha/kwin-build-$VER"
+  kwin_alpha_reset_stale_build "$BUILD" "$SRC"
   # KDEGitCommitHooks would write .git/hooks into the source tree during
   # configure. Keep read-only/9p source trees usable by disabling Git lookup.
   cmake -S "$SRC" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \

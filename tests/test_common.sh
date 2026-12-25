@@ -144,4 +144,20 @@ STAMP_REL=$(cd "$TMP" && source "$ROOT/common.sh" && kwin_alpha_lib_inputs_stamp
 STAMP_ABS=$(source "$ROOT/common.sh" && kwin_alpha_lib_inputs_stamp "$STAMP_ROOT")
 [ -n "$STAMP_REL" ] && [ "$STAMP_REL" = "$STAMP_ABS" ] || { echo "lib input stamp depends on path" >&2; exit 1; }
 
-echo "KWin version fallbacks, validation, hash, Wayland and symlink containment OK"
+# A cmake cache from another source path must be removed before reconfigure.
+env HOME="$TMP/home" bash -c '
+source "$1/common.sh"
+build="$2/stale-build"
+src="$2/new-src"
+mkdir -p "$build" "$src"
+printf "CMAKE_HOME_DIRECTORY:INTERNAL=%s\n" "$2/old-src" > "$build/CMakeCache.txt"
+printf "keep\n" > "$build/keep.txt"
+kwin_alpha_reset_stale_build "$build" "$src"
+if [[ -e "$build" ]]; then echo "stale cache was kept"; exit 1; fi
+mkdir -p "$build"
+printf "CMAKE_HOME_DIRECTORY:INTERNAL=%s\n" "$src" > "$build/CMakeCache.txt"
+printf "keep\n" > "$build/keep.txt"
+kwin_alpha_reset_stale_build "$build" "$src"
+[[ "$(cat "$build/keep.txt")" == "keep" ]]
+' _ "$ROOT" "$TMP"
+echo "KWin version fallbacks, validation, hash, Wayland, symlink and stale-cache OK"

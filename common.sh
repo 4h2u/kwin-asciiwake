@@ -197,6 +197,19 @@ asciiwake_kwin_lib_input() {
   esac
 }
 
+# A reused ~/.local build directory is tied to the source path in CMakeCache.
+# A later checkout or package path must not fail with a stale cache.
+kwin_alpha_reset_stale_build() {
+  local build="$1" src="$2" cache cached
+  cache="$build/CMakeCache.txt"
+  [[ -f "$cache" ]] || return 0
+  cached="$(awk -F= '/^CMAKE_HOME_DIRECTORY:INTERNAL=/{print $2; exit}' "$cache")"
+  if [[ "$cached" != "$src" ]]; then
+    echo "Stale build cache was configured for ${cached:-unknown}; recreating $build" >&2
+    rm -rf "$build"
+  fi
+}
+
 kwin_alpha_lib_inputs_stamp() {
   local root="$1"
   [[ -f "$root/patch.diff" && -f "$root/build.sh" ]] || return 1
