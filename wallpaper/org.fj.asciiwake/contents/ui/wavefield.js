@@ -58,6 +58,7 @@ function createWave(cap) {
             h.fill(0)
             v.fill(0)
             mark.fill(0)
+            nextMark.fill(0)
         }
         ids.length = 0
         nextIds.length = 0
@@ -92,10 +93,10 @@ function createWave(cap) {
 
     function writeOffset(col, row, out) {
         var i = row * cols + col
-        var hL = col > 0 ? heightAt(i - 1) : 0
-        var hR = col < cols - 1 ? heightAt(i + 1) : 0
-        var hU = row > 0 ? heightAt(i - cols) : 0
-        var hD = row < rows - 1 ? heightAt(i + cols) : 0
+        var hL = col > 0 ? h[i - 1] : 0
+        var hR = col < cols - 1 ? h[i + 1] : 0
+        var hU = row > 0 ? h[i - cols] : 0
+        var hD = row < rows - 1 ? h[i + cols] : 0
         out[0] = (hR - hL) * 1.6
         out[1] = (hD - hU) * 1.6
         return out
@@ -107,7 +108,6 @@ function createWave(cap) {
         var ncells = cols * rows
         var tension = 0.08
         var damp = 0.86
-        nextMark.fill(0)
         nextIds.length = 0
         expand.length = 0
         var nlive = 0
@@ -117,10 +117,10 @@ function createWave(cap) {
             var row = (i / cols) | 0
             var hh = h[i]
             var vv = v[i]
-            var hL = col > 0 ? heightAt(i - 1) : 0
-            var hR = col < cols - 1 ? heightAt(i + 1) : 0
-            var hU = row > 0 ? heightAt(i - cols) : 0
-            var hD = row < rows - 1 ? heightAt(i + cols) : 0
+            var hL = col > 0 ? h[i - 1] : 0
+            var hR = col < cols - 1 ? h[i + 1] : 0
+            var hU = row > 0 ? h[i - cols] : 0
+            var hD = row < rows - 1 ? h[i + cols] : 0
             var nvx = (vv + (hL + hR + hU + hD - 4 * hh) * tension) * damp
             var nhx = (hh + nvx) * 0.985
             if (Math.abs(nhx) + Math.abs(nvx) < 0.03)
@@ -139,21 +139,19 @@ function createWave(cap) {
         var expandCap = limit - 16
         for (var e = 0; e < expand.length && nlive < expandCap; ++e) {
             var ei = expand[e]
-            var erow = (ei / cols) | 0
+            var ecol = ei % cols
             var left = ei - 1
             var right = ei + 1
             var up = ei - cols
             var down = ei + cols
-            if (nlive < expandCap && left >= 0 && ((left / cols) | 0) === erow
-                    && !nextMark[left]) {
+            if (nlive < expandCap && ecol > 0 && !nextMark[left]) {
                 nextMark[left] = 1
                 nh[left] = 0
                 nv[left] = 0
                 nextIds.push(left)
                 nlive++
             }
-            if (nlive < expandCap && right < ncells && ((right / cols) | 0) === erow
-                    && !nextMark[right]) {
+            if (nlive < expandCap && ecol < cols - 1 && !nextMark[right]) {
                 nextMark[right] = 1
                 nh[right] = 0
                 nv[right] = 0
@@ -188,6 +186,7 @@ function createWave(cap) {
             h[keep] = nh[keep]
             v[keep] = nv[keep]
             mark[keep] = 1
+            nextMark[keep] = 0
         }
         var swap = ids
         ids = nextIds

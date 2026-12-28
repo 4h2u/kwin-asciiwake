@@ -24,6 +24,8 @@ const context = {
     musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
     musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
     musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
+    musicVoice: 0, musicVoiceConfidence: 0, musicVoiceActive: 0,
+    musicTransient: 0, musicOnsetConfidence: 0, musicBrightness: 0, musicTonal: 0,
     musicVibrationStrength: 1,
     musicDynamics: 0, musicBassBoost: 1,
 }

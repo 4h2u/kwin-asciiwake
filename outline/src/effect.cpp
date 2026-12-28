@@ -59,6 +59,11 @@ public:
         m_kwinWatcher = KConfigWatcher::create(KSharedConfig::openConfig(QStringLiteral("kwinrc")));
         if (m_kwinWatcher) {
             connect(m_kwinWatcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group, const QByteArrayList &) {
+                if (group.name() == QLatin1String("org.kde.kdecoration2")) {
+                    m_themeCornerRadius = -1.f;
+                    rebuildAll();
+                    return;
+                }
                 if (group.name() != QLatin1String("WindowRadii")) {
                     return;
                 }
@@ -74,6 +79,8 @@ public:
             watch(window);
         });
         connect(effects, &EffectsHandler::windowClosed, this, [this](EffectWindow *window) {
+            m_watched.remove(window);
+            m_ringStates.remove(window);
             m_rings.remove(window);
         });
         const auto windows = effects->stackingOrder();
@@ -274,6 +281,14 @@ private:
         return float(std::max(minX, minY));
     }
 
+    float cachedThemeCornerRadius() const
+    {
+        if (m_themeCornerRadius < 0.f) {
+            m_themeCornerRadius = themeCornerRadius();
+        }
+        return m_themeCornerRadius;
+    }
+
     Corners measureCorners(EffectWindow *window) const
     {
         Corners corners;
@@ -301,7 +316,7 @@ private:
             // CSD corners without guessing from opaque regions or window content.
             return configuredCorners(window);
         }
-        const float radius = themeCornerRadius();
+        const float radius = cachedThemeCornerRadius();
         if (radius < 0.5f) {
             return corners;
         }
@@ -428,28 +443,43 @@ private:
         sync(window);
     }
 
+    struct RingState {
+        QSizeF frameSize;
+        qreal scale = 0.0;
+        Corners corners;
+        QColor accent;
+        bool operator==(const RingState &other) const = default;
+    };
+
     void sync(EffectWindow *window)
     {
         if (!window) {
             return;
         }
-        removeLeftoverRings(window);
-        m_rings.remove(window);
         if (!shouldOutline(window) || !window->windowItem()) {
+            delete m_rings.take(window);
+            m_ringStates.remove(window);
+            removeLeftoverRings(window);
             return;
         }
         const QSizeF frameSize = window->frameGeometry().size();
         const qreal scale = window->screen() ? window->screen()->scale() : 1.0;
+        const Corners corners = measureCorners(window);
+        const RingState nextState{frameSize, scale, corners, m_accent};
         ImageItem *ring = m_rings.value(window);
+        if (ring && m_ringStates.value(window) == nextState) {
+            return;
+        }
         if (!ring) {
+            removeLeftoverRings(window);
             ring = new ImageItem(window->windowItem());
             m_rings.insert(window, ring);
         }
         ring->setPosition(QPointF(-2.0, -2.0));
         ring->setSize(frameSize + QSizeF(4.0, 4.0));
         ring->setZ(1000);
-        const Corners corners = measureCorners(window);
         ring->setImage(ringImage(frameSize, m_accent, scale, corners));
+        m_ringStates.insert(window, nextState);
         ring->scheduleRepaint(RectF(QPointF(0, 0), frameSize + QSizeF(4.0, 4.0)));
         window->addRepaintFull();
     }
@@ -463,10 +493,12 @@ private:
     }
 
     QColor m_accent;
+    mutable float m_themeCornerRadius = -1.f;
     KConfigWatcher::Ptr m_watcher;
     KConfigWatcher::Ptr m_kwinWatcher;
     QHash<QString, Corners> m_windowRadii;
     QHash<EffectWindow *, ImageItem *> m_rings;
+    QHash<EffectWindow *, RingState> m_ringStates;
     QSet<EffectWindow *> m_watched;
 };
 
