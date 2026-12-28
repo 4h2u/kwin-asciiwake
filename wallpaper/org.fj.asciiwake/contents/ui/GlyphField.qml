@@ -1774,6 +1774,8 @@ Item {
         property variant videoTexture: videoBase.videoTexture
         property real contrast: root.gradeContrast
         property real gradeHue: root.gradeHue
+        property real gradeHueCos: videoBase.gradeHueCos
+        property real gradeHueSin: videoBase.gradeHueSin
         property real saturation: root.gradeSaturation
         property real brightness: root.gradeBrightness
         property real effectHue: -1

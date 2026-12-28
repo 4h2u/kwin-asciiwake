@@ -349,11 +349,21 @@ class AudioAnalyzer:
         import numpy as np
         self.np = np
         self.sample_rate = sample_rate
-        self.window = np.hanning(512)
+        self.window = np.hanning(512).astype(np.float32)
+        hz = np.fft.rfftfreq(512, 1.0 / self.sample_rate)
+
+        def _band_slice(lo: float, hi: float) -> slice:
+            idx = np.flatnonzero((hz >= lo) & (hz < hi))
+            return slice(int(idx[0]), int(idx[-1]) + 1) if idx.size else slice(0, 0)
+
+        self._band_low = _band_slice(35, 220)
+        self._band_mid = _band_slice(220, 2000)
+        self._band_high = _band_slice(2000, 7000)
         self.previous_low = 0.0
         # Bounded ring-like storage avoids shifting 48 floats on every Cava
-        # update. NumPy median accepts the deque without a list copy.
+        # update. sorted_history maintains an O(log n) rolling median.
         self.history = deque(maxlen=48)
+        self.sorted_history: list[float] = []
         self.flux_history = deque(maxlen=48)
         self.sorted_flux = []
         self.previous_bars = np.zeros(32, dtype=np.float32)
@@ -438,22 +448,29 @@ class AudioAnalyzer:
         np = self.np
         if len(raw) != 512 * 2:
             return {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0, "beat": False}
-        samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+        samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) * (1.0 / 32768.0)
         if samples.size != 512 or not np.isfinite(samples).all():
             return {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0, "beat": False}
         now = time.monotonic() if now is None else float(now)
-        level = float(np.sqrt(np.mean(samples * samples)))
-        spectrum = np.abs(np.fft.rfft(samples * self.window)) / 256.0
-        hz = np.fft.rfftfreq(samples.size, 1.0 / self.sample_rate)
+        level = math.sqrt(float(np.dot(samples, samples)) * (1.0 / 512.0))
+        spec = np.fft.rfft(samples * self.window)
+        power = spec.real * spec.real + spec.imag * spec.imag
 
-        def band(lo: float, hi: float) -> float:
-            selected = spectrum[(hz >= lo) & (hz < hi)]
-            return float(np.sqrt(np.mean(selected * selected))) if selected.size else 0.0
+        def band(sl: slice) -> float:
+            selected = power[sl]
+            return math.sqrt(float(selected.mean())) * (1.0 / 256.0) if selected.size else 0.0
 
-        low = band(35, 220)
+        low = band(self._band_low)
         # Low-band onset over a rolling 1.5 s noise floor. A sustained tone
         # produces one beat; a later separated kick can retrigger it.
-        baseline = float(np.median(self.history)) if self.history else 0.0
+        sh = self.sorted_history
+        n = len(sh)
+        if n == 0:
+            baseline = 0.0
+        elif n & 1:
+            baseline = sh[n >> 1]
+        else:
+            baseline = 0.5 * (sh[(n >> 1) - 1] + sh[n >> 1])
         onset = low - self.previous_low
         beat = (now - self.last_beat >= 0.24 and low >= 0.012
                 and low >= max(0.012, baseline * 1.55)
@@ -461,11 +478,15 @@ class AudioAnalyzer:
         if beat:
             self.last_beat = now
         self.previous_low = low
+        if len(self.history) == 48:
+            old = self.history[0]
+            sh.pop(bisect_left(sh, old))
         self.history.append(low)
+        insort(sh, low)
         return {
             "level": min(1.0, level * 3.0), "low": min(1.0, low),
-            "mid": min(1.0, band(220, 2000)),
-            "high": min(1.0, band(2000, 7000)), "beat": beat,
+            "mid": min(1.0, band(self._band_mid)),
+            "high": min(1.0, band(self._band_high)), "beat": beat,
             "levelRaw": min(1.0, level),
         }
 

@@ -103,19 +103,12 @@ vec3 neonHue(float deg) {
     return clamp(abs(mod(h + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
 }
 float fastSin(float x) {
-    // 15th-order odd Taylor polynomial after range reduction.
-    // Used only for the music field; exact hue rotation is uniform-based.
-    float pi = 3.141592653589793;
-    float tau = 6.283185307179586;
-    float wrapped = x - tau * floor((x + pi) / tau);
-    float z = wrapped * wrapped;
-    return wrapped * (1.0 + z * (-0.1666666666667 + z * (0.0083333333333
-           + z * (-0.0001984126984 + z * (0.0000027557319
-           + z * (-0.0000000250521085 + z * (0.0000000001605904384
-           + z * -0.0000000000007647163732)))))));
+    // Native GPU SFU sin/cos is faster and uses fewer registers than a
+    // 15th-order Taylor polynomial while preserving exact music field bounds.
+    return sin(x);
 }
 float fastCos(float x) {
-    return fastSin(x + 1.5707963267948966);
+    return cos(x);
 }
 float fastExpNeg(float x) {
     // exp(-x) == exp2(-x * log2(e)); exp2 is the native GPU primitive.
@@ -305,7 +298,7 @@ float figureDistance(vec2 cellIndex) {
         m = max(m, fireLuma(cellIndex + vec2(-fr, fr)));
         m = max(m, fireLuma(cellIndex - vec2(fr, fr)));
         if (m > 0.08)
-            best = min(best, fr);
+            return fr;
     }
     return best;
 }
@@ -565,32 +558,37 @@ void main() {
                 float hole = holeMode > 0.5 ? cellHole(src) : 0.0;
                 if (hole > 0.985)
                     continue;
-                // Static images can know source occupancy without sampling
-                // color. Video keeps the per-frame source-color fallback.
-                vec4 sourceColor = lineArt < 0.5
-                    ? texture(videoTexture, (src + 0.5) / grid) : vec4(0.0);
-                bool black = occupancyActive && sourceColor.a <= 0.001;
-                vec3 col = vec3(0.0);
-                if (!black && lineArt < 0.5) {
-                    col = graded(blackAndWhiteSource(sourceColor.rgb));
-                    black = lineArt < 0.5
-                            && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
-                }
-                // Black cells need no music/atlas work. Read the pointer only
-                // when neon can make a moved black cell visible.
-                vec2 pointer = (black && (effectHue < 0.0 || holeMode > 0.5
-                                         || canvasDisplacementActive < 0.5))
-                    ? vec2(0.0) : pointerOffset(src);
-                if (black && dot(pointer, pointer) <= 0.01)
-                    continue;
-                vec2 off = cellOffset(src, pointer);
+                // Check pointer/music offset and local cell bounds before
+                // sampling videoTexture or running graded(). Moved cells still
+                // accumulate halo glow across the search radius, and never hit
+                // the black+no-pointer cull because dot(pointer, pointer) > 0.01.
+                vec2 pointer = pointerOffset(src);
                 bool moved = holeMode < 0.5 && effectHue >= 0.0
                              && canvasDisplacementActive > 0.5
                              && dot(pointer, pointer) > 0.01;
                 if (moved)
                     glow += exp(-0.45 * float(i * i + j * j));
+                vec2 off = cellOffset(src, pointer);
                 vec2 local = pix - src - off;
                 if (local.x < 0.0 || local.y < 0.0 || local.x >= 1.0 || local.y >= 1.0)
+                    continue;
+                // Static images can know source occupancy without sampling
+                // color. Reuse already-sampled home video/gradedVideo for (0,0).
+                bool isHome = (i == 0 && j == 0);
+                vec4 sourceColor = lineArt < 0.5
+                    ? (isHome ? video : texture(videoTexture, (src + 0.5) / grid))
+                    : vec4(0.0);
+                bool black = occupancyActive && sourceColor.a <= 0.001;
+                vec3 col = vec3(0.0);
+                if (!black && lineArt < 0.5) {
+                    if (isHome)
+                        col = gradedVideo;
+                    else
+                        col = graded(blackAndWhiteSource(sourceColor.rgb));
+                    black = lineArt < 0.5
+                            && dot(col, vec3(0.299, 0.587, 0.114)) <= 0.0001;
+                }
+                if (black && dot(pointer, pointer) <= 0.01)
                     continue;
                 // Only glyphs the pointer actually moves turn neon. A resting
                 // cell has a zero offset, so the glow clears itself.
@@ -632,7 +630,7 @@ void main() {
     // Single-pass approximation of vkpaint's separable RGB Gaussian. A 3x3
     // kernel keeps the wallpaper cheap; edge repeat matches its border rule.
     if (colorGlowEnabled > 0.5 && lineArt < 0.5 && atlasMode > 0.5) {
-        vec3 blur = glowSource(cellIndex) * 0.25;
+        vec3 blur = gradedVideo * 0.25;
         for (int k = 0; k < 4; ++k) {
             vec2 dir = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0)
                      : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
