@@ -769,7 +769,7 @@ Kirigami.FormLayout {
         id: musicColorBox
         Kirigami.FormData.label: "Music colors:"
         visible: root.cfg_MusicReactive
-        model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse"]
+        model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse", "Voice Aura"]
         currentIndex: root.cfg_MusicColor
         onActivated: root.cfg_MusicColor = currentIndex
     }

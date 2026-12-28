@@ -50,6 +50,10 @@ Item {
     property real audioMid: 0
     property real audioHigh: 0
     property real audioPulse: 0
+    property real audioVoiceActive: 0
+    property real audioTransient: 0
+    property real audioBrightness: 0
+    property real audioTonal: 0
     property real audioTime: 0
     property real audioOrigin: 0
     property real musicMode: 0
@@ -457,6 +461,10 @@ Item {
         property real audioMid: root.audioMid
         property real audioHigh: root.audioHigh
         property real audioPulse: root.audioPulse
+        property real audioVoiceActive: root.audioVoiceActive
+        property real audioTransient: root.audioTransient
+        property real audioBrightness: root.audioBrightness
+        property real audioTonal: root.audioTonal
         property real audioTime: root.audioTime
         property real audioOrigin: root.audioOrigin
         property real musicMode: root.musicMode

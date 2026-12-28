@@ -405,7 +405,9 @@ class AudioAnalyzer:
             else:
                 self.voice_active = self.voice_confidence >= 0.32
             result.update(voice=self.voice, voiceConfidence=self.voice_confidence,
-                          voiceActive=self.voice_active, voiceNative=False)
+                          voiceActive=self.voice_active, voiceNative=False,
+                          brightness=max(0.0, min(1.0, (result["high"] + 0.5 * result["mid"]) / total)),
+                          tonal=0.0)
             return result
         else:
             band, brightness, flatness, harmonic, zcr, mid = features[:6]
@@ -441,7 +443,9 @@ class AudioAnalyzer:
         result.update(voice=self.voice, voiceConfidence=self.voice_confidence,
                       voiceActive=self.voice_active, voiceNative=True,
                       transient=self.transient,
-                      onsetConfidence=self.onset_confidence)
+                      onsetConfidence=self.onset_confidence,
+                      brightness=max(0.0, min(1.0, float(brightness))),
+                      tonal=tonal)
         return result
 
     def process(self, raw: bytes, now: float | None = None) -> dict:
@@ -458,7 +462,8 @@ class AudioAnalyzer:
 
         def band(sl: slice) -> float:
             selected = power[sl]
-            return math.sqrt(float(selected.mean())) * (1.0 / 256.0) if selected.size else 0.0
+            # Hann window coherent gain is 0.5, so normalize by N * 0.25 = 128.
+            return math.sqrt(float(selected.mean())) * (1.0 / 128.0) if selected.size else 0.0
 
         low = band(self._band_low)
         # Low-band onset over a rolling 1.5 s noise floor. A sustained tone
@@ -572,6 +577,7 @@ AUDIO_ZERO = {"level": 0.0, "low": 0.0, "mid": 0.0, "high": 0.0,
               "levelRaw": 0.0, "voice": 0.0, "voiceConfidence": 0.0,
               "voiceActive": False, "voiceNative": False,
               "transient": 0.0, "onsetConfidence": 0.0,
+              "brightness": 0.0, "tonal": 0.0,
               "beat": 0, "pulse": False}
 
 
@@ -629,7 +635,9 @@ def parse_native_capture_frame(raw: bytes):
     beat = bool(struct.unpack_from("<I", raw, 128)[0])
     clean = [min(1.0, max(0.0, value)) for value in bars]
     if features:
-        return clean, beat, tuple(min(1.0, max(0.0, value)) for value in features)
+        clamped = tuple(min(1.0, max(0.0, value)) for value in features[:6])
+        flux = max(0.0, features[6]) if len(features) > 6 else 0.0
+        return clean, beat, (*clamped, flux)
     return clean, beat, None
 
 

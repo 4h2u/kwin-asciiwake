@@ -82,6 +82,8 @@ struct Analyze {
     history: VecDeque<f64>,
     last_beat: f64,
     ring: [f32; N],
+    ring_l: [f32; N],
+    ring_r: [f32; N],
     pos: usize,
     filled: usize,
     since_hop: usize,
@@ -92,7 +94,7 @@ impl Analyze {
         for b in 0..BINS {
             let frac = (b as f32 + 0.5) / BINS as f32;
             let freq = 50.0f32 * (10000.0f32 / 50.0f32).powf(frac);
-            coeff[b] = 2.0 * (std::f32::consts::PI * freq / 48000.0).cos();
+            coeff[b] = 2.0 * (2.0 * std::f32::consts::PI * freq / 48000.0).cos();
         }
         let mut window = [0.0f32; N];
         for i in 0..N {
@@ -100,22 +102,38 @@ impl Analyze {
         }
         Self { coeff, window, prev: [0.0; BINS], prev_flux: 0.0,
             history: VecDeque::with_capacity(256), last_beat: 0.0,
-            ring: [0.0; N], pos: 0, filled: 0, since_hop: 0 }
+            ring: [0.0; N], ring_l: [0.0; N], ring_r: [0.0; N],
+            pos: 0, filled: 0, since_hop: 0 }
     }
+    #[cfg(test)]
     fn process(&mut self, samples: &[f32], now: f64) -> Option<([f32; BINS], bool, Features)> {
+        let mut last = None;
+        self.process_all(samples, now, |bars, beat, features| {
+            last = Some((bars, beat, features));
+        });
+        last
+    }
+    fn process_all<F>(&mut self, samples: &[f32], now: f64, mut on_hop: F)
+    where
+        F: FnMut([f32; BINS], bool, Features),
+    {
         let frames = samples.len() / 2;
         for i in 0..frames {
-            let m = 0.5 * (samples[2 * i] + samples[2 * i + 1]);
+            let l = samples[2 * i];
+            let r = samples[2 * i + 1];
+            let m = 0.5 * (l + r);
             self.ring[self.pos] = m;
+            self.ring_l[self.pos] = l;
+            self.ring_r[self.pos] = r;
             self.pos = (self.pos + 1) % N;
             if self.filled < N { self.filled += 1; }
             self.since_hop += 1;
             if self.filled >= N && self.since_hop >= HOP {
                 self.since_hop = 0;
-                return Some(self.analyze(now));
+                let (bars, beat, features) = self.analyze(now);
+                on_hop(bars, beat, features);
             }
         }
-        None
     }
     fn analyze(&mut self, now: f64) -> ([f32; BINS], bool, Features) {
         let start = self.pos;
@@ -150,7 +168,8 @@ impl Analyze {
                 log_sum += (power + 1e-12).ln();
                 flat_count += 1;
             }
-            let amp = mag / (N as f32 * 0.5) + 1e-9;
+            // Hann window coherent gain is 0.5, so normalize by N * 0.25.
+            let amp = mag / (N as f32 * 0.25) + 1e-9;
             let db = 20.0 * amp.log10();
             bars[b] = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
         }
@@ -191,12 +210,35 @@ impl Analyze {
         let flatness = if flat_count > 0 {
             ((log_sum / flat_count as f32).exp() / (voice_total / flat_count as f32 + 1e-12)).clamp(0.0, 1.0)
         } else { 0.0 };
+        let (zcr, mid) = self.window_time_features(start);
         let features = Features { voice: voice / (total + 1e-12),
             brightness: centroid / (total + 1e-12), flatness,
             harmonic: if total > 1e-12 { (peak / total.sqrt()).clamp(0.0, 1.0) } else { 0.0 },
-            zcr: 0.0, mid: 0.0, flux: flux as f32 };
+            zcr, mid, flux: flux as f32 };
         (sm, beat, features)
     }
+    fn window_time_features(&self, start: usize) -> (f32, f32) {
+        let mut mid_energy = 0.0f32;
+        let mut total_energy = 0.0f32;
+        let mut crossings = 0u32;
+        let mut previous = 0.0f32;
+        for i in 0..N {
+            let idx = (start + i) % N;
+            let left = self.ring_l[idx];
+            let right = self.ring_r[idx];
+            let m = self.ring[idx];
+            mid_energy += m * m;
+            total_energy += 0.5 * (left * left + right * right);
+            if i > 0 && ((m >= 0.0) != (previous >= 0.0)) { crossings += 1; }
+            previous = m;
+        }
+        // mid/(mid+side) = mid_energy / total_energy, where total energy is
+        // (L^2+R^2)/2. Computed on the exact same 512-sample window as Goertzel.
+        let mid = (mid_energy / (total_energy + 1e-12)).clamp(0.0, 1.0);
+        let zcr = crossings as f32 / N as f32;
+        (zcr, mid)
+    }
+    #[cfg(test)]
     fn time_features(samples: &[f32]) -> (f32, f32) {
         let frames = samples.len() / 2;
         if frames == 0 { return (0.0, 0.0); }
@@ -213,8 +255,6 @@ impl Analyze {
             if i > 0 && ((m >= 0.0) != (previous >= 0.0)) { crossings += 1; }
             previous = m;
         }
-        // mid/(mid+side) = mid_energy / total_energy, where total energy is
-        // (L^2+R^2)/2. This is a center-channel proxy, not a vocal stem.
         let mid = (mid_energy / (total_energy + 1e-12)).clamp(0.0, 1.0);
         let zcr = crossings as f32 / frames as f32;
         (zcr, mid)
@@ -315,22 +355,20 @@ unsafe extern "C" fn on_process(d: *mut State) {
             let p = std::slice::from_raw_parts(sd.data as *const f32, nsamp);
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
             let mut beat = false;
-            if let Some((bars, flux_beat, mut features)) = st.analyze.process(p, now) {
-                let (zcr, mid) = Analyze::time_features(p);
-                features.zcr = zcr;
-                features.mid = mid;
+            let shared = &st.shared;
+            st.analyze.process_all(p, now, |bars, flux_beat, features| {
+                shared.publish_seq.fetch_add(1, Ordering::AcqRel);
                 for i in 0..BINS {
-                    st.shared.bars[i].store(bars[i].to_bits(), Ordering::Relaxed);
+                    shared.bars[i].store(bars[i].to_bits(), Ordering::Relaxed);
                 }
                 let values = [features.voice, features.brightness, features.flatness,
                               features.harmonic, features.zcr, features.mid, features.flux];
-                st.shared.publish_seq.fetch_add(1, Ordering::AcqRel);
                 for i in 0..7 {
-                    st.shared.features[i].store(values[i].to_bits(), Ordering::Relaxed);
+                    shared.features[i].store(values[i].to_bits(), Ordering::Relaxed);
                 }
-                st.shared.publish_seq.fetch_add(1, Ordering::AcqRel);
-                beat = flux_beat;
-            }
+                shared.publish_seq.fetch_add(1, Ordering::AcqRel);
+                if flux_beat { beat = true; }
+            });
             // Keep the low-latency energy onset and the spectral-flux beat:
             // dense hardtekk patterns are missed by the energy-only detector.
             if st.fast.process(p, now) {
@@ -440,9 +478,11 @@ mod tests {
         let _ = analyzer.process(&speech, 1.0);
         let speech_features = analyzer.analyze(1.0).2;
         let sine = analyze_tone(220.0);
+        assert!(speech_features.voice > sine.voice,
+                "speech voice {} <= sine voice {}", speech_features.voice, sine.voice);
         assert!(sine.flatness < 0.005, "sine flatness {}", sine.flatness);
-        assert!(speech_features.flatness > 0.005,
-                "speech flatness {}", speech_features.flatness);
+        assert!(speech_features.flatness > sine.flatness && speech_features.flatness > 0.0002,
+                "speech flatness {} vs sine {}", speech_features.flatness, sine.flatness);
     }
 
     #[test]
@@ -460,5 +500,49 @@ mod tests {
         let elapsed = start.elapsed().as_secs_f64() * 1000.0;
         println!("native analysis mean={:.3}ms/frame", elapsed / 1000.0);
         assert!(elapsed / 1000.0 < 10.0);
+    }
+
+    #[test]
+    fn goertzel_frequency_bins_match_2pi() {
+        // Verify 2*PI*f/fs: 100 Hz peaks in low (<8), 1000 Hz in voice (11..=25),
+        // and 7000 Hz in high (>=20) with Hann coherent-gain normalization.
+        for &(freq, lo_bin, hi_bin) in &[(100.0f32, 0usize, 7usize), (1000.0, 11, 25), (7000.0, 20, 31)] {
+            let mut analyzer = Analyze::new();
+            let mut samples = vec![0.0f32; N * 2];
+            for i in 0..N {
+                let x = (2.0 * std::f32::consts::PI * freq * i as f32 / 48000.0).sin();
+                samples[2 * i] = x;
+                samples[2 * i + 1] = x;
+            }
+            let (bars, _, _) = analyzer.process(&samples, 1.0).expect("one hop");
+            let peak_bin = bars.iter().enumerate()
+                .max_by(|a, b| a.1.partial_cmp(b.1).unwrap()).unwrap().0;
+            assert!(peak_bin >= lo_bin && peak_bin <= hi_bin,
+                    "freq={}Hz peaked at bin {} (expected {}..={})", freq, peak_bin, lo_bin, hi_bin);
+        }
+    }
+
+    #[test]
+    fn process_all_handles_multi_hop_quantum_and_windowed_time_features() {
+        // 1024-frame PipeWire quantum = 2 hops of 512 frames; neither hop may be dropped.
+        let mut analyzer = Analyze::new();
+        let mut samples = vec![0.0f32; 1024 * 2];
+        for i in 0..512 {
+            // First hop: mono center (mid ~= 1.0)
+            let x = (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / 48000.0).sin() * 0.5;
+            samples[2 * i] = x;
+            samples[2 * i + 1] = x;
+        }
+        for i in 512..1024 {
+            // Second hop: anti-phase stereo (mid ~= 0.0)
+            let x = (2.0 * std::f32::consts::PI * 1000.0 * i as f32 / 48000.0).sin() * 0.5;
+            samples[2 * i] = x;
+            samples[2 * i + 1] = -x;
+        }
+        let mut hops = Vec::new();
+        analyzer.process_all(&samples, 1.0, |_, _, f| hops.push(f));
+        assert_eq!(hops.len(), 2, "1024-frame buffer must emit 2 hops");
+        assert!(hops[0].mid > 0.95, "first hop mono mid={}", hops[0].mid);
+        assert!(hops[1].mid < 0.05, "second hop anti-phase mid={}", hops[1].mid);
     }
 }

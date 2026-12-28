@@ -31,6 +31,10 @@ layout(std140, binding = 0) uniform buf {
     float audioMid;
     float audioHigh;
     float audioPulse;
+    float audioVoiceActive;
+    float audioTransient;
+    float audioBrightness;
+    float audioTonal;
     float audioTime;
     float audioOrigin;
     float musicColorMode;
@@ -127,6 +131,7 @@ vec3 cavaGradient(float t) {
     if (t < 0.666) return mix(c1, c2, (t - 0.333) / 0.333);
     return mix(c2, c3, (t - 0.666) / 0.334);
 }
+float musicDistance(vec2 cell);
 vec3 musicColorAt(vec2 cell) {
     if (musicColorMode > 2.5 && musicColorMode < 3.5) {
         // Bands: raw Bass/Mid/High/Beat palette. Color sensitivity and strength
@@ -176,6 +181,25 @@ vec3 musicColorAt(vec2 cell) {
                     + audioHigh * 0.35 + audioPulse * 0.50;
         return cavaGradient(fract(field));
     }
+    if (musicColorMode > 6.5) {
+        // Voice Aura: voiceActive drives a soft organic aura, transient
+        // triggers a crisp expanding spark/ring from audioOrigin, and
+        // brightness/tonal modulate the palette from warm to brilliant.
+        float bright = clamp(audioBrightness, 0.0, 1.0);
+        float tonal = clamp(audioTonal, 0.0, 1.0);
+        float grad = clamp(musicGradient, 0.25, 3.0);
+        float wave = 0.5 + 0.5 * fastSin((nx * 1.4 + ny * 1.1) * grad + audioTime * 1.2);
+        vec3 warm = mix(musicColor1.rgb, musicColor2.rgb, wave);
+        vec3 cool = mix(musicColor3.rgb, musicColor4.rgb, 1.0 - wave);
+        vec3 palette = mix(warm, cool, bright);
+        vec3 auraColor = mix(palette * 0.85 + vec3(0.15), palette, tonal);
+        float dist = musicDistance(cell);
+        float maxSpan = max(12.0, max(grid.x, grid.y) * 0.55);
+        float ringPos = fract(audioTime * 1.15) * maxSpan;
+        float ring = fastExpNeg(abs(dist - ringPos) * 0.45);
+        float spark = clamp(audioTransient, 0.0, 1.0) * ring;
+        return clamp(auraColor + vec3(1.0) * spark * 0.55, 0.0, 1.0);
+    }
     if (musicColorMode > 5.5) {
         // Pulse: spatial palette/shift only. Brightness and activation are
         // pulse-only in colorActive/musicStrength; no level/low leakage.
@@ -219,6 +243,14 @@ float musicStrength(vec2 cell) {
     // x^1.25 = x * fourth-root(x), using the GPU's native sqrt path.
     atten = atten * sqrt(sqrt(atten));
     float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    if (musicColorMode > 6.5) {
+        float voiceDrive = clamp(audioVoiceActive, 0.0, 1.0);
+        float transDrive = clamp(audioTransient * musicColorSensitivity, 0.0, 1.0);
+        float levelDrive = clamp(audioLevel * musicColorSensitivity, 0.0, 1.0);
+        float breathe = 0.80 + 0.20 * fastSin(audioTime * 3.5 + h * 6.283185);
+        float aura = (0.18 * levelDrive + 0.62 * voiceDrive) * breathe + 0.75 * transDrive;
+        return atten * clamp(aura, 0.0, 1.35) * clamp(musicColorStrength, 0.2, 2.5);
+    }
     if (musicColorMode > 5.5) {
         float pulseDrive = clamp(audioPulse * musicColorSensitivity, 0.0, 1.0);
         float pulseFlicker = 0.85 + 0.15 * fastSin(audioTime * 17.0 + h * 17.0);
@@ -643,10 +675,11 @@ void main() {
         }
         ascii = glowScreen(ascii, blur);
     }
-    bool pulseOnly = musicColorMode > 5.5;
+    bool pulseOnly = musicColorMode > 5.5 && musicColorMode < 6.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
         && (pulseOnly ? audioPulse > 0.01
             : (audioLevel > 0.01 || audioPulse > 0.01
+                || audioVoiceActive > 0.5 || audioTransient > 0.01
                 || (musicColorMode > 2.5
                     && (audioLow > 0.01 || audioMid > 0.01 || audioHigh > 0.01))));
     if (lineArt > 0.5) {

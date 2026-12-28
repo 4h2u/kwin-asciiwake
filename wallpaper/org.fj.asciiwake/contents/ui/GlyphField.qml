@@ -723,8 +723,11 @@ Item {
     property real musicPulse: 0
     property real musicVoice: 0
     property real musicVoiceConfidence: 0
+    property real musicVoiceActive: 0
     property real musicTransient: 0
     property real musicOnsetConfidence: 0
+    property real musicBrightness: 0
+    property real musicTonal: 0
     property real musicAge: 0
     property real musicBlastDrive: 0
     property real musicBlastBaseline: 0
@@ -749,8 +752,11 @@ Item {
         musicPulse = 0
         musicVoice = 0
         musicVoiceConfidence = 0
+        musicVoiceActive = 0
         musicTransient = 0
         musicOnsetConfidence = 0
+        musicBrightness = 0
+        musicTonal = 0
         musicBlastDrive = 0
         musicBlastBaseline = 0
         musicBlastLastTrigger = 0
@@ -801,8 +807,11 @@ Item {
         }
         musicVoice = isFinite(Number(audio.voice)) ? Math.max(0, Math.min(1, Number(audio.voice))) : 0
         musicVoiceConfidence = isFinite(voiceConfidence) ? Math.max(0, Math.min(1, voiceConfidence)) : 0
+        musicVoiceActive = audio.voiceActive === true ? 1 : 0
         musicTransient = isFinite(Number(audio.transient)) ? Math.max(0, Math.min(1, Number(audio.transient))) : 0
         musicOnsetConfidence = isFinite(Number(audio.onsetConfidence)) ? Math.max(0, Math.min(1, Number(audio.onsetConfidence))) : 0
+        musicBrightness = isFinite(Number(audio.brightness)) ? Math.max(0, Math.min(1, Number(audio.brightness))) : 0
+        musicTonal = isFinite(Number(audio.tonal)) ? Math.max(0, Math.min(1, Number(audio.tonal))) : 0
         var low = Number(audio.low)
         var nextLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
         var mid = Number(audio.mid)
@@ -849,7 +858,9 @@ Item {
                 musicBlastDrive = Math.max(musicBlastDrive, power)
                 musicBlastLastTrigger = now
             }
-            musicBlastBaseline = nextBlastLevel
+            // Rolling EMA baseline so a 2-packet (~90 ms) vocal/mid rise still
+            // produces a clean relative jump instead of being absorbed in 1 step.
+            musicBlastBaseline = musicBlastBaseline + (nextBlastLevel - musicBlastBaseline) * 0.65
         } else {
             musicBlastDrive = 0
             musicBlastBaseline = nextBlastLevel
@@ -868,7 +879,8 @@ Item {
         var beat = Number(audio.beat) || 0
         if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
             musicBeatId = beat
-            musicPulse = audio.onsetConfidence === undefined ? 1.0 : Math.max(0.35, musicOnsetConfidence)
+            musicPulse = (audio.voiceNative === true && audio.onsetConfidence !== undefined)
+                ? Math.max(0.35, musicOnsetConfidence) : 1.0
             musicLastFrame = 0
         }
         // Shader uniforms repaint music without a Canvas texture upload.
@@ -1429,6 +1441,10 @@ Item {
         audioMid: root.musicMotionActive ? root.musicMid : 0
         audioHigh: root.musicMotionActive ? root.musicHigh : 0
         audioPulse: root.musicMotionActive ? root.musicPulse : 0
+        audioVoiceActive: root.musicMotionActive ? root.musicVoiceActive : 0
+        audioTransient: root.musicMotionActive ? root.musicTransient : 0
+        audioBrightness: root.musicMotionActive ? root.musicBrightness : 0
+        audioTonal: root.musicMotionActive ? root.musicTonal : 0
         audioTime: root.musicMotionActive ? root.musicAge : 0
         audioOrigin: root.musicOrigin
         musicMode: root.musicMode
@@ -1514,6 +1530,10 @@ Item {
         audioMid: root.musicMotionActive ? root.musicMid : 0
         audioHigh: root.musicMotionActive ? root.musicHigh : 0
         audioPulse: root.musicMotionActive ? root.musicPulse : 0
+        audioVoiceActive: root.musicMotionActive ? root.musicVoiceActive : 0
+        audioTransient: root.musicMotionActive ? root.musicTransient : 0
+        audioBrightness: root.musicMotionActive ? root.musicBrightness : 0
+        audioTonal: root.musicMotionActive ? root.musicTonal : 0
         audioTime: root.musicMotionActive ? root.musicAge : 0
         audioOrigin: root.musicOrigin
         musicMode: root.musicMode
