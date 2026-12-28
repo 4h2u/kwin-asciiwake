@@ -286,6 +286,7 @@ class Backend(QObject):
     saved = pyqtSignal()
     fontChanged = pyqtSignal(str)
     updateAvailableChanged = pyqtSignal()
+    reloadRequested = pyqtSignal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -651,6 +652,10 @@ class Backend(QObject):
 
     @pyqtSlot()
     def close(self) -> None:
+        on_hide = getattr(self, "_on_hide_callback", None)
+        if callable(on_hide):
+            on_hide()
+            return
         window = self._window or QGuiApplication.focusWindow()
         if window is not None:
             window.close()
@@ -1094,8 +1099,21 @@ def main() -> int:
     os.environ["QT_QUICK_CONTROLS_BASIC_THEME"] = "Light"
     from PyQt6.QtQuickControls2 import QQuickStyle
     from PyQt6.QtGui import QColor, QPalette
-    from PyQt6.QtCore import QLockFile, QTimer
+    from PyQt6.QtCore import QEvent, QLockFile, QTimer
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
+
+    class _ResidentCloseFilter(QObject):
+        def __init__(self, on_hide):
+            super().__init__()
+            self._on_hide = on_hide
+
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.Type.Close:
+                event.ignore()
+                self._on_hide()
+                return True
+            return False
+
     QQuickStyle.setStyle("Basic")
     app = QGuiApplication(sys.argv)
     app.setApplicationName("ASCII Wake Settings")
@@ -1112,10 +1130,14 @@ def main() -> int:
         palette.setColor(role, QColor(color))
     app.setPalette(palette)
     single_instance = not bool(os.environ.get("AW_TEST_CONFIG"))
+    quit_ms = int(os.environ.get("AW_TEST_QUIT_MS", "0"))
+    shot = os.environ.get("AW_TEST_SHOT")
+    idle_ms = int(os.environ.get("AW_SETTINGS_IDLE_MS", "120000"))
+    resident_enabled = single_instance and not quit_ms and not shot and idle_ms > 0
     server_name = f"asciiwake-settings-{os.getuid()}"
     server = None
     instance_lock = None
-    raise_target = {"view": None}
+    raise_target = {"view": None, "backend": None, "idle_timer": None}
     if single_instance:
         def notify_existing() -> bool:
             probe = QLocalSocket()
@@ -1133,13 +1155,20 @@ def main() -> int:
             return 0
         lock_path = Path(os.environ.get("XDG_RUNTIME_DIR", str(HOME / ".cache"))) / f"asciiwake-settings-{os.getuid()}.lock"
         instance_lock = QLockFile(str(lock_path))
-        if not instance_lock.tryLock(150):
-            # Another launcher owns the lock but may still be loading QML.
-            for _ in range(30):
+        instance_lock.setStaleLockTime(2000)
+        if not instance_lock.tryLock(100):
+            # Another launcher owns the lock and may still be loading QML.
+            for _ in range(6):
                 if notify_existing():
                     return 0
-                time.sleep(0.08)
-            return 0
+                time.sleep(0.07)
+            # Safely remove only a genuinely stale lock (never steals a live PID).
+            instance_lock.removeStaleLockFile()
+            if not instance_lock.tryLock(50):
+                if notify_existing():
+                    return 0
+                print(f"asciiwake-settings: could not acquire single-instance lock {lock_path}", file=sys.stderr)
+                return 1
         server = QLocalServer()
         if not server.listen(server_name):
             QLocalServer.removeServer(server_name)
@@ -1151,8 +1180,16 @@ def main() -> int:
                     connection.readAll()
                 except Exception:
                     pass
+                idle_timer = raise_target["idle_timer"]
+                if idle_timer is not None and idle_timer.isActive():
+                    idle_timer.stop()
+                b = raise_target["backend"]
+                if b is not None:
+                    b.reloadRequested.emit()
                 target = raise_target["view"]
                 if target is not None:
+                    target.showNormal()
+                    target.show()
                     target.raise_()
                     target.requestActivate()
                     QTimer.singleShot(30, target.requestActivate)
@@ -1190,18 +1227,38 @@ def main() -> int:
     view.requestActivate()
     QTimer.singleShot(50, view.requestActivate)
     raise_target["view"] = view
-    quit_ms = int(os.environ.get("AW_TEST_QUIT_MS", "0"))
+    raise_target["backend"] = backend
+    close_filter = None
+    if resident_enabled:
+        app.setQuitOnLastWindowClosed(False)
+        idle_timer = QTimer()
+        idle_timer.setSingleShot(True)
+        idle_timer.setInterval(idle_ms)
+        idle_timer.timeout.connect(app.quit)
+        raise_target["idle_timer"] = idle_timer
+
+        def hide_to_resident() -> None:
+            view.hide()
+            idle_timer.start()
+
+        backend._on_hide_callback = hide_to_resident
+        close_filter = _ResidentCloseFilter(hide_to_resident)
+        view.installEventFilter(close_filter)
     if quit_ms:
         QTimer.singleShot(quit_ms, app.quit)
-    shot = os.environ.get("AW_TEST_SHOT")
     if shot:
         def capture() -> None:
             view.grabWindow().save(shot)
             app.quit()
         QTimer.singleShot(1600, capture)
-    result = app.exec()
-    if instance_lock is not None:
-        instance_lock.unlock()
+    try:
+        result = app.exec()
+    finally:
+        if server is not None:
+            server.close()
+            QLocalServer.removeServer(server_name)
+        if instance_lock is not None:
+            instance_lock.unlock()
     return result
 
 

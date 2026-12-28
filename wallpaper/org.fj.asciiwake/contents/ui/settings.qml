@@ -12,6 +12,15 @@ Item {
     height: 760
     property string title: "ASCII Wake Settings"
     property var settings: backend.config()
+    Connections {
+        target: backend
+        function onReloadRequested() {
+            root.settings = backend.config()
+            root.dirty = false
+            root.resultText = ""
+            root.musicAdvancedOpen = false
+        }
+    }
     property bool ready: false
     property bool dirty: false
     property string videoStatus: ""
