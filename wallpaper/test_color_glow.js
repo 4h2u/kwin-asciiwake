@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* vkpaint Glow semantics: RGB Gaussian + screen, alpha preserved. */
+/* Smooth, roundish white background glow behind crisp glyphs. */
 const assert = require("assert")
 const fs = require("fs")
 const path = require("path")
@@ -14,38 +14,64 @@ const xml = fs.readFileSync(path.join(contents, "config/main.xml"), "utf8")
 const partial = fs.readFileSync(path.join(contents, "shaders/partial-tint.frag"), "utf8")
 const crypto = require("crypto")
 
-function screen(base, blur, intensity = 1) {
-    return base.map((channel, i) => {
-        const source = Math.max(0, Math.min(1, blur[i] * intensity))
-        return Math.max(0, Math.min(1, 1 - (1 - channel) * (1 - source)))
-    })
+function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
+    return t * t * (3 - 2 * t)
 }
-function close(actual, expected) { assert.ok(Math.abs(actual - expected) < 1e-12) }
-// vkpaint tests/qa/tests/glow_tool.rs: flat 0.2 -> .36 at intensity 1,
-// .52 at intensity 2; black and white remain fixed points.
-close(screen([.2, .2, .2], [.2, .2, .2])[0], .36)
-close(screen([.2, .2, .2], [.2, .2, .2], 2)[0], .52)
-assert.deepStrictEqual(screen([0, 0, 0], [0, 0, 0], 4), [0, 0, 0])
-assert.deepStrictEqual(screen([1, 1, 1], [1, 1, 1], 4), [1, 1, 1])
-const colored = screen([.1, .4, .8], [.2, .1, .05])
-assert.ok(colored[0] > .1 && colored[1] > .4 && colored[2] > .8)
-assert.notStrictEqual(colored[0], colored[1], "RGB must not collapse to white")
-const alpha = 37 // vkpaint copies this byte; ASCII Wake leaves output alpha alone.
-assert.strictEqual(alpha, 37)
+function radialGlowAt(px, py, sampleLuma) {
+    const cx = Math.floor(px), cy = Math.floor(py)
+    const lx = px - cx, ly = py - cy
+    let sum = 0, wsum = 0
+    for (let dy = -2; dy <= 2; ++dy) {
+        for (let dx = -2; dx <= 2; ++dx) {
+            const rx = lx - 0.5 - dx, ry = ly - 0.5 - dy
+            const d2 = rx * rx + ry * ry
+            if (d2 >= 6.25) continue
+            const w = Math.exp(-d2 * 0.72) * smoothstep(6.25, 3.2, d2)
+            sum += sampleLuma(cx + dx, cy + dy) * w
+            wsum += w
+        }
+    }
+    return wsum > 0 ? Math.max(0, Math.min(0.48, (sum / wsum) * 0.48)) : 0
+}
+function compositeGlyphOverWhiteGlow(ink, coverage, bgGlow) {
+    return ink.map(ch => Math.max(0, Math.min(1, ch * coverage + bgGlow * (1 - coverage))))
+}
 
+// 1. Roundish & smooth (no cell-boundary staircase jump, circular falloff).
+const singleCell = (x, y) => (x === 5 && y === 5 ? 1.0 : 0.0)
+let maxJump = 0
+for (let y = 3.0; y <= 8.0; y += 0.2) {
+    for (const bx of [4, 5, 6, 7]) {
+        maxJump = Math.max(maxJump,
+            Math.abs(radialGlowAt(bx - 0.0005, y, singleCell) - radialGlowAt(bx + 0.0005, y, singleCell)))
+    }
+}
+assert.ok(maxJump < 0.001, `cell boundary jump too large: ${maxJump}`)
+const axial = radialGlowAt(5.5 + 1.2, 5.5, singleCell)
+const diag = radialGlowAt(5.5 + 1.2 * Math.SQRT1_2, 5.5 + 1.2 * Math.SQRT1_2, singleCell)
+assert.ok(axial > 0.02 && Math.abs(axial - diag) < 0.001, "glow must be roundish/circular")
+
+// 2. White background glow behind glyphs: glyphs stay 100% crisp and visible.
+const bgGlow = radialGlowAt(5.5, 5.5, () => 1.0)
+assert.ok(Math.abs(bgGlow - 0.48) < 1e-6)
+const bgOnly = compositeGlyphOverWhiteGlow([0.9, 0.2, 0.4], 0.0, bgGlow)
+assert.strictEqual(bgOnly[0], bgOnly[1])
+assert.strictEqual(bgOnly[1], bgOnly[2])
+assert.ok(Math.abs(bgOnly[0] - bgGlow) < 1e-12, "background glow must be pure white")
+const fullGlyph = compositeGlyphOverWhiteGlow([0.9, 0.2, 0.4], 1.0, bgGlow)
+assert.deepStrictEqual(fullGlyph, [0.9, 0.2, 0.4], "glyph ink must never be washed out")
+const darkGlyph = compositeGlyphOverWhiteGlow([0.1, 0.1, 0.1], 1.0, bgGlow)
+assert.deepStrictEqual(darkGlyph, [0.1, 0.1, 0.1], "dark glyph must remain visible against white glow")
+
+// 3. Shader and QML wiring checks.
 assert.match(shader, /float colorGlowEnabled;/)
-assert.match(shader, /vec3 glowScreen\(vec3 base, vec3 blurred\)/)
-assert.match(shader, /vec3\(1\.0\) - \(vec3\(1\.0\) - base\) \* \(vec3\(1\.0\) - source\)/)
-assert.match(shader, /gradedVideo \* 0\.25/)
-const glowBody = shader.slice(shader.indexOf("vec3 blur = gradedVideo"), shader.indexOf("ascii = glowScreen"))
-assert.strictEqual((glowBody.match(/\* 0\.125;/g) || []).length, 1)
-assert.strictEqual((glowBody.match(/\* 0\.0625;/g) || []).length, 1)
-assert.strictEqual((glowBody.match(/for \(int k = 0; k < 4; \+\+k\)/g) || []).length, 2)
-assert.match(shader, /clamp\(cellIndex \+ dir, vec2\(0\.0\), grid - vec2\(1\.0\)\)/)
-assert.match(shader, /ascii = glowScreen\(ascii, blur\);/)
+assert.match(shader, /float radialBackgroundGlow\(vec2 cellIndex, vec2 localCoord, vec2 invGrid, float centerLuma\)/)
+assert.match(shader, /vec2 d = localCoord - vec2\(0\.5\) - vec2\(float\(dx\), float\(dy\)\);/)
+assert.match(shader, /ascii = clamp\(ascii \+ vec3\(bgGlow\) \* \(1\.0 - coverage\), 0\.0, 1\.0\);/)
+assert.ok(shader.indexOf("if (tintHue >= 0.0)") < shader.indexOf("radialBackgroundGlow(cellIndex"),
+          "white background glow must stay white after ImageTint")
 assert.ok(!shader.includes("vividGlow"), "old white/saturation halo must be gone")
-assert.ok(!shader.includes("glowColor * 0.25 * 0.85"), "old additive scaling must be gone")
-assert.match(shader, /blackAndWhiteSource\(texture\(videoTexture, \(cell \+ 0\.5\) \/ grid\)\.rgb\)/)
 assert.match(video, /property bool glow: false/)
 assert.match(video, /property real colorGlowEnabled: root\.glow \? 1\.0 : 0\.0/)
 assert.strictEqual((glyph.match(/\bglow: root\.glow\b/g) || []).length, 2)
@@ -60,20 +86,24 @@ const lineStart = shader.indexOf("    if (lineArt > 0.5)")
 const lineEnd = shader.indexOf("    // Whole-image tint", lineStart)
 assert.ok(!shader.slice(lineStart, lineEnd).includes("colorGlow"))
 
-// Partial conversion uses the same RGB kernel/screen, B/W -> glow -> tint.
+// Partial conversion uses continuous UV radial white glow behind foreground glyphs.
 assert.match(partial, /float colorGlowEnabled;/)
 assert.match(partial, /vec2 grid;/)
-assert.match(partial, /vec3 glowScreen\(vec3 base, vec3 blurred\)/)
-assert.match(partial, /partialSource\(cellIndex\) \* 0\.25/)
-assert.match(partial, /clamp\(cellIndex \+ dir, vec2\(0\.0\), grid - vec2\(1\.0\)\)/)
-assert.ok(partial.indexOf("rgb = blackAndWhite(rgb);") < partial.indexOf("rgb = glowScreen(rgb, blur);"))
-assert.ok(partial.indexOf("rgb = glowScreen(rgb, blur);") < partial.indexOf("if (tintHue >= 0.0)"))
+assert.match(partial, /float partialRadialGlow\(vec2 uv\)/)
+assert.ok(!partial.includes("floor(qt_TexCoord0 * grid)"),
+          "partial glow must not snap to blocky cells")
+assert.match(partial, /rgb = clamp\(rgb \+ vec3\(bgGlow \* src\.a\) \* \(1\.0 - fgMask\), 0\.0, 1\.0\);/)
+assert.ok(partial.indexOf("rgb = blackAndWhite(rgb);") < partial.indexOf("if (tintHue >= 0.0)"))
+assert.ok(partial.indexOf("if (tintHue >= 0.0)") < partial.indexOf("partialRadialGlow(qt_TexCoord0)"))
 assert.match(partial, /vec4\(clamp\(rgb, 0\.0, 1\.0\), src\.a\) \* qt_Opacity/)
 assert.match(main, /property real colorGlowEnabled: \{[\s\S]*?root\.configuration\.Glow === true[\s\S]*?Style\) !== 3/)
 assert.match(main, /property vector2d grid: Qt\.vector2d\(field\.columns, field\.rows\)/)
 assert.match(glyph, /property real colorGlowEnabled: root\.glow && !root\.lineArt/)
 assert.match(glyph, /property vector2d grid: Qt\.vector2d\(root\.columns, root\.rows\)/)
-const partialHashes = ["shaders/partial-tint.frag.qsb", "ui/shaders/partial-tint.frag.qsb"].map(file =>
-    crypto.createHash("sha256").update(fs.readFileSync(path.join(contents, file))).digest("hex"))
-assert.strictEqual(partialHashes[0], partialHashes[1])
-console.log("vkpaint RGB Gaussian/screen glow, alpha, B/W, line-art and image/video wiring OK")
+
+for (const name of ["recolor.frag.qsb", "partial-tint.frag.qsb"]) {
+    const hashes = [`shaders/${name}`, `ui/shaders/${name}`].map(file =>
+        crypto.createHash("sha256").update(fs.readFileSync(path.join(contents, file))).digest("hex"))
+    assert.strictEqual(hashes[0], hashes[1], `${name} copies must match`)
+}
+console.log("Smooth roundish white background glow behind crisp glyphs and wiring OK")

@@ -294,9 +294,38 @@ vec3 blackAndWhite(vec3 c) {
 vec3 blackAndWhiteSource(vec3 c) {
     return blackAndWhiteEnabled > 0.5 && lineArt < 0.5 ? blackAndWhite(c) : c;
 }
-vec3 glowSource(vec2 cell) {
-    vec3 c = blackAndWhiteSource(texture(videoTexture, (cell + 0.5) / grid).rgb);
-    return graded(c);
+float glowLuma(vec2 cell, vec2 invGrid) {
+    vec3 c = graded(blackAndWhiteSource(texture(videoTexture, (cell + 0.5) * invGrid).rgb));
+    return dot(c, vec3(0.299, 0.587, 0.114));
+}
+// Smooth, roundish white background glow: continuous sub-cell Euclidean
+// distance prevents cell-grid blocking and vanishes cleanly at r = 2.5 cells.
+float radialBackgroundGlow(vec2 cellIndex, vec2 localCoord, vec2 invGrid, float centerLuma) {
+    if (tileOccupancyEnabled > 0.5) {
+        vec4 packed = texture(tileOccupancyTexture,
+                              (floor(cellIndex / 4.0) + 0.5) / tileGrid);
+        if (packed.g <= 0.001)
+            return 0.0;
+    }
+    vec2 maxCell = grid - vec2(1.0);
+    float glowSum = 0.0;
+    float weightSum = 0.0;
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            vec2 d = localCoord - vec2(0.5) - vec2(float(dx), float(dy));
+            float d2 = dot(d, d);
+            if (d2 >= 6.25)
+                continue;
+            float w = fastExpNeg(d2 * 0.72) * smoothstep(6.25, 3.2, d2);
+            float sampleLuma = (dx == 0 && dy == 0)
+                ? centerLuma
+                : glowLuma(clamp(cellIndex + vec2(float(dx), float(dy)),
+                                 vec2(0.0), maxCell), invGrid);
+            glowSum += sampleLuma * w;
+            weightSum += w;
+        }
+    }
+    return weightSum > 0.0 ? clamp((glowSum / weightSum) * 0.48, 0.0, 0.48) : 0.0;
 }
 float bayer4(vec2 p) {
     vec2 q = floor(mod(p, 4.0));
@@ -748,22 +777,6 @@ void main() {
             halo = neon * min(glow, 2.0) * 0.30;
     }
     vec3 ascii = clamp(inkColor * coverage + halo, 0.0, 1.0);
-    // Single-pass approximation of vkpaint's separable RGB Gaussian. A 3x3
-    // kernel keeps the wallpaper cheap; edge repeat matches its border rule.
-    if (colorGlowEnabled > 0.5 && lineArt < 0.5 && atlasMode > 0.5) {
-        vec3 blur = gradedVideo * 0.25;
-        for (int k = 0; k < 4; ++k) {
-            vec2 dir = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0)
-                     : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
-            blur += glowSource(clamp(cellIndex + dir, vec2(0.0), grid - vec2(1.0))) * 0.125;
-        }
-        for (int k = 0; k < 4; ++k) {
-            vec2 dir = k == 0 ? vec2(1.0, 1.0) : k == 1 ? vec2(-1.0, 1.0)
-                     : k == 2 ? vec2(1.0, -1.0) : vec2(-1.0, -1.0);
-            blur += glowSource(clamp(cellIndex + dir, vec2(0.0), grid - vec2(1.0))) * 0.0625;
-        }
-        ascii = glowScreen(ascii, blur);
-    }
     bool pulseOnly = musicColorMode > 5.5 && musicColorMode < 6.5;
     bool colorActive = musicActive > 0.5 && musicColorMode > 0.5
         && (pulseOnly ? audioPulse > 0.01
@@ -820,6 +833,12 @@ void main() {
             ascii = clamp(ascii + mc * strength * (1.00 + 0.45 * asciiLuma) * inkMask,
                           0.0, 1.0);
         }
+    }
+    // Smooth, roundish white glow behind the glyphs. Porter-Duff over
+    // (premultiplied glyph + bg * (1 - coverage)) keeps glyphs always crisp.
+    if (colorGlowEnabled > 0.5 && lineArt < 0.5 && atlasMode > 0.5) {
+        float bgGlow = radialBackgroundGlow(cellIndex, localCoord, invGrid, luma);
+        ascii = clamp(ascii + vec3(bgGlow) * (1.0 - coverage), 0.0, 1.0);
     }
     if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
         // Glyph flames burn on black cells near the figure contour; the glyph
