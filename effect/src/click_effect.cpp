@@ -4,7 +4,7 @@
 #include <input_event_spy.h>
 #include <input_event.h>
 #include <QDBusConnection>
-#include <QDBusInterface>
+#include <QDBusMessage>
 
 namespace KWin
 {
@@ -16,12 +16,13 @@ public:
     {
         if (!event || event->state != PointerButtonState::Pressed || event->button != Qt::LeftButton)
             return;
-        QDBusInterface bus(QStringLiteral("org.fj.AsciiWake"),
-                           QStringLiteral("/org/fj/AsciiWake"),
-                           QStringLiteral("org.fj.AsciiWake"),
-                           QDBusConnection::sessionBus());
-        bus.call(QStringLiteral("SetClick"),
-                 int(event->position.x()), int(event->position.y()));
+        QDBusMessage msg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.fj.AsciiWake"),
+            QStringLiteral("/org/fj/AsciiWake"),
+            QStringLiteral("org.fj.AsciiWake"),
+            QStringLiteral("SetClick"));
+        msg << int(event->position.x()) << int(event->position.y());
+        QDBusConnection::sessionBus().send(msg);
     }
 };
 

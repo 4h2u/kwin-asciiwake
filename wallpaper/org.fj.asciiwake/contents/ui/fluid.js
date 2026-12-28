@@ -20,7 +20,7 @@ var ACTIVE_THRESHOLD = 0.04
 function createSolver() {
     var columns = 0, rows = 0, scale = 1
     var w = 0, h = 0, stride = 0, size = 0
-    var u, v, u0, v0, d, d0, pressure, divergence, curl, simMask
+    var u, v, u0, v0, d, d0, pressure, divergence, curl, absCurl, simMask
     var frame = 0
     var out = {
         columns: 0, rows: 0, scale: 1, width: 0, height: 0,
@@ -31,7 +31,7 @@ function createSolver() {
     function index(x, y) { return x + y * stride }
 
     function clear() {
-        var arrays = [u, v, u0, v0, d, d0, pressure, divergence, curl, simMask]
+        var arrays = [u, v, u0, v0, d, d0, pressure, divergence, curl, absCurl, simMask]
         for (var n = 0; n < arrays.length; ++n)
             if (arrays[n]) arrays[n].fill(0)
         out.active.length = 0
@@ -62,6 +62,7 @@ function createSolver() {
         pressure = new Float32Array(size)
         divergence = new Float32Array(size)
         curl = new Float32Array(size)
+        absCurl = new Float32Array(size)
         simMask = new Float32Array(size)
         out.columns = cols
         out.rows = rowsCount
@@ -76,18 +77,21 @@ function createSolver() {
 
     function setBoundary(b, x) {
         var i, j
+        var bottomGhost = (h + 1) * stride
+        var bottomInner = h * stride
         for (i = 1; i <= w; ++i) {
             x[i] = b === 2 ? -x[i + stride] : x[i + stride]
-            x[i + (h + 1) * stride] = b === 2 ? -x[i + h * stride] : x[i + h * stride]
+            x[i + bottomGhost] = b === 2 ? -x[i + bottomInner] : x[i + bottomInner]
         }
-        for (j = 1; j <= h; ++j) {
-            x[j * stride] = b === 1 ? -x[1 + j * stride] : x[1 + j * stride]
-            x[w + 1 + j * stride] = b === 1 ? -x[w + j * stride] : x[w + j * stride]
+        var rowOff = stride
+        for (j = 1; j <= h; ++j, rowOff += stride) {
+            x[rowOff] = b === 1 ? -x[1 + rowOff] : x[1 + rowOff]
+            x[w + 1 + rowOff] = b === 1 ? -x[w + rowOff] : x[w + rowOff]
         }
         x[0] = 0.5 * (x[1] + x[stride])
-        x[(h + 1) * stride] = 0.5 * (x[1 + (h + 1) * stride] + x[h * stride])
+        x[bottomGhost] = 0.5 * (x[1 + bottomGhost] + x[bottomInner])
         x[w + 1] = 0.5 * (x[w] + x[1 + stride])
-        x[w + 1 + (h + 1) * stride] = 0.5 * (x[w + (h + 1) * stride] + x[w + 1 + h * stride])
+        x[w + 1 + bottomGhost] = 0.5 * (x[w + bottomGhost] + x[w + 1 + bottomInner])
     }
 
     function linearSolve(b, x, original, a, c, iterations) {
@@ -103,16 +107,38 @@ function createSolver() {
         }
     }
 
+    function solvePressure() {
+        var j, i, k
+        for (j = 1; j <= h; ++j) {
+            k = j * stride + 1
+            for (i = 1; i <= w; ++i, ++k)
+                pressure[k] = (divergence[k] + pressure[k - 1] + pressure[k - stride]) * 0.25
+        }
+        setBoundary(0, pressure)
+        for (var it = 1; it < PROJ_ITERS; ++it) {
+            for (j = 1; j <= h; ++j) {
+                k = j * stride + 1
+                for (i = 1; i <= w; ++i, ++k)
+                    pressure[k] = (divergence[k] + pressure[k - 1] + pressure[k + 1]
+                                  + pressure[k - stride] + pressure[k + stride]) * 0.25
+            }
+            setBoundary(0, pressure)
+        }
+    }
+
     function advect(b, target, source, uu, vv) {
+        var dt = DT
+        var maxX = w + 0.5
+        var maxY = h + 0.5
         for (var j = 1; j <= h; ++j) {
             var k = j * stride + 1
             for (var i = 1; i <= w; ++i, ++k) {
-                var x = i - DT * uu[k]
-                var y = j - DT * vv[k]
+                var x = i - dt * uu[k]
+                var y = j - dt * vv[k]
                 if (x < 0.5) x = 0.5
-                else if (x > w + 0.5) x = w + 0.5
+                else if (x > maxX) x = maxX
                 if (y < 0.5) y = 0.5
-                else if (y > h + 0.5) y = h + 0.5
+                else if (y > maxY) y = maxY
                 var i0 = x | 0, j0 = y | 0
                 var s1 = x - i0, s0 = 1 - s1
                 var t1 = y - j0, t0 = 1 - t1
@@ -135,7 +161,7 @@ function createSolver() {
         }
         setBoundary(0, divergence)
         setBoundary(0, pressure)
-        linearSolve(0, pressure, divergence, 1, 4, PROJ_ITERS)
+        solvePressure()
         for (var j2 = 1; j2 <= h; ++j2) {
             var k2 = j2 * stride + 1
             for (var i2 = 1; i2 <= w; ++i2, ++k2) {
@@ -188,21 +214,28 @@ function createSolver() {
         }
         var source = jelly.mask, holes = jelly.hole
         var sourceStride = jelly.stride
+        var jw = jelly.width, jh = jelly.height
+        var hasHoles = jelly.activeCells.length > 0 || jelly.chunks.length > 0
         for (var j = 1; j <= h; ++j) {
             var k = j * stride + 1
+            var y0 = (j - 1) * scale
+            var yEnd = Math.min(scale, jh - y0)
             for (var i = 1; i <= w; ++i, ++k) {
                 var total = 0, count = 0
-                var y0 = (j - 1) * scale
                 var x0 = (i - 1) * scale
-                for (var yy = 0; yy < scale; ++yy) {
-                    var py = y0 + yy
-                    if (py >= jelly.height) break
-                    for (var xx = 0; xx < scale; ++xx) {
-                        var px = x0 + xx
-                        if (px >= jelly.width) break
-                        var sourceIndex = px + 1 + (py + 1) * sourceStride
-                        total += source[sourceIndex] * (1 - holes[sourceIndex])
-                        ++count
+                var xEnd = Math.min(scale, jw - x0)
+                if (yEnd > 0 && xEnd > 0) {
+                    var rowBase = (y0 + 1) * sourceStride + x0 + 1
+                    for (var yy = 0; yy < yEnd; ++yy, rowBase += sourceStride) {
+                        var si = rowBase
+                        if (hasHoles) {
+                            for (var xx = 0; xx < xEnd; ++xx, ++si)
+                                total += source[si] * (1 - holes[si])
+                        } else {
+                            for (var xx2 = 0; xx2 < xEnd; ++xx2, ++si)
+                                total += source[si]
+                        }
+                        count += xEnd
                     }
                 }
                 simMask[k] = count ? total / count : 0
@@ -211,11 +244,17 @@ function createSolver() {
     }
 
     function forces(time, jelly) {
+        var vortDt = VORT * DT
+        var buoyDt = BUOY * DT
+        var damp = DAMP
         for (var j = 1; j <= h; ++j) {
             var k = j * stride + 1
-            for (var i = 1; i <= w; ++i, ++k)
-                curl[k] = 0.5 * (v[k + 1] - v[k - 1]
+            for (var i = 1; i <= w; ++i, ++k) {
+                var c0 = 0.5 * (v[k + 1] - v[k - 1]
                                 - u[k + stride] + u[k - stride])
+                curl[k] = c0
+                absCurl[k] = c0 < 0 ? -c0 : c0
+            }
         }
         for (var j2 = 2; j2 < h; ++j2) {
             var k2 = j2 * stride + 2
@@ -225,13 +264,16 @@ function createSolver() {
                     v[k2] *= 0.6
                     continue
                 }
-                var nx = 0.5 * (Math.abs(curl[k2 + 1]) - Math.abs(curl[k2 - 1]))
-                var ny = 0.5 * (Math.abs(curl[k2 + stride]) - Math.abs(curl[k2 - stride]))
-                var length = Math.sqrt(nx * nx + ny * ny) + 0.00001
                 var c = curl[k2]
-                u[k2] += VORT * (ny / length) * c * DT
-                v[k2] -= VORT * (nx / length) * c * DT
-                v[k2] -= BUOY * d[k2] * DT
+                if (c !== 0) {
+                    var nx = 0.5 * (absCurl[k2 + 1] - absCurl[k2 - 1])
+                    var ny = 0.5 * (absCurl[k2 + stride] - absCurl[k2 - stride])
+                    var length = Math.sqrt(nx * nx + ny * ny) + 0.00001
+                    var factor = (vortDt * c) / length
+                    u[k2] += ny * factor
+                    v[k2] -= nx * factor
+                }
+                v[k2] -= buoyDt * d[k2]
                 if (jelly && (simMask[k2 + 1] > 0.22 || simMask[k2 - 1] > 0.22
                         || simMask[k2 + stride] > 0.22 || simMask[k2 - stride] > 0.22)) {
                     var gx = simMask[k2 + 1] - simMask[k2 - 1]
@@ -252,8 +294,16 @@ function createSolver() {
                                      toward * d[k2], hash01(i2, j2, (frame / 2) | 0))
                     }
                 }
-                u[k2] = Math.max(-180, Math.min(180, u[k2] * DAMP))
-                v[k2] = Math.max(-180, Math.min(180, v[k2] * DAMP))
+                var nu = u[k2] * damp
+                var nv = v[k2] * damp
+                if (nu > 180) nu = 180
+                else if (nu < -180) nu = -180
+                else if (nu > -1e-12 && nu < 1e-12) nu = 0
+                if (nv > 180) nv = 180
+                else if (nv < -180) nv = -180
+                else if (nv > -1e-12 && nv < 1e-12) nv = 0
+                u[k2] = nu
+                v[k2] = nv
             }
         }
     }
@@ -273,16 +323,17 @@ function createSolver() {
         linearSolve(1, u, u0, viscosity, 1 + 4 * viscosity, DIFF_ITERS)
         linearSolve(2, v, v0, viscosity, 1 + 4 * viscosity, DIFF_ITERS)
         project()
-        u0.set(u)
-        v0.set(v)
+        var tmp = u; u = u0; u0 = tmp
+        tmp = v; v = v0; v0 = tmp
         advect(1, u, u0, u0, v0)
         advect(2, v, v0, u0, v0)
         project()
         d0.set(d)
         var diffusion = DT * DENSITY_DIFF
         linearSolve(0, d, d0, diffusion, 1 + 4 * diffusion, DIFF_ITERS)
-        d0.set(d)
+        tmp = d; d = d0; d0 = tmp
         advect(0, d, d0, u, v)
+        out.density = d
 
         out.active.length = 0
         var minX = w + 1, minY = h + 1, maxX = 0, maxY = 0

@@ -114,14 +114,58 @@ def grade_file(src: Path, dest: Path, contrast: int, hue: int, saturation: int, 
 
     from bridge_guard import open_rgb
     img = open_rgb(src, Image)
-    out = Image.new("RGB", img.size)
-    px = img.load()
-    dst = out.load()
-    for y in range(img.size[1]):
-        for x in range(img.size[0]):
-            r, g, b = px[x, y]
-            rr, gg, bb = grade_rgb(r / 255, g / 255, b / 255, contrast, hue, saturation, brightness)
-            dst[x, y] = (round(rr * 255), round(gg * 255), round(bb * 255))
+    try:
+        import numpy as np
+    except ImportError:
+        out = Image.new("RGB", img.size)
+        px = img.load()
+        dst = out.load()
+        for y in range(img.size[1]):
+            for x in range(img.size[0]):
+                r, g, b = px[x, y]
+                rr, gg, bb = grade_rgb(r / 255, g / 255, b / 255, contrast, hue, saturation, brightness)
+                dst[x, y] = (round(rr * 255), round(gg * 255), round(bb * 255))
+    else:
+        arr = np.asarray(img, dtype=np.float64) / 255.0
+        factor = 1.0 + contrast / 100.0
+        shift = brightness / 100.0
+        arr = np.clip((arr - 0.5) * factor + 0.5 + shift, 0.0, 1.0)
+        r = arr[..., 0]
+        g = arr[..., 1]
+        b = arr[..., 2]
+        hi = np.maximum(np.maximum(r, g), b)
+        lo = np.minimum(np.minimum(r, g), b)
+        light = (hi + lo) * 0.5
+        span = hi - lo
+        nz = span != 0.0
+        safe_span = np.where(nz, span, 1.0)
+        denom = np.where(light > 0.5, 2.0 - hi - lo, hi + lo)
+        safe_denom = np.where(nz & (denom != 0.0), denom, 1.0)
+        s = np.where(nz, span / safe_denom, 0.0)
+        h_r = ((g - b) / safe_span) % 6.0
+        h_g = (b - r) / safe_span + 2.0
+        h_b = (r - g) / safe_span + 4.0
+        h = np.where(hi == r, h_r, np.where(hi == g, h_g, h_b)) / 6.0
+        h = np.where(nz, h, 0.0)
+        h = (h + hue / 360.0) % 1.0
+        s = np.clip(s * (saturation / 100.0 + 1.0), 0.0, 1.0)
+        q = np.where(light < 0.5, light * (1.0 + s), light + s - light * s)
+        p = 2.0 * light - q
+
+        def hue_to_rgb(t: np.ndarray) -> np.ndarray:
+            t = np.where(t < 0.0, t + 1.0, t)
+            t = np.where(t > 1.0, t - 1.0, t)
+            return np.where(
+                t < 1.0 / 6.0, p + (q - p) * 6.0 * t,
+                np.where(t < 0.5, q,
+                         np.where(t < 2.0 / 3.0, p + (q - p) * (2.0 / 3.0 - t) * 6.0, p)))
+
+        achromatic = s == 0.0
+        rr = np.where(achromatic, light, hue_to_rgb(h + 1.0 / 3.0))
+        gg = np.where(achromatic, light, hue_to_rgb(h))
+        bb = np.where(achromatic, light, hue_to_rgb(h - 1.0 / 3.0))
+        rgb = np.stack((rr, gg, bb), axis=-1)
+        out = Image.fromarray(np.clip(np.rint(rgb * 255.0), 0.0, 255.0).astype(np.uint8), "RGB")
     dest.parent.mkdir(parents=True, exist_ok=True)
     out.save(dest, "PNG")
 

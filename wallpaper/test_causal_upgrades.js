@@ -40,6 +40,8 @@ const context = {
     musicLevel: 0, musicLow: 0, musicMid: 0, musicHigh: 0,
     musicSmoothLevel: 0, musicSmoothLow: 0, musicSmoothMid: 0, musicSmoothHigh: 0,
     musicPulse: 0, musicBeatId: 0, musicLastAudio: 0,
+    musicVoice: 0, musicVoiceConfidence: 0, musicVoiceActive: 0,
+    musicTransient: 0, musicOnsetConfidence: 0, musicBrightness: 0, musicTonal: 0,
     musicBlast: false, musicBlastThreshold: 0.61, musicBlastDrive: 0,
     musicBlastBaseline: 0, musicBlastLastTrigger: 0, musicBlastWarmupUntil: 0,
     musicBlastBase: 0.0,

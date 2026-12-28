@@ -100,14 +100,17 @@ function createJelly() {
             }
         }
         if (impulse <= 1.35) return
+        var holeGauss = [1.0, 0.6065306597126334, 0.36787944117144233]
+        var holeScale = 0.5 * (Math.min(3, impulse) / 3)
         for (var dy2 = -1; dy2 <= 1; ++dy2) {
+            var dy2Sq = dy2 * dy2
             for (var dx2 = -1; dx2 <= 1; ++dx2) {
                 var px2 = xi + dx2, py2 = yi + dy2
                 if (px2 < 1 || px2 > columns || py2 < 1 || py2 > rows) continue
-                var g = Math.exp(-(dx2 * dx2 + dy2 * dy2) / 2)
+                var g = holeGauss[dx2 * dx2 + dy2Sq]
                 var k2 = px2 + py2 * stride
                 if (mask[k2] <= 0.03) continue
-                holes[k2] = Math.min(1, holes[k2] + g * 0.5 * (Math.min(3, impulse) / 3))
+                holes[k2] = Math.min(1, holes[k2] + g * holeScale)
             }
         }
         // Keep the actual glyph and its photo colour in a small local patch,
@@ -162,6 +165,9 @@ function createJelly() {
         out.activeCells.length = 0
         var lattice = { minX: columns + 1, minY: rows + 1, maxX: 0, maxY: 0 }
         if (region) {
+            var dt = DT
+            var kSpring = -60 * dt
+            var kLap = 140 * dt
             var rx0 = Math.max(2, region.minX), rx1 = Math.min(columns - 1, region.maxX)
             var ry0 = Math.max(2, region.minY), ry1 = Math.min(rows - 1, region.maxY)
             for (var j = ry0; j <= ry1; ++j) {
@@ -169,8 +175,8 @@ function createJelly() {
                 for (var i = rx0; i <= rx1; ++i, ++k) {
                     var lx = jx[k - 1] + jx[k + 1] + jx[k - stride] + jx[k + stride] - 4 * jx[k]
                     var ly = jy[k - 1] + jy[k + 1] + jy[k - stride] + jy[k + stride] - 4 * jy[k]
-                    jvx[k] = (jvx[k] + (-60 * jx[k] + 140 * lx) * DT) * 0.90
-                    jvy[k] = (jvy[k] + (-60 * jy[k] + 140 * ly) * DT) * 0.90
+                    jvx[k] = (jvx[k] + kSpring * jx[k] + kLap * lx) * 0.90
+                    jvy[k] = (jvy[k] + kSpring * jy[k] + kLap * ly) * 0.90
                 }
             }
             var x0 = Math.max(1, region.minX), x1 = Math.min(columns, region.maxX)
@@ -178,8 +184,8 @@ function createJelly() {
             for (var j2 = y0; j2 <= y1; ++j2) {
                 var k2 = j2 * stride + x0
                 for (var i2 = x0; i2 <= x1; ++i2, ++k2) {
-                    jx[k2] = Math.max(-5, Math.min(5, jx[k2] + jvx[k2] * DT))
-                    jy[k2] = Math.max(-5, Math.min(5, jy[k2] + jvy[k2] * DT))
+                    jx[k2] = Math.max(-5, Math.min(5, jx[k2] + jvx[k2] * dt))
+                    jy[k2] = Math.max(-5, Math.min(5, jy[k2] + jvy[k2] * dt))
                     if (!out.chunks.length) holes[k2] *= 0.90
                     if (holes[k2] < 0.008) holes[k2] = 0
                     if (Math.abs(jx[k2]) < 0.006 && Math.abs(jy[k2]) < 0.006

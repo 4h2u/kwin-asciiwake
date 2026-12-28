@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const N: usize = 512;
 const BINS: usize = 32;
+#[allow(dead_code)]
 const LOW_END: usize = 8;
 const MID_END: usize = 20;
 const HOP: usize = 512;
@@ -35,33 +36,34 @@ struct Features {
 #[repr(C)] struct SpaData { type_: u32, flags: u32, fd: i64, mapoffset: u32, maxsize: u32, data: *mut c_void, chunk: *mut SpaChunk }
 
 struct FastOnset {
-    buf: [f32; 512],
-    pos: usize,
-    filled: usize,
+    block_energy: [f32; 8],
+    cur_energy: f32,
+    block_idx: usize,
+    filled_blocks: usize,
     prev_energy: f32,
     last_beat: f64,
     since_block: usize,
 }
 impl FastOnset {
     fn new() -> Self {
-        Self { buf: [0.0; 512], pos: 0, filled: 0, prev_energy: 0.0,
-               last_beat: 0.0, since_block: 0 }
+        Self { block_energy: [0.0; 8], cur_energy: 0.0, block_idx: 0,
+               filled_blocks: 0, prev_energy: 0.0, last_beat: 0.0, since_block: 0 }
     }
     fn process(&mut self, samples: &[f32], now: f64) -> bool {
         let frames = samples.len() / 2;
         let mut beat = false;
         for i in 0..frames {
             let x = 0.5 * (samples[2 * i] + samples[2 * i + 1]);
-            self.buf[self.pos] = x;
-            self.pos = (self.pos + 1) % 512;
-            if self.filled < 512 { self.filled += 1; }
+            self.cur_energy += x * x;
             self.since_block += 1;
             if self.since_block >= 64 {
                 self.since_block = 0;
-                if self.filled >= 512 {
-                    let mut e = 0.0f32;
-                    for v in self.buf.iter() { e += v * v; }
-                    e /= 512.0;
+                self.block_energy[self.block_idx] = self.cur_energy;
+                self.cur_energy = 0.0;
+                self.block_idx = (self.block_idx + 1) & 7;
+                if self.filled_blocks < 8 { self.filled_blocks += 1; }
+                if self.filled_blocks >= 8 {
+                    let e = self.block_energy.iter().sum::<f32>() * (1.0 / 512.0);
                     if e > 0.0005 && e > self.prev_energy * 1.5
                         && now - self.last_beat >= 0.24 {
                         beat = true;
@@ -135,8 +137,44 @@ impl Analyze {
             }
         }
     }
+    fn history_median(&self) -> f64 {
+        let len = self.history.len();
+        if len == 0 {
+            return 0.0;
+        }
+        let mut scratch = [0.0f64; 256];
+        let (a, b) = self.history.as_slices();
+        scratch[..a.len()].copy_from_slice(a);
+        scratch[a.len()..a.len() + b.len()].copy_from_slice(b);
+        let slice = &mut scratch[..len];
+        let m = len / 2;
+        slice.select_nth_unstable_by(m, |x, y| x.total_cmp(y));
+        if len % 2 == 1 {
+            slice[m]
+        } else {
+            let left_max = slice[..m].iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            (left_max + slice[m]) * 0.5
+        }
+    }
     fn analyze(&mut self, now: f64) -> ([f32; BINS], bool, Features) {
         let start = self.pos;
+        let first_len = N - start;
+        let mut windowed = [0.0f32; N];
+        for i in 0..first_len {
+            windowed[i] = self.ring[start + i] * self.window[i];
+        }
+        for i in 0..start {
+            windowed[first_len + i] = self.ring[i] * self.window[first_len + i];
+        }
+        let mut s1 = [0.0f32; BINS];
+        let mut s2 = [0.0f32; BINS];
+        for &x in &windowed {
+            for b in 0..BINS {
+                let s0 = x + self.coeff[b] * s1[b] - s2[b];
+                s2[b] = s1[b];
+                s1[b] = s0;
+            }
+        }
         let mut bars = [0.0f32; BINS];
         let mut voice = 0.0f32;
         let mut voice_total = 0.0f32;
@@ -145,18 +183,14 @@ impl Analyze {
         let mut log_sum = 0.0f32;
         let mut flat_count = 0u32;
         let mut peak = 0.0f32;
+        let inv_norm = 1.0 / (N as f32 * 0.25);
         for b in 0..BINS {
             let c = self.coeff[b];
-            let (mut s1, mut s2) = (0.0f32, 0.0f32);
-            for i in 0..N {
-                let x = self.ring[(start + i) % N] * self.window[i];
-                let s0 = x + c * s1 - s2;
-                s2 = s1;
-                s1 = s0;
-            }
-            let mag2 = (s1 * s1 + s2 * s2 - c * s1 * s2).max(0.0);
+            let a = s1[b];
+            let bb = s2[b];
+            let mag2 = (a * a + bb * bb - c * a * bb).max(0.0);
             let mag = mag2.sqrt();
-            let power = mag * mag;
+            let power = mag2;
             total += power;
             centroid += power * (b as f32 + 0.5) / BINS as f32;
             // 335..3409 Hz: the Goertzel bins are logarithmically spaced
@@ -169,7 +203,7 @@ impl Analyze {
                 flat_count += 1;
             }
             // Hann window coherent gain is 0.5, so normalize by N * 0.25.
-            let amp = mag / (N as f32 * 0.25) + 1e-9;
+            let amp = mag * inv_norm + 1e-9;
             let db = 20.0 * amp.log10();
             bars[b] = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
         }
@@ -188,14 +222,7 @@ impl Analyze {
                 if d > 0.0 { flux += d; }
             }
         }
-        let median = if self.history.is_empty() {
-            0.0
-        } else {
-            let mut v: Vec<f64> = self.history.iter().copied().collect();
-            v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-            let m = v.len() / 2;
-            if v.len() % 2 == 1 { v[m] } else { (v[m - 1] + v[m]) * 0.5 }
-        };
+        let median = self.history_median();
         let mut max_bar = 0.0f32;
         for i in 0..MID_END { if bars[i] > max_bar { max_bar = bars[i]; } }
         let beat = now - self.last_beat >= 0.24
@@ -222,14 +249,25 @@ impl Analyze {
         let mut total_energy = 0.0f32;
         let mut crossings = 0u32;
         let mut previous = 0.0f32;
-        for i in 0..N {
-            let idx = (start + i) % N;
+        let mut first = true;
+        for idx in start..N {
             let left = self.ring_l[idx];
             let right = self.ring_r[idx];
             let m = self.ring[idx];
             mid_energy += m * m;
             total_energy += 0.5 * (left * left + right * right);
-            if i > 0 && ((m >= 0.0) != (previous >= 0.0)) { crossings += 1; }
+            if !first && ((m >= 0.0) != (previous >= 0.0)) { crossings += 1; }
+            first = false;
+            previous = m;
+        }
+        for idx in 0..start {
+            let left = self.ring_l[idx];
+            let right = self.ring_r[idx];
+            let m = self.ring[idx];
+            mid_energy += m * m;
+            total_energy += 0.5 * (left * left + right * right);
+            if !first && ((m >= 0.0) != (previous >= 0.0)) { crossings += 1; }
+            first = false;
             previous = m;
         }
         // mid/(mid+side) = mid_energy / total_energy, where total energy is
@@ -275,7 +313,13 @@ impl Shared {
                beat_seq: AtomicU64::new(0), beat_ms: AtomicU64::new(0) }
     }
 }
-struct State { stream: *mut PwStream, analyze: Analyze, fast: FastOnset, shared: Arc<Shared> }
+struct State {
+    stream: *mut PwStream,
+    analyze: Analyze,
+    fast: FastOnset,
+    shared: Arc<Shared>,
+    writer_thread: thread::Thread,
+}
 unsafe impl Send for State {}
 fn epoch_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
@@ -283,11 +327,13 @@ fn epoch_ms() -> u64 {
 fn writer_loop(shared: Arc<Shared>) {
     let mut last_seq = shared.beat_seq.load(Ordering::Acquire);
     let mut last_analog = Instant::now();
+    let analog_interval = Duration::from_millis(21);
     loop {
         let seq = shared.beat_seq.load(Ordering::Acquire);
         let beat = seq != last_seq;
         let now = Instant::now();
-        if beat || now.duration_since(last_analog) >= Duration::from_millis(21) {
+        let elapsed = now.duration_since(last_analog);
+        if beat || elapsed >= analog_interval {
             let mut out = [0u8; 168];
             loop {
                 let before = shared.publish_seq.load(Ordering::Acquire);
@@ -310,8 +356,10 @@ fn writer_loop(shared: Arc<Shared>) {
             let _ = stdout.write_all(&out);
             let _ = stdout.flush();
             if beat { last_seq = seq; } else { last_analog = now; }
+            continue;
         }
-        thread::sleep(Duration::from_millis(1));
+        let remaining = analog_interval.saturating_sub(elapsed);
+        thread::park_timeout(remaining);
     }
 }
 
@@ -377,6 +425,7 @@ unsafe extern "C" fn on_process(d: *mut State) {
             if beat {
                 st.shared.beat_ms.store(epoch_ms(), Ordering::Release);
                 st.shared.beat_seq.fetch_add(1, Ordering::Release);
+                st.writer_thread.unpark();
             }
         }
     }
@@ -401,8 +450,9 @@ fn main() {
         let props = pw_properties_new_string(props.as_ptr());
         let shared = Arc::new(Shared::new());
         let writer_shared = shared.clone();
-        thread::spawn(move || writer_loop(writer_shared));
-        let mut st = State { stream: std::ptr::null_mut(), analyze: Analyze::new(), fast: FastOnset::new(), shared };
+        let writer_handle = thread::spawn(move || writer_loop(writer_shared));
+        let writer_thread = writer_handle.thread().clone();
+        let mut st = State { stream: std::ptr::null_mut(), analyze: Analyze::new(), fast: FastOnset::new(), shared, writer_thread };
         let name = CString::new("aw-rust-probe").unwrap();
         let stream = pw_stream_new_simple(pw_main_loop_get_loop(loop_), name.as_ptr(), props, &EVENTS, &mut st as *mut State as *mut c_void);
         st.stream = stream;
@@ -544,5 +594,92 @@ mod tests {
         assert_eq!(hops.len(), 2, "1024-frame buffer must emit 2 hops");
         assert!(hops[0].mid > 0.95, "first hop mono mid={}", hops[0].mid);
         assert!(hops[1].mid < 0.05, "second hop anti-phase mid={}", hops[1].mid);
+    }
+
+    #[test]
+    fn transposed_goertzel_matches_reference() {
+        let mut analyzer = Analyze::new();
+        let mut samples = vec![0.0f32; N * 2];
+        for i in 0..N {
+            let t = i as f32 / 48000.0;
+            let x = 0.25 * (std::f32::consts::TAU * 120.0 * t).sin()
+                + 0.15 * (std::f32::consts::TAU * 880.0 * t).sin()
+                + 0.10 * (std::f32::consts::TAU * 4200.0 * t).sin();
+            samples[2 * i] = x;
+            samples[2 * i + 1] = x;
+        }
+        // Shift ring pos away from 0 to exercise split-slice wrapping.
+        let _ = analyzer.process(&samples[..200 * 2], 0.5);
+        let start = analyzer.pos;
+        let (bars, _, _) = analyzer.analyze(1.0);
+        let mut ref_bars = [0.0f32; BINS];
+        for b in 0..BINS {
+            let c = analyzer.coeff[b];
+            let (mut s1, mut s2) = (0.0f32, 0.0f32);
+            for i in 0..N {
+                let x = analyzer.ring[(start + i) % N] * analyzer.window[i];
+                let s0 = x + c * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+            let mag2 = (s1 * s1 + s2 * s2 - c * s1 * s2).max(0.0);
+            let amp = mag2.sqrt() / (N as f32 * 0.25) + 1e-9;
+            let raw = ((20.0 * amp.log10() + 60.0) / 60.0).clamp(0.0, 1.0);
+            ref_bars[b] = 0.55 * raw;
+        }
+        for b in 0..BINS {
+            assert!((bars[b] - ref_bars[b]).abs() < 1e-5,
+                    "bin {} got {} ref {}", b, bars[b], ref_bars[b]);
+        }
+    }
+
+    #[test]
+    fn fast_onset_rolling_matches_full_energy() {
+        let mut fast = FastOnset::new();
+        let mut quiet = vec![0.0f32; 512 * 2];
+        for i in 0..512 {
+            let x = 0.01 * (i as f32 * 0.1).sin();
+            quiet[2 * i] = x;
+            quiet[2 * i + 1] = x;
+        }
+        assert!(!fast.process(&quiet, 0.0));
+        let mut kick = vec![0.0f32; 256 * 2];
+        for i in 0..256 {
+            let x = 0.4 * (i as f32 * 0.2).sin();
+            kick[2 * i] = x;
+            kick[2 * i + 1] = x;
+        }
+        assert!(fast.process(&kick, 1.0), "rolling FastOnset must fire on sudden energy jump");
+        // Verify exact block energy matches sum(x^2)/512 of last 512 frames.
+        let mut tail = vec![0.0f32; 512];
+        for i in 0..256 { tail[i] = 0.5 * (quiet[512 + 2 * i] + quiet[512 + 2 * i + 1]); }
+        for i in 0..256 { tail[256 + i] = 0.5 * (kick[2 * i] + kick[2 * i + 1]); }
+        let expected = tail.iter().map(|v| v * v).sum::<f32>() / 512.0;
+        assert!((fast.prev_energy - expected).abs() < 1e-6,
+                "rolling energy {} != {}", fast.prev_energy, expected);
+    }
+
+    #[test]
+    fn history_median_matches_sort_odd_even_and_wrapped() {
+        let mut analyzer = Analyze::new();
+        assert_eq!(analyzer.history_median(), 0.0);
+        for len in [1usize, 2, 3, 4, 7, 16, 255, 256] {
+            analyzer.history.clear();
+            for i in 0..len {
+                let v = ((i * 73 + 19) % 257) as f64 / 100.0;
+                analyzer.history.push_back(v);
+            }
+            // Force deque wrap-around for larger lengths.
+            if len >= 16 {
+                analyzer.history.pop_front();
+                analyzer.history.push_back(1.23);
+            }
+            let mut sorted: Vec<f64> = analyzer.history.iter().copied().collect();
+            sorted.sort_by(|a, b| a.total_cmp(b));
+            let m = sorted.len() / 2;
+            let expected = if sorted.len() % 2 == 1 { sorted[m] } else { (sorted[m - 1] + sorted[m]) * 0.5 };
+            assert!((analyzer.history_median() - expected).abs() < 1e-12,
+                    "len {} got {} expected {}", len, analyzer.history_median(), expected);
+        }
     }
 }

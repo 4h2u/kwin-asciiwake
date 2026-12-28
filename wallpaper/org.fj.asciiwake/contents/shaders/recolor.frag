@@ -274,9 +274,11 @@ vec3 edgeFireColor(float heat) {
     return mix(c, musicBlastFlameColor3.rgb, 0.25 * heat * heat);
 }
 vec3 graded(vec3 c) {
-    c = (c - 0.5) * (1.0 + contrast / 100.0) + 0.5 + brightness / 100.0;
+    if (contrast == 0.0 && brightness == 0.0 && saturation == 0.0 && gradeHue == 0.0)
+        return clamp(c, 0.0, 1.0);
+    c = (c - 0.5) * (1.0 + contrast * 0.01) + 0.5 + brightness * 0.01;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(vec3(l), c, 1.0 + saturation / 100.0);
+    c = mix(vec3(l), c, 1.0 + saturation * 0.01);
     if (gradeHue != 0.0)
         c = hueRotate(c);
     return clamp(c, 0.0, 1.0);
@@ -337,13 +339,13 @@ float figureDistance(vec2 cellIndex) {
 // Figure-edge fire: tongues extend from black cells near the bright figure
 // contour into the black (or dark dress) interior; the gradient setting
 // controls how far they reach. No beat; no loop at the caller.
-float edgeFire(vec2 cellIndex) {
+float edgeFire(vec2 cellIndex, float centerLuma) {
     if (musicBlastEnabled < 0.5 || musicActive < 0.5)
         return 0.0;
     float drive = clamp(audioBlast, 0.0, 1.0);
     if (drive <= 0.0)
         return 0.0;
-    float c = fireLuma(cellIndex);
+    float c = centerLuma >= 0.0 ? centerLuma : fireLuma(cellIndex);
     float black = 1.0 - smoothstep(0.02, 0.12, c);
     if (black <= 0.0)
         return 0.0;
@@ -500,19 +502,29 @@ vec2 musicOffset(vec2 cell) {
         // High+Brightness add tip shimmer, and Pulse+Transient fire an outward ring.
         vec2 tangent = vec2(-outDir.y, outDir.x);
         vec2 radial = cell - vec2(cx, cy);
-        float theta = atan(radial.y, radial.x);
+        float rlen2 = dot(radial, radial);
+        vec2 rdir = rlen2 < 0.000001
+            ? vec2(1.0, 0.0)
+            : (audioOrigin >= 5.5 ? outDir : radial * inversesqrt(rlen2));
+        float c2 = rdir.x * rdir.x - rdir.y * rdir.y;
+        float s2 = 2.0 * rdir.x * rdir.y;
+        float c6 = c2 * (4.0 * c2 * c2 - 3.0);
+        float s6 = s2 * (3.0 - 4.0 * s2 * s2);
         float mid = clamp(audioMid, 0.0, 1.0);
         float high = clamp(audioHigh, 0.0, 1.0);
         float bright = clamp(audioBrightness, 0.0, 1.0);
         float burst = clamp(max(pulse, audioTransient), 0.0, 1.0);
-        float petals = 6.0;
         float spin = audioTime * (1.2 + 2.4 * mid);
-        float lobe = 0.5 + 0.5 * fastCos(theta * petals + spin);
+        float cs = fastCos(spin);
+        float ss = fastSin(spin);
+        float cos6 = c6 * cs - s6 * ss;
+        float sin6 = s6 * cs + c6 * ss;
+        float lobe = 0.5 + 0.5 * cos6;
         float maxSpan = max(12.0, max(grid.x, grid.y) * 0.55);
         float ringPos = fract(audioTime * 1.15) * maxSpan;
         float crest = fastExpNeg(abs(dist - ringPos) * 0.45) * burst;
         float radialPush = (0.35 + 0.65 * low) * (0.45 + 0.55 * lobe) + 0.85 * crest;
-        float petalSpin = (0.25 + 0.65 * mid) * fastSin(theta * petals + spin);
+        float petalSpin = (0.25 + 0.65 * mid) * sin6;
         float tipSpark = (0.12 * high + 0.10 * bright) * lobe * fastSin(phase * 1.9 + h * 6.283185);
         vec2 bloomOffset = (outDir * (radialPush + tipSpark) + tangent * petalSpin) * amp;
         return clamp(bloomOffset, vec2(-1.0), vec2(1.0)) * max(displaceScale, 0.001);
@@ -522,8 +534,14 @@ vec2 musicOffset(vec2 cell) {
         // controls only amplitude, so no separator line is introduced.
         vec2 block = floor(cell / max(musicMosaicSize, 2.0));
         float blockHash = mod(block.x * 37.0 + block.y * 91.0 + 17.0, 1000.0) / 1000.0;
-        float angle = floor(blockHash * 8.0) * 0.7853981634;
-        vec2 direction = vec2(fastCos(angle), fastSin(angle));
+        const vec2 mosaicDirs[8] = vec2[8](
+            vec2(1.0, 0.0), vec2(0.70710678, 0.70710678),
+            vec2(0.0, 1.0), vec2(-0.70710678, 0.70710678),
+            vec2(-1.0, 0.0), vec2(-0.70710678, -0.70710678),
+            vec2(0.0, -1.0), vec2(0.70710678, -0.70710678)
+        );
+        int dirIdx = clamp(int(floor(blockHash * 8.0)), 0, 7);
+        vec2 direction = mosaicDirs[dirIdx];
         float pulseShape = 0.85 + 0.15 * fastSin(phase);
         return clamp(direction * amp * pulseShape, vec2(-1.0), vec2(1.0))
                * max(displaceScale, 0.001);
@@ -571,8 +589,10 @@ float cellHole(vec2 src) {
     return clamp((0.5 - b) * 2.0, 0.0, 1.0);
 }
 void main() {
+    vec2 invGrid = 1.0 / grid;
+    float scaleSafe = max(displaceScale, 0.001);
     vec2 cellIndex = floor(qt_TexCoord0 * grid);
-    vec2 cell = (cellIndex + 0.5) / grid;
+    vec2 cell = (cellIndex + 0.5) * invGrid;
     vec2 localCoord = qt_TexCoord0 * grid - cellIndex;
     vec4 video = vec4(0.0);
     vec3 gradedVideo = vec3(0.0);
@@ -592,7 +612,7 @@ void main() {
     bool idleBlack = lineArt < 0.5 && searchRadius < 0.5
         && (occupancyActive
             ? texture(occupancyTexture, cell).r <= 0.001
-            : dot(gradedVideo, vec3(0.299, 0.587, 0.114)) <= 0.0001);
+            : luma <= 0.0001);
     if (atlasMode > 0.5 && !idleBlack && tileCanReach(cellIndex)) {
         vec2 pix = qt_TexCoord0 * grid;
         vec2 home = floor(pix);
@@ -603,6 +623,45 @@ void main() {
         // Idle uses only the home cell. Active pointer effects keep ±3;
         // Fluid retains its existing ±2 hole search.
         int radius = int(searchRadius + 0.5);
+        if (canvasDisplacementActive < 0.5 && radius > 0) {
+            if (musicActive < 0.5) {
+                radius = 0;
+            } else {
+                float mLevel = clamp(motionLevel, 0.0, 1.0);
+                float mLow = clamp(motionLow, 0.0, 1.0);
+                float mPulse = clamp(motionPulse, 0.0, 1.0);
+                bool repel = musicMode > 0.5;
+                float power = clamp(musicVibrationStrength, 0.2, 2.5);
+                float intensity = (repel
+                    ? 0.035 + 0.22 * mLevel + 0.30 * mLow + 0.65 * mPulse
+                    : 0.06 + 0.26 * mLevel + 0.34 * mLow + 0.38 * mPulse) * power;
+                if ((mLevel <= 0.005 && mLow <= 0.005 && mPulse <= 0.01) || intensity < 0.012) {
+                    radius = 0;
+                } else {
+                    float falloff = max(8.0, max(grid.x, grid.y) * (repel ? 0.24 : 0.28));
+                    if (musicMode > 0.5 && musicMode < 1.5)
+                        falloff *= musicRepelFalloff;
+                    float homeDist = musicDistance(home);
+                    float maxDelta = audioOrigin < 4.5
+                        ? float(radius)
+                        : (audioOrigin < 5.5
+                            ? float(radius) * max(grid.x, grid.y)
+                              * (1.0 / max(grid.x - 1.0, 1.0) + 1.0 / max(grid.y - 1.0, 1.0))
+                            : 1.41421356 * float(radius));
+                    float maxAtten = fastExpNeg(max(0.0, homeDist - maxDelta) / falloff);
+                    if (maxAtten < 0.015) {
+                        radius = 0;
+                    } else {
+                        float modeGain = musicMode > 6.5 ? 3.0
+                            : (musicMode > 2.5 && musicMode < 3.5 ? max(1.1, 1.0 + 0.18 * abs(musicSwirlRadial))
+                            : (musicMode > 0.5 && musicMode < 1.5 ? max(1.02, 1.0 + 0.06 * abs(musicRepelSway))
+                            : 1.0));
+                        float maxReach = min(1.0, intensity * maxAtten * modeGain) * scaleSafe;
+                        radius = maxReach <= 0.0 ? 0 : min(radius, int(ceil(maxReach + 0.0001)));
+                    }
+                }
+            }
+        }
         for (int j = -radius; j <= radius; ++j) {
             for (int i = -radius; i <= radius; ++i) {
                 if (holeMode > 0.5 && (i < -2 || i > 2 || j < -2 || j > 2))
@@ -610,19 +669,27 @@ void main() {
                 vec2 src = home + vec2(float(i), float(j));
                 if (src.x < 0.0 || src.y < 0.0 || src.x >= grid.x || src.y >= grid.y)
                     continue;
-                float hole = holeMode > 0.5 ? cellHole(src) : 0.0;
-                if (hole > 0.985)
-                    continue;
+                vec2 srcUv = (src + 0.5) * invGrid;
+                float hole = 0.0;
+                vec2 pointer = vec2(0.0);
+                if (canvasDisplacementActive > 0.5) {
+                    vec4 dtex = texture(displaceTexture, srcUv);
+                    if (holeMode > 0.5) {
+                        hole = dtex.b >= 0.5 ? 0.0 : clamp((0.5 - dtex.b) * 2.0, 0.0, 1.0);
+                        if (hole > 0.985)
+                            continue;
+                    }
+                    pointer = dtex.b < 0.1 ? vec2(0.0) : (dtex.rg - 0.5) * (2.0 * scaleSafe);
+                }
                 // Check pointer/music offset and local cell bounds before
                 // sampling videoTexture or running graded(). Moved cells still
                 // accumulate halo glow across the search radius, and never hit
                 // the black+no-pointer cull because dot(pointer, pointer) > 0.01.
-                vec2 pointer = pointerOffset(src);
                 bool moved = holeMode < 0.5 && effectHue >= 0.0
                              && canvasDisplacementActive > 0.5
                              && dot(pointer, pointer) > 0.01;
                 if (moved)
-                    glow += exp(-0.45 * float(i * i + j * j));
+                    glow += fastExpNeg(0.45 * float(i * i + j * j));
                 vec2 off = cellOffset(src, pointer);
                 vec2 local = pix - src - off;
                 if (local.x < 0.0 || local.y < 0.0 || local.x >= 1.0 || local.y >= 1.0)
@@ -631,7 +698,7 @@ void main() {
                 // color. Reuse already-sampled home video/gradedVideo for (0,0).
                 bool isHome = (i == 0 && j == 0);
                 vec4 sourceColor = lineArt < 0.5
-                    ? (isHome ? video : texture(videoTexture, (src + 0.5) / grid))
+                    ? (isHome ? video : texture(videoTexture, srcUv))
                     : vec4(0.0);
                 bool black = occupancyActive && sourceColor.a <= 0.001;
                 vec3 col = vec3(0.0);
@@ -677,7 +744,6 @@ void main() {
         }
         coverage = best;
         inkColor = bestColor;
-        luma = dot(bestColor, vec3(0.299, 0.587, 0.114));
         if (effectHue >= 0.0)
             halo = neon * min(glow, 2.0) * 0.30;
     }
@@ -710,13 +776,13 @@ void main() {
         // source-colour bloom would break the flat line-art palette.
         float edge = step(0.5, coverage);
         vec3 edgeColor = lineEdge.rgb;
-        if (colorActive) {
+        if (colorActive && edge > 0.5) {
             float strength = musicStrength(cellIndex);
             edgeColor = clamp(edgeColor + musicColorAt(cellIndex) * strength, 0.0, 1.0);
         }
         vec3 lineResult = mix(lineBackground.rgb, edgeColor, edge);
         if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
-            float fire = edgeFire(cellIndex);
+            float fire = edgeFire(cellIndex, -1.0);
             if (fire > 0.004) {
                 float fireGlyph = atlasInkRandom(
                     localCoord, clamp(0.12 + fire * 0.90, 0.0, 1.0), cellIndex);
@@ -740,23 +806,25 @@ void main() {
         ascii = clamp(ascii, 0.0, 1.0);
     }
     if (colorActive) {
-        vec3 mc = musicColorAt(cellIndex);
-        // Music colors and flames are effects, not image content. Keep them
-        // colored while the source image/ASCII remains weighted monochrome.
         float asciiLuma = dot(ascii, vec3(0.299, 0.587, 0.114));
-        float inkMask = step(0.004, asciiLuma);
-        float strength = musicStrength(cellIndex);
-        // Additive colour: keep the existing photo/ink colour and add the
-        // music light on top. Black background cells stay black. After the
-        // old magenta test was removed this needs enough presence to stay
-        // visible against a tinted base without replacing that base colour.
-        ascii = clamp(ascii + mc * strength * (1.00 + 0.45 * asciiLuma) * inkMask,
-                      0.0, 1.0);
+        if (asciiLuma >= 0.004) {
+            vec3 mc = musicColorAt(cellIndex);
+            // Music colors and flames are effects, not image content. Keep them
+            // colored while the source image/ASCII remains weighted monochrome.
+            float inkMask = step(0.004, asciiLuma);
+            float strength = musicStrength(cellIndex);
+            // Additive colour: keep the existing photo/ink colour and add the
+            // music light on top. Black background cells stay black. After the
+            // old magenta test was removed this needs enough presence to stay
+            // visible against a tinted base without replacing that base colour.
+            ascii = clamp(ascii + mc * strength * (1.00 + 0.45 * asciiLuma) * inkMask,
+                          0.0, 1.0);
+        }
     }
     if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
         // Glyph flames burn on black cells near the figure contour; the glyph
         // mask supplies the flame detail instead of filled pixel blocks.
-        float fire = edgeFire(cellIndex);
+        float fire = edgeFire(cellIndex, dot(video.rgb, vec3(0.299, 0.587, 0.114)));
         if (fire > 0.004) {
             float fireGlyph = atlasInkRandom(
                 localCoord, clamp(0.12 + fire * 0.90, 0.0, 1.0), cellIndex);

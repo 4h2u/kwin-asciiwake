@@ -150,6 +150,8 @@ Item {
     // Battery rate 0 and fullscreen pause stop the ticker; stale uniforms must
     // not keep the home cell vibrating.
     readonly property bool musicMotionActive: musicDisplacementActive
+    readonly property bool videoMusicActive: videoMode && !overlayOnly && musicMotionActive
+    readonly property bool stillMusicActive: !videoMode && !overlayOnly && musicMotionActive
     function musicSearchRadius(levelValue, lowValue, pulseValue, powerValue, modeValue, sensitivityValue) {
         var sens = Math.max(0.25, Math.min(3.0, Number(sensitivityValue) || 1.0))
         var level = Math.max(0, Math.min(1, (Number(levelValue) || 0) * sens))
@@ -417,7 +419,7 @@ Item {
         jellySolver.update()
         fluidActive = jellySolver.activeCells.length > 0 || jellySolver.chunks.length > 0
         videoDisplace.requestPaint()
-        if (!fluidActive) {
+        if (!fluidActive || (!overlayOnly && !jellySolver.chunks.length)) {
             fluidOverlay.visible = false
             return
         }
@@ -806,13 +808,27 @@ Item {
             nextBlastLevel = Math.max(
                 nextBlastLevel, voiceLevel * Math.min(1, voiceConfidence * 1.5))
         }
-        musicVoice = isFinite(Number(audio.voice)) ? Math.max(0, Math.min(1, Number(audio.voice))) : 0
-        musicVoiceConfidence = isFinite(voiceConfidence) ? Math.max(0, Math.min(1, voiceConfidence)) : 0
-        musicVoiceActive = audio.voiceActive === true ? 1 : 0
-        musicTransient = isFinite(Number(audio.transient)) ? Math.max(0, Math.min(1, Number(audio.transient))) : 0
-        musicOnsetConfidence = isFinite(Number(audio.onsetConfidence)) ? Math.max(0, Math.min(1, Number(audio.onsetConfidence))) : 0
-        musicBrightness = isFinite(Number(audio.brightness)) ? Math.max(0, Math.min(1, Number(audio.brightness))) : 0
-        musicTonal = isFinite(Number(audio.tonal)) ? Math.max(0, Math.min(1, Number(audio.tonal))) : 0
+        var nextVoice = isFinite(Number(audio.voice)) ? Math.max(0, Math.min(1, Number(audio.voice))) : 0
+        var nextVoiceConf = isFinite(voiceConfidence) ? Math.max(0, Math.min(1, voiceConfidence)) : 0
+        var nextVoiceActive = audio.voiceActive === true ? 1 : 0
+        var nextTransient = isFinite(Number(audio.transient)) ? Math.max(0, Math.min(1, Number(audio.transient))) : 0
+        var nextOnsetConf = isFinite(Number(audio.onsetConfidence)) ? Math.max(0, Math.min(1, Number(audio.onsetConfidence))) : 0
+        var nextBrightness = isFinite(Number(audio.brightness)) ? Math.max(0, Math.min(1, Number(audio.brightness))) : 0
+        var nextTonal = isFinite(Number(audio.tonal)) ? Math.max(0, Math.min(1, Number(audio.tonal))) : 0
+        if (Math.abs(nextVoice - (musicVoice || 0)) > 1 / 255 || (nextVoice === 0 && musicVoice !== 0))
+            musicVoice = nextVoice
+        if (Math.abs(nextVoiceConf - (musicVoiceConfidence || 0)) > 1 / 255 || (nextVoiceConf === 0 && musicVoiceConfidence !== 0))
+            musicVoiceConfidence = nextVoiceConf
+        if (musicVoiceActive !== nextVoiceActive)
+            musicVoiceActive = nextVoiceActive
+        if (Math.abs(nextTransient - (musicTransient || 0)) > 1 / 255 || (nextTransient === 0 && musicTransient !== 0))
+            musicTransient = nextTransient
+        if (Math.abs(nextOnsetConf - (musicOnsetConfidence || 0)) > 1 / 255 || (nextOnsetConf === 0 && musicOnsetConfidence !== 0))
+            musicOnsetConfidence = nextOnsetConf
+        if (Math.abs(nextBrightness - (musicBrightness || 0)) > 1 / 255 || (nextBrightness === 0 && musicBrightness !== 0))
+            musicBrightness = nextBrightness
+        if (Math.abs(nextTonal - (musicTonal || 0)) > 1 / 255 || (nextTonal === 0 && musicTonal !== 0))
+            musicTonal = nextTonal
         var low = Number(audio.low)
         var nextLow = isFinite(low) ? Math.max(0, Math.min(1, low)) : 0
         var mid = Number(audio.mid)
@@ -881,7 +897,7 @@ Item {
         if (audio.pulse === true || (beat > 0 && beat !== musicBeatId)) {
             musicBeatId = beat
             musicPulse = (audio.voiceNative === true && audio.onsetConfidence !== undefined)
-                ? Math.max(0.35, musicOnsetConfidence) : 1.0
+                ? Math.max(0.35, nextOnsetConf) : 1.0
             musicLastFrame = 0
         }
         // Shader uniforms repaint music without a Canvas texture upload.
@@ -934,13 +950,39 @@ Item {
         var R = radius
         if (!(R >= 6 && R <= 48))
             R = 16
-        var now = Date.now()
         var damp = Math.pow(0.84, step)
-        var pushing = hasPointer && (now - lastInput < 160)
+        var pushing = hasPointer && (nowMs - lastInput < 160)
         var gx = contentX
         var gy = contentY
         var gcw = cw
         var gch = ch
+        var spring = 0.085
+        var cap = 8 * fit
+        if (mouseMode === 1) {
+            spring = 0.015
+            cap = 40 * fit
+        } else if (mouseMode === 2) {
+            spring = 0.04
+            cap = 16 * fit
+        } else if (mouseMode === 3) {
+            spring = 0.02
+            cap = 30 * fit
+        }
+        if (mouseMode === 4)
+            cap = 14 * fit * glitchPower()
+        else if (mouseMode === 6)
+            cap = 14 * fit
+        else if (mouseMode === 5)
+            cap = 36 * fit
+        var cap2 = cap * cap
+        var glitch = mouseMode === 4 ? glitchPower() : 0
+        var cycle = mouseMode === 6 ? 50 / scramblePower() : 1
+        var ramp = root.glyphRamp
+        var farDist = R + 40 * fit
+        var invWaveLen = 1 / Math.max(8, 12 * fit)
+        var ringRadius = mouseMode === 5 ? (nowMs / 7) % (R + 24 * fit) : 0
+        var ringBand = 8 * fit
+        var springStep = -spring * step
 
         var ids = bodyIds
         for (var slot = ids.length - 1; slot >= 0; --slot) {
@@ -951,29 +993,10 @@ Item {
             var py = gy + row * gch + gch / 2
             var hit = hasPointer ? nearest(px, py, x0, y0, x1, y1, nearestResult) : null
             var d = hasPointer ? hit[2] : 1e9
-            var spring = 0.085
-            var cap = 8 * fit
-            if (mouseMode === 1) {
-                spring = 0.015
-                cap = 40 * fit
-            } else if (mouseMode === 2) {
-                spring = 0.04
-                cap = 16 * fit
-            } else if (mouseMode === 3) {
-                spring = 0.02
-                cap = 30 * fit
-            }
-            if (mouseMode === 4)
-                cap = 14 * fit * glitchPower()
-            else if (mouseMode === 6)
-                cap = 14 * fit
-            else if (mouseMode === 5)
-                cap = 36 * fit
             if (d < R && d > 0.001 && pushing) {
                 var nx = hit[0] / d
                 var ny = hit[1] / d
                 var force = 1.4 * fit * step * (1 - d / R)
-                var ramp = root.glyphRamp
                 if (mouseMode === 1) {
                     var pull = 3.6 * fit * step
                     body.vx[i2] -= nx * pull
@@ -981,7 +1004,7 @@ Item {
                     body.ch[i2] = ""
                 } else if (mouseMode === 2) {
                     var amp = 14 * fit * (1 - d / R)
-                    var wave = Math.sin(nowMs / 160 - d / Math.max(8, 12 * fit))
+                    var wave = Math.sin(nowMs / 160 - d * invWaveLen)
                     body.x[i2] = nx * amp * wave
                     body.y[i2] = ny * amp * wave
                     body.vx[i2] = 0
@@ -995,15 +1018,13 @@ Item {
                     body.vy[i2] -= ny * 0.6 * fit * step
                     body.ch[i2] = ""
                 } else if (mouseMode === 4) {
-                    var glitch = glitchPower()
                     body.x[i2] = (Math.random() * 2 - 1) * 12 * fit * glitch
                     body.y[i2] = (Math.random() * 2 - 1) * 4 * fit * glitch
                     body.vx[i2] = 0
                     body.vy[i2] = 0
                     body.ch[i2] = ramp.charAt((Math.random() * ramp.length) | 0)
                 } else if (mouseMode === 5) {
-                    var ring = (nowMs / 7) % (R + 24 * fit)
-                    if (Math.abs(d - ring) < 8 * fit) {
+                    if (Math.abs(d - ringRadius) < ringBand) {
                         body.vx[i2] += nx * 7 * fit
                         body.vy[i2] += ny * 7 * fit
                     }
@@ -1013,7 +1034,6 @@ Item {
                     body.y[i2] = 0
                     body.vx[i2] = 0
                     body.vy[i2] = 0
-                    var cycle = 50 / scramblePower()
                     body.ch[i2] = ramp.charAt(((nowMs / cycle + i2) | 0) % ramp.length)
                 } else if (mouseMode !== 7) {
                     body.vx[i2] += nx * force
@@ -1022,23 +1042,28 @@ Item {
                 }
             }
             if (mouseMode !== 2 && mouseMode !== 4 && mouseMode !== 6) {
-                body.vx[i2] += -spring * step * body.x[i2]
-                body.vy[i2] += -spring * step * body.y[i2]
+                body.vx[i2] += springStep * body.x[i2]
+                body.vy[i2] += springStep * body.y[i2]
                 body.vx[i2] *= damp
                 body.vy[i2] *= damp
                 body.x[i2] += body.vx[i2]
                 body.y[i2] += body.vy[i2]
             }
-            var off = Math.sqrt(body.x[i2] * body.x[i2] + body.y[i2] * body.y[i2])
-            if (off > cap) {
-                body.x[i2] *= cap / off
-                body.y[i2] *= cap / off
+            var bx = body.x[i2]
+            var by = body.y[i2]
+            var off2 = bx * bx + by * by
+            if (off2 > cap2) {
+                var off = Math.sqrt(off2)
+                var invOff = cap / off
+                body.x[i2] = bx * invOff
+                body.y[i2] = by * invOff
                 body.vx[i2] *= 0.5
                 body.vy[i2] *= 0.5
+                off2 = cap2
             }
-            var far = d > R + 40 * fit
+            var far = d > farDist
             var crowded = live >= activePool && d > R
-            if ((far && off < 0.35 && Math.abs(body.vx[i2]) + Math.abs(body.vy[i2]) < 0.35)
+            if ((far && off2 < 0.1225 && Math.abs(body.vx[i2]) + Math.abs(body.vy[i2]) < 0.35)
                     || (crowded && d > R + 8)) {
                 bodies.removeSlot(slot)
                 live = bodies.live
@@ -1144,6 +1169,12 @@ Item {
         var r0 = Math.max(0, Math.floor((minY - bgy) / bgch))
         var r1 = Math.min(rows - 1, Math.floor((maxY - bgy) / bgch))
         var kicked = 0
+        var minR = Math.max(1, burstR - band)
+        var maxR = burstR + band
+        var minR2 = minR * minR
+        var maxR2 = maxR * maxR
+        var invLimit = 1 / Math.max(1, burstLimit)
+        var burstScale = fit * (1 + burstR * invLimit)
         for (var r = r0; r <= r1; ++r) {
             for (var c = c0; c <= c1; ++c) {
                 if (kicked > 260 || live >= activePool + 260)
@@ -1152,21 +1183,23 @@ Item {
                 var cy = bgy + r * bgch + bgch / 2
                 var dx = cx - burstX
                 var dy = cy - burstY
-                var dist = Math.sqrt(dx * dx + dy * dy)
-                if (Math.abs(dist - burstR) > band || dist < 1)
+                var dist2 = dx * dx + dy * dy
+                if (dist2 < minR2 || dist2 > maxR2)
                     continue
                 if (!cellAllowed(cx, cy))
                     continue
+                var dist = Math.sqrt(dist2)
                 var i = r * columns + c
                 if (!bodies.has(i)) {
                     bodies.put(i)
                     bodies.burst[i] = 1
                     live = bodies.live
                 }
-                var nx = dx / dist
-                var ny = dy / dist
-                var away = 1 - Math.min(1, dist / Math.max(1, burstLimit))
-                var impulse = (16 + 12 * away) * fit * (1 + burstR / Math.max(1, burstLimit))
+                var invDist = 1 / dist
+                var nx = dx * invDist
+                var ny = dy * invDist
+                var away = 1 - Math.min(1, dist * invLimit)
+                var impulse = (16 + 12 * away) * burstScale
                 bodies.vx[i] += nx * impulse
                 bodies.vy[i] += ny * impulse
                 if (mouseMode === 7 && waveLive < waveCap - 128)
@@ -1243,9 +1276,12 @@ Item {
             var releaseRate = 0.6 + (1.0 - smoothValue) * 2.5
             // Faster beat release keeps pulses visible without letting fast
             // bass hits hold the Repel effect permanently high.
-            root.musicPulse *= Math.exp(-dt * (smoothOn ? releaseRate : 7.5))
-            root.musicBlastDrive *= Math.exp(-dt * 2.5)
-            root.musicTransient *= Math.exp(-dt * 6.0)
+            if (root.musicPulse > 0)
+                root.musicPulse *= Math.exp(-dt * (smoothOn ? releaseRate : 7.5))
+            if (root.musicBlastDrive > 0)
+                root.musicBlastDrive *= Math.exp(-dt * 2.5)
+            if (root.musicTransient > 0)
+                root.musicTransient *= Math.exp(-dt * 6.0)
             if (root.musicLastAudio > 0 && now - root.musicLastAudio > 250) {
                 if (smoothOn) {
                     var decay = Math.exp(-dt * releaseRate)
@@ -1362,6 +1398,7 @@ Item {
                 return
             if (root.mouseMode === 8) {
                 root.paintFluidDisplacement(ctx)
+                videoDisplaceTex.scheduleUpdate()
                 return
             }
             var scale = 3.0
@@ -1443,20 +1480,20 @@ Item {
         rows: root.rows
         fitMode: root.fitMode
         effectHue: root.effectHue
-        audioLevel: root.musicMotionActive ? root.musicLevel : 0
-        audioLow: root.musicMotionActive ? root.musicLow : 0
-        audioMid: root.musicMotionActive ? root.musicMid : 0
-        audioHigh: root.musicMotionActive ? root.musicHigh : 0
-        audioPulse: root.musicMotionActive ? root.musicPulse : 0
-        audioVoiceActive: root.musicMotionActive ? root.musicVoiceActive : 0
-        audioTransient: root.musicMotionActive ? root.musicTransient : 0
-        audioBrightness: root.musicMotionActive ? root.musicBrightness : 0
-        audioTonal: root.musicMotionActive ? root.musicTonal : 0
-        audioTime: root.musicMotionActive ? root.musicAge : 0
+        audioLevel: root.videoMusicActive ? root.musicLevel : 0
+        audioLow: root.videoMusicActive ? root.musicLow : 0
+        audioMid: root.videoMusicActive ? root.musicMid : 0
+        audioHigh: root.videoMusicActive ? root.musicHigh : 0
+        audioPulse: root.videoMusicActive ? root.musicPulse : 0
+        audioVoiceActive: root.videoMusicActive ? root.musicVoiceActive : 0
+        audioTransient: root.videoMusicActive ? root.musicTransient : 0
+        audioBrightness: root.videoMusicActive ? root.musicBrightness : 0
+        audioTonal: root.videoMusicActive ? root.musicTonal : 0
+        audioTime: root.videoMusicActive ? root.musicAge : 0
         audioOrigin: root.musicOrigin
         musicMode: root.musicMode
         musicActive: root.musicMotionActive
-        musicColorMode: root.musicReactive && root.musicMotionActive ? root.musicColorMode : 0
+        musicColorMode: root.musicReactive && root.videoMusicActive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicColorSensitivity: root.musicColorSensitivity
         musicColorStrength: root.musicColorStrength
@@ -1481,9 +1518,9 @@ Item {
         musicWaveSpeed: root.musicWaveSpeed
         musicWaveSpacing: root.musicWaveSpacing
         musicMosaicSize: root.musicMosaicSize
-        motionLevel: root.musicMotionActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
-        motionLow: root.musicMotionActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
-        motionPulse: root.musicMotionActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
+        motionLevel: root.videoMusicActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
+        motionLow: root.videoMusicActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
+        motionPulse: root.videoMusicActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
         musicColor1: root.musicColor1
         musicColor2: root.musicColor2
         musicColor3: root.musicColor3
@@ -1498,7 +1535,7 @@ Item {
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
         canvasDisplacementActive: root.canvasDisplacementActive
-        searchRadius: root.searchRadius
+        searchRadius: root.videoMode && !root.overlayOnly ? root.searchRadius : 0
         occupancyEnabled: false
     }
 
@@ -1532,20 +1569,20 @@ Item {
         // Static image only. Video keeps tintHue at -1; the dialog writes
         // ImageTint on Apply, and this binding is what the shader samples.
         tintHue: root.imageTintHue
-        audioLevel: root.musicMotionActive ? root.musicLevel : 0
-        audioLow: root.musicMotionActive ? root.musicLow : 0
-        audioMid: root.musicMotionActive ? root.musicMid : 0
-        audioHigh: root.musicMotionActive ? root.musicHigh : 0
-        audioPulse: root.musicMotionActive ? root.musicPulse : 0
-        audioVoiceActive: root.musicMotionActive ? root.musicVoiceActive : 0
-        audioTransient: root.musicMotionActive ? root.musicTransient : 0
-        audioBrightness: root.musicMotionActive ? root.musicBrightness : 0
-        audioTonal: root.musicMotionActive ? root.musicTonal : 0
-        audioTime: root.musicMotionActive ? root.musicAge : 0
+        audioLevel: root.stillMusicActive ? root.musicLevel : 0
+        audioLow: root.stillMusicActive ? root.musicLow : 0
+        audioMid: root.stillMusicActive ? root.musicMid : 0
+        audioHigh: root.stillMusicActive ? root.musicHigh : 0
+        audioPulse: root.stillMusicActive ? root.musicPulse : 0
+        audioVoiceActive: root.stillMusicActive ? root.musicVoiceActive : 0
+        audioTransient: root.stillMusicActive ? root.musicTransient : 0
+        audioBrightness: root.stillMusicActive ? root.musicBrightness : 0
+        audioTonal: root.stillMusicActive ? root.musicTonal : 0
+        audioTime: root.stillMusicActive ? root.musicAge : 0
         audioOrigin: root.musicOrigin
         musicMode: root.musicMode
         musicActive: root.musicMotionActive
-        musicColorMode: root.musicReactive && root.musicMotionActive ? root.musicColorMode : 0
+        musicColorMode: root.musicReactive && root.stillMusicActive ? root.musicColorMode : 0
         musicGradient: root.musicGradient
         musicColorSensitivity: root.musicColorSensitivity
         musicColorStrength: root.musicColorStrength
@@ -1570,9 +1607,9 @@ Item {
         musicWaveSpeed: root.musicWaveSpeed
         musicWaveSpacing: root.musicWaveSpacing
         musicMosaicSize: root.musicMosaicSize
-        motionLevel: root.musicMotionActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
-        motionLow: root.musicMotionActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
-        motionPulse: root.musicMotionActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
+        motionLevel: root.stillMusicActive ? Math.min(1, root.musicLevel * root.musicVibrationSensitivity) : 0
+        motionLow: root.stillMusicActive ? Math.min(1, root.musicLow * root.musicVibrationSensitivity) : 0
+        motionPulse: root.stillMusicActive ? Math.min(1, root.musicPulse * root.musicVibrationSensitivity) : 0
         musicColor1: root.musicColor1
         musicColor2: root.musicColor2
         musicColor3: root.musicColor3
@@ -1587,7 +1624,7 @@ Item {
         displaceSource: videoDisplaceTex
         displaceScale: 3.0
         canvasDisplacementActive: root.canvasDisplacementActive
-        searchRadius: root.searchRadius
+        searchRadius: !root.videoMode && !root.overlayOnly ? root.searchRadius : 0
         occupancyEnabled: !root.lineArt && root.occupancyUseful
         occupancySource: "cell-occupancy.png"
         tileOccupancyEnabled: !root.lineArt && root.occupancyUseful && root.tileUseful
@@ -1721,6 +1758,7 @@ Item {
                 ctx.stroke()
                 ctx.globalAlpha = 1
             }
+            overlayTintTexture.scheduleUpdate()
         }
     }
 
@@ -1732,7 +1770,7 @@ Item {
         width: overlay.width
         height: overlay.height
         visible: overlay.visible
-        live: overlay.visible
+        live: false
         hideSource: true
         smooth: false
     }
@@ -1782,6 +1820,7 @@ Item {
                 var gy = ey + b.y[i] + root.ch * (root.glyphSet === 0 ? 0.55 : 0.5)
                 ctx.fillText(glyph, gx, gy)
             }
+            videoOverlayTexture.scheduleUpdate()
         }
     }
 
@@ -1789,7 +1828,7 @@ Item {
         id: videoOverlayTexture
         sourceItem: videoOverlay
         anchors.fill: parent
-        live: videoOverlay.visible
+        live: false
         hideSource: true
     }
 
@@ -1831,10 +1870,13 @@ Item {
         onPaint: {
             var ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
-            if (root.mouseMode !== 8 || !root.fluidActive)
+            if (root.mouseMode !== 8 || !root.fluidActive) {
+                fluidOverlayTexture.scheduleUpdate()
                 return
+            }
             root.drawPartialJelly(ctx)
             root.drawFluidChunks(ctx)
+            fluidOverlayTexture.scheduleUpdate()
         }
     }
     ShaderEffectSource {
@@ -1845,7 +1887,7 @@ Item {
         width: fluidOverlay.width
         height: fluidOverlay.height
         visible: fluidOverlay.visible
-        live: fluidOverlay.visible
+        live: false
         hideSource: true
         smooth: false
     }

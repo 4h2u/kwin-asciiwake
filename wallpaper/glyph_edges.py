@@ -65,6 +65,7 @@ RIDGE_DELTA_WIDE = 70
 _INK_CUTOFF = 28
 _DEDUP_SAD = 8
 _RASTER_CACHE: dict[tuple, tuple[tuple[str, ...], np.ndarray]] = {}
+_GLYPH_DIST_CACHE: dict[tuple[tuple[str, ...], int], np.ndarray] = {}
 
 
 @dataclass
@@ -171,22 +172,23 @@ def _seed_palette(pixels: np.ndarray, k: int, variations: int = 4) -> np.ndarray
 def quantize(rgb: np.ndarray, k: int, iterations: int = 8) -> tuple[np.ndarray, np.ndarray]:
     """Label image and palette, most common colour first."""
     pixels = rgb.reshape(-1, 3)
-    centers = _seed_palette(pixels, k)
+    centers = _seed_palette(pixels, k).astype(np.float32, copy=False)
     step = max(1, pixels.shape[0] // 80000)
     sample = pixels[::step].astype(np.float32)
+    sample_t = np.ascontiguousarray(sample)
     for _ in range(iterations):
-        dist = np.sum((sample[:, None, :] - centers[None, :, :]) ** 2, axis=2)
-        lab = dist.argmin(axis=1)
-        for i in range(k):
-            sel = sample[lab == i]
-            if sel.shape[0]:
-                centers[i] = sel.mean(axis=0)
-    # ||p - c||^2 = ||p||^2 + ||c||^2 - 2 p·c. One matmul, not a (N, k, 3) broadcast.
+        # argmin_i ||p - c_i||^2 == argmin_i (||c_i||^2 - 2 p·c_i)
+        c2 = np.sum(centers * centers, axis=1)
+        lab = np.argmin(c2 - 2.0 * (sample_t @ centers.T), axis=1)
+        counts_s = np.bincount(lab, minlength=k)
+        for ch in range(3):
+            sums = np.bincount(lab, weights=sample_t[:, ch], minlength=k)
+            nz = counts_s > 0
+            centers[nz, ch] = sums[nz] / counts_s[nz]
     flat = pixels.astype(np.float32, copy=False)
     centers32 = centers.astype(np.float32, copy=False)
-    px2 = np.sum(flat * flat, axis=1, keepdims=True)
     c2 = np.sum(centers32 * centers32, axis=1)
-    labels = np.argmin(px2 + c2 - 2.0 * (flat @ centers32.T), axis=1).astype(np.uint8)
+    labels = np.argmin(c2 - 2.0 * (flat @ centers32.T), axis=1).astype(np.uint8)
     counts = np.bincount(labels, minlength=k)
     order = np.argsort(-counts)
     remap = np.empty(k, dtype=np.uint8)
@@ -536,16 +538,20 @@ def sobel_line_mask(rgb: np.ndarray, strength: float = DEFAULT_SOBEL_STRENGTH,
     src = np.asarray(rgb, dtype=np.uint8)
     if src.ndim != 3 or src.shape[2] < 3 or src.shape[0] == 0 or src.shape[1] == 0:
         return np.zeros(src.shape[:2], dtype=bool)
-    luma = _luma(src[..., :3]) / 255.0
+    s = clamp_sobel_strength(strength)
+    t = clamp_sobel_threshold(threshold)
+    if s <= 0.0 or t >= 1.0:
+        return np.zeros(src.shape[:2], dtype=bool)
+    luma = _luma(src[..., :3]) * (1.0 / 255.0)
     padded = np.pad(luma, 1, mode="edge")
     gx = (-padded[:-2, :-2] + padded[:-2, 2:]
           - 2.0 * padded[1:-1, :-2] + 2.0 * padded[1:-1, 2:]
           - padded[2:, :-2] + padded[2:, 2:])
     gy = (-padded[:-2, :-2] - 2.0 * padded[:-2, 1:-1] - padded[:-2, 2:]
           + padded[2:, :-2] + 2.0 * padded[2:, 1:-1] + padded[2:, 2:])
-    magnitude = np.hypot(gx, gy)
-    edge = np.clip((magnitude / 4.0) * clamp_sobel_strength(strength), 0.0, 1.0)
-    return edge > clamp_sobel_threshold(threshold)
+    # min((mag / 4) * s, 1) > t  <==>  mag^2 > (4 * t / s)^2 for 0 <= t < 1, s > 0
+    cutoff = (4.0 * t) / s
+    return (gx * gx + gy * gy) > (cutoff * cutoff)
 
 
 def transfer_mask(mask: np.ndarray, out_h: int, out_w: int) -> np.ndarray:
@@ -644,18 +650,15 @@ def manhattan(ink: np.ndarray) -> np.ndarray:
     _, height, width = ink.shape
     inf = np.int16(height + width)
     dist = np.where(ink, np.int16(0), inf)
-    for y in range(height):
-        row = dist[:, y, :]
-        for x in range(1, width):
-            row[:, x] = np.minimum(row[:, x], row[:, x - 1] + 1)
-        if y:
-            dist[:, y, :] = np.minimum(row, dist[:, y - 1, :] + 1)
-    for y in range(height - 1, -1, -1):
-        row = dist[:, y, :]
-        for x in range(width - 2, -1, -1):
-            row[:, x] = np.minimum(row[:, x], row[:, x + 1] + 1)
-        if y + 1 < height:
-            dist[:, y, :] = np.minimum(row, dist[:, y + 1, :] + 1)
+    # Separable L1 distance transform: exact horizontal pass, then vertical pass.
+    for x in range(1, width):
+        np.minimum(dist[:, :, x], dist[:, :, x - 1] + 1, out=dist[:, :, x])
+    for x in range(width - 2, -1, -1):
+        np.minimum(dist[:, :, x], dist[:, :, x + 1] + 1, out=dist[:, :, x])
+    for y in range(1, height):
+        np.minimum(dist[:, y, :], dist[:, y - 1, :] + 1, out=dist[:, y, :])
+    for y in range(height - 2, -1, -1):
+        np.minimum(dist[:, y, :], dist[:, y + 1, :] + 1, out=dist[:, y, :])
     return dist
 
 
@@ -873,52 +876,49 @@ def line_art_mask(rgb: np.ndarray, threshold: int,
 def line_art_ids(mask: np.ndarray, cols: int, rows: int, cell: int = CELL) -> np.ndarray:
     """Map cell-border crossings to connected existing box-drawing glyphs."""
     cells = _cells(mask, cols, rows, cell)
-    ids = np.zeros((rows, cols), dtype=np.uint8)
     glyphs, _ = rasterize()
-    for row in range(rows):
-        for col in range(cols):
+    north = cells[:, :, :2, 2:-2].any(axis=(2, 3))
+    south = cells[:, :, -2:, 2:-2].any(axis=(2, 3))
+    west = cells[:, :, 2:-2, :2].any(axis=(2, 3))
+    east = cells[:, :, 2:-2, -2:].any(axis=(2, 3))
+    ports = (north.astype(np.uint8)
+             | (south.astype(np.uint8) << 1)
+             | (west.astype(np.uint8) << 2)
+             | (east.astype(np.uint8) << 3))
+    lookup = np.zeros(16, dtype=np.uint8)
+    names = {
+        1: "╵", 2: "╷", 4: "╴", 8: "╶",
+        3: "│", 12: "─",
+        9: "└", 5: "┘", 10: "┌", 6: "┐",
+        11: "├", 7: "┤", 13: "┴", 14: "┬", 15: "┼",
+    }
+    for port, ch in names.items():
+        lookup[port] = glyphs.index(ch)
+    ids = lookup[ports]
+    occupied = cells.any(axis=(2, 3))
+    interior_rows, interior_cols = np.nonzero(occupied & (ports == 0))
+    if interior_rows.size:
+        idx_cross = glyphs.index("┼")
+        idx_h = glyphs.index("─")
+        idx_v = glyphs.index("│")
+        idx_bslash = glyphs.index("╲")
+        idx_slash = glyphs.index("╱")
+        for row, col in zip(interior_rows.tolist(), interior_cols.tolist()):
             current = cells[row, col]
-            if not current.any():
+            ys, xs = np.nonzero(current)
+            if ys.size <= 2:
                 continue
-            north = bool(current[:2, 2:-2].any())
-            south = bool(current[-2:, 2:-2].any())
-            west = bool(current[2:-2, :2].any())
-            east = bool(current[2:-2, -2:].any())
-            count = north + south + west + east
-            if count == 0 and int(current.sum()) <= 2:
-                continue
-            glyph = ""
-            if count == 4:
-                glyph = "┼"
-            elif count == 3:
-                glyph = "┴" if not south else "┬" if not north else "├" if not west else "┤"
-            elif north and south:
-                glyph = "│"
-            elif west and east:
-                glyph = "─"
-            elif count == 2:
-                if north and east: glyph = "└"
-                elif north and west: glyph = "┘"
-                elif south and east: glyph = "┌"
-                elif south and west: glyph = "┐"
-            elif count == 1:
-                glyph = "╵" if north else "╷" if south else "╴" if west else "╶"
-            if not glyph:
-                # Curved/interior fragments still get a full cell-spanning
-                # dominant direction rather than a non-tiling short stub.
-                ys, xs = np.nonzero(current)
-                dx = int(xs.max()) - int(xs.min())
-                dy = int(ys.max()) - int(ys.min())
-                if max(dx, dy) < 2:
-                    glyph = "┼"
-                elif dx > dy * 1.8:
-                    glyph = "─"
-                elif dy > dx * 1.8:
-                    glyph = "│"
-                else:
-                    corr = float(np.corrcoef(xs.astype(np.float32), ys.astype(np.float32))[0, 1])
-                    glyph = "╲" if corr >= 0 else "╱"
-            ids[row, col] = glyphs.index(glyph)
+            dx = int(xs.max()) - int(xs.min())
+            dy = int(ys.max()) - int(ys.min())
+            if max(dx, dy) < 2:
+                ids[row, col] = idx_cross
+            elif dx > dy * 1.8:
+                ids[row, col] = idx_h
+            elif dy > dx * 1.8:
+                ids[row, col] = idx_v
+            else:
+                corr = float(np.corrcoef(xs.astype(np.float32), ys.astype(np.float32))[0, 1])
+                ids[row, col] = idx_bslash if corr >= 0 else idx_slash
     return ids
 
 
@@ -1014,7 +1014,11 @@ def convert_array(
     edges = merge_ridges(edges, thin_width(ridges))
     edges = collapse_parallel(thin_width(edges))
     # Glyph maps exclude the blank. A claimed cell stores that index plus one.
-    glyph_dist = manhattan(bitmaps[1:].astype(bool))
+    dist_key = (glyphs, cell)
+    glyph_dist = _GLYPH_DIST_CACHE.get(dist_key)
+    if glyph_dist is None:
+        glyph_dist = manhattan(bitmaps[1:].astype(bool))
+        _GLYPH_DIST_CACHE[dist_key] = glyph_dist
     cells = _cells(edges, cols, rows, cell)
     counts = cells.sum(axis=(2, 3))
     need = counts >= max(1, int(threshold))
@@ -1367,7 +1371,11 @@ def render_png(
     cache: dict[tuple[int, int, int], np.ndarray] = {}
     big = np.empty((png_h * scale, png_w * scale, 3), dtype=np.uint8)
     big[:] = background
-    ink = np.asarray(colors, dtype=np.float32)
+    bg = np.asarray(background, dtype=np.float32)
+    override_delta = (np.asarray(ink_override, dtype=np.float32) - bg
+                      if ink_override is not None else None)
+    ink_delta = (np.asarray(colors, dtype=np.float32) - bg
+                 if ink_override is None else None)
     ids = grid.ids
     for r in range(rows):
         ya, yb = y0[r], y1[r]
@@ -1375,6 +1383,7 @@ def render_png(
             continue
         height = yb - ya
         row_ids = ids[r]
+        row_base = r * cols
         for c in range(cols):
             gid = int(row_ids[c])
             if gid <= 0:
@@ -1384,8 +1393,8 @@ def render_png(
                 continue
             width = xb - xa
             key = (gid, width, height)
-            glyph = cache.get(key)
-            if glyph is None:
+            tint = cache.get(key)
+            if tint is None:
                 bm = atlas[:, gid * cell:(gid + 1) * cell]
                 resample = (Image.Resampling.LANCZOS
                             if grid.render_atlas is not None
@@ -1394,13 +1403,10 @@ def render_png(
                 glyph = np.asarray(
                     Image.fromarray(bm, "L").resize((width, height), resample)
                 )
-                cache[key] = glyph
-            tint = (glyph.astype(np.float32) * (1.0 / 255.0))[..., None]
-            color = ink_override if ink_override is not None else ink[r * cols + c]
-            big[ya:yb, xa:xb] = (
-                tint * np.asarray(color)
-                + (1.0 - tint) * np.asarray(background)
-            ).astype(np.uint8)
+                tint = (glyph.astype(np.float32) * (1.0 / 255.0))[..., None]
+                cache[key] = tint
+            delta = override_delta if override_delta is not None else ink_delta[row_base + c]
+            big[ya:yb, xa:xb] = (bg + tint * delta).astype(np.uint8)
     img = Image.fromarray(big, "RGB")
     if scale > 1:
         # Native-size output stays sharp without the blocky final nearest

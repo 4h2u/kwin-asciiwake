@@ -108,10 +108,15 @@ def read_cells(path: Path) -> dict:
                 tile_cols = (cols + 3) // 4
                 tile_rows = (rows + 3) // 4
                 tiles = bytearray(tile_cols * tile_rows)
+                raw_rgb = image.tobytes()
+                stride = cols * 3
                 for y in range(rows):
+                    ty_base = (y // 4) * tile_cols
+                    row_off = y * stride
                     for x in range(cols):
-                        if any(image.getpixel((x, y))):
-                            tiles[(y // 4) * tile_cols + (x // 4)] = 255
+                        p = row_off + x * 3
+                        if raw_rgb[p] or raw_rgb[p + 1] or raw_rgb[p + 2]:
+                            tiles[ty_base + (x // 4)] = 255
                 if not tile_path.is_file():
                     mask = Image.new("L", (tile_cols, tile_rows))
                     mask.putdata(tiles)
@@ -124,13 +129,12 @@ def read_cells(path: Path) -> dict:
                             for yy in range(max(0, ty - 1), min(tile_rows, ty + 2)):
                                 for xx in range(max(0, tx - 1), min(tile_cols, tx + 2)):
                                     near |= tiles[yy * tile_cols + xx]
-                            out = (ty * tile_cols + tx) * 4
-                            packed[out] = tiles[ty * tile_cols + tx]
-                            packed[out + 1] = near
-                            packed[out + 2] = near
-                            packed[out + 3] = 255
-                    reach = Image.new("RGBA", (tile_cols, tile_rows))
-                    reach.putdata([tuple(packed[i:i + 4]) for i in range(0, len(packed), 4)])
+                            offset = (ty * tile_cols + tx) * 4
+                            packed[offset] = tiles[ty * tile_cols + tx]
+                            packed[offset + 1] = near
+                            packed[offset + 2] = near
+                            packed[offset + 3] = 255
+                    reach = Image.frombytes("RGBA", (tile_cols, tile_rows), bytes(packed))
                     reach.save(reach_path)
             except Exception as exc:
                 print(f"asciiwake-bridge: tile occupancy fallback failed: {exc}", flush=True)
@@ -495,12 +499,14 @@ class AudioAnalyzer:
             "levelRaw": min(1.0, level),
         }
 
-    def process_bars(self, values, now: float | None = None, features=None) -> dict:
-        """Analyze Cava's raw ASCII bars (32 bars, 0..96)."""
+    def process_bars(self, values, now: float | None = None, features=None,
+                     scale: float = 96.0) -> dict:
+        """Analyze Cava's raw ASCII bars (32 bars, 0..96) or pre-scaled floats."""
         np = self.np
         try:
             bars = np.fromiter(values, dtype=np.float32)
-            bars /= 96.0
+            if scale != 1.0:
+                bars /= scale
         except (TypeError, ValueError):
             bars = np.zeros(32, dtype=np.float32)
         if bars.size < 8 or not np.isfinite(bars).all():
@@ -510,13 +516,18 @@ class AudioAnalyzer:
         bars = bars[:n]
         low_end = max(1, n // 4)
         mid_end = max(low_end + 1, (n * 5) // 8)
-        def rms(a):
-            return float(np.sqrt(np.dot(a, a) / a.size)) if a.size else 0.0
+        b_low = bars[:low_end]
+        b_mid = bars[low_end:mid_end]
+        b_high = bars[mid_end:]
+        sq_low = float(np.dot(b_low, b_low))
+        sq_mid = float(np.dot(b_mid, b_mid))
+        sq_high = float(np.dot(b_high, b_high)) if b_high.size else 0.0
         # Visual bass keeps transient impact that a pure RMS average hides.
         # Beat detection below still uses the unmodified raw Cava bars.
-        low = 0.80 * float(np.max(bars[:low_end])) + 0.20 * rms(bars[:low_end])
-        mid = rms(bars[low_end:mid_end])
-        high = rms(bars[mid_end:])
+        low = 0.80 * float(np.max(b_low)) + 0.20 * math.sqrt(sq_low / b_low.size)
+        mid = math.sqrt(sq_mid / b_mid.size)
+        high = math.sqrt(sq_high / b_high.size) if b_high.size else 0.0
+        full_rms = math.sqrt((sq_low + sq_mid + sq_high) / n)
         now = time.monotonic() if now is None else float(now)
         # Log-compressed half-wave spectral flux catches a kick buried under
         # sustained bass without treating every RMS wobble as an onset. Reuse
@@ -554,9 +565,9 @@ class AudioAnalyzer:
         insort(self.sorted_flux, flux)
         self.flux_history.append(flux)
         result = {
-            "level": min(1.0, rms(bars) * 2.0), "low": low,
+            "level": min(1.0, full_rms * 2.0), "low": low,
             "mid": mid, "high": high, "beat": beat,
-            "levelRaw": min(1.0, rms(bars)),
+            "levelRaw": min(1.0, full_rms),
         }
         if features is not None:
             features = (*features[:6], features[6] if len(features) > 6 else flux)
@@ -830,7 +841,7 @@ async def audio_loop() -> None:
                             continue
                         bars, beat, features = parsed
                         result = analyzer.process_bars(
-                            [value * 96.0 for value in bars], features=features)
+                            bars, features=features, scale=1.0)
                         # The Rust fast-onset helper catches sharp transients,
                         # while the analyzer's spectral-flux detector catches
                         # dense/continuous hardtekk patterns the helper misses.
