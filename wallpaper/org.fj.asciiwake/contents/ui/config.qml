@@ -930,6 +930,22 @@ Kirigami.FormLayout {
         visible: root.cfg_MusicReactive
         text: (root.musicAdvancedOpen ? "▾ " : "▸ ") + "Advanced Music Tuning"
         onClicked: root.musicAdvancedOpen = !root.musicAdvancedOpen
+        background: Rectangle {
+            implicitWidth: 226
+            implicitHeight: 32
+            color: musicAdvancedToggle.pressed ? "#f2dce1"
+                 : musicAdvancedToggle.hovered ? "#7a173a" : "#fff7f9"
+            border.color: musicAdvancedToggle.hovered || musicAdvancedToggle.pressed
+                        ? "#7a173a" : "#e5cbd2"
+            radius: 1
+        }
+        contentItem: Text {
+            text: musicAdvancedToggle.text
+            color: musicAdvancedToggle.hovered || musicAdvancedToggle.pressed
+                 ? "#ffffff" : "#3d2730"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
     }
     Slider {
         id: musicGradientSlider

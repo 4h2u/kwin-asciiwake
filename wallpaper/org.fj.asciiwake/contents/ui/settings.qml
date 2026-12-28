@@ -2060,7 +2060,7 @@ Item {
                         visible: settings.MusicReactive === true
                         Layout.fillWidth: true
                         Layout.topMargin: 6
-                        Button {
+                        AppButton {
                             id: musicAdvancedToggle
                             objectName: "MusicAdvancedToggle"
                             text: (root.musicAdvancedOpen ? "▾ " : "▸ ") + "Advanced Music Tuning"
