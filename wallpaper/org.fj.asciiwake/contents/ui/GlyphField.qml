@@ -143,6 +143,7 @@ Item {
     readonly property bool canvasDisplacementActive: ticker.running || fluidActive
     readonly property bool musicSignalActive: musicLevel > 0.005 || musicLow > 0.005
         || musicMid > 0.005 || musicHigh > 0.005 || musicPulse > 0.01
+        || musicVoiceActive > 0.5 || musicTransient > 0.01 || musicBlastDrive > 0.01
     readonly property bool musicDisplacementActive: musicTicker.running && musicSignalActive
     // Silence must not keep the neighbor shader alive. Real audio/beat input
     // re-enables it immediately; battery/fullscreen still stop the ticker.
@@ -1244,6 +1245,7 @@ Item {
             // bass hits hold the Repel effect permanently high.
             root.musicPulse *= Math.exp(-dt * (smoothOn ? releaseRate : 7.5))
             root.musicBlastDrive *= Math.exp(-dt * 2.5)
+            root.musicTransient *= Math.exp(-dt * 6.0)
             if (root.musicLastAudio > 0 && now - root.musicLastAudio > 250) {
                 if (smoothOn) {
                     var decay = Math.exp(-dt * releaseRate)
@@ -1266,12 +1268,15 @@ Item {
                     root.musicSmoothHigh = 0
                     root.musicPulse = 0
                 }
-                // Fire is deliberately not held by the global audio fade:
-                // when the audio is gone, the flames cut off.
+                // Fire and vocal/transient descriptors cut off cleanly when audio stops.
                 root.musicBlastDrive = 0
                 root.musicBlastBaseline = 0
                 root.musicBlastLastTrigger = 0
                 root.musicBlastWarmupUntil = 0
+                root.musicVoiceActive = 0
+                root.musicTransient = 0
+                root.musicBrightness = 0
+                root.musicTonal = 0
             }
             if (root.musicLevel < 0.005)
                 root.musicLevel = 0
@@ -1285,6 +1290,8 @@ Item {
                 root.musicPulse = 0
             if (root.musicBlastDrive < 0.01)
                 root.musicBlastDrive = 0
+            if (root.musicTransient < 0.01)
+                root.musicTransient = 0
             if (!root.musicSignalActive) {
                 root.musicAge = 0
                 root.musicLastFrame = 0

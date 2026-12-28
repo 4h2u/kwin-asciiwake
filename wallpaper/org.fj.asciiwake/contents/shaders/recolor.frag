@@ -181,6 +181,29 @@ vec3 musicColorAt(vec2 cell) {
                     + audioHigh * 0.35 + audioPulse * 0.50;
         return cavaGradient(fract(field));
     }
+    if (musicColorMode > 7.5) {
+        // Spectrum Bloom: radial band- and beat-driven petals/rings.
+        // Low expands the core, Mid rotates/shapes petals, High+Brightness
+        // illuminate petal tips, and Pulse+Transient fire a crisp bloom crest.
+        vec2 centered = (uv - vec2(0.5)) * vec2(grid.x / max(grid.y, 1.0), 1.0);
+        float r = length(centered) * 2.0;
+        float theta = atan(centered.y, centered.x);
+        float low = clamp(audioLow * musicColorSensitivity, 0.0, 1.0);
+        float mid = clamp(audioMid * musicColorSensitivity, 0.0, 1.0);
+        float high = clamp(audioHigh * musicColorSensitivity, 0.0, 1.0);
+        float burst = clamp(max(audioPulse, audioTransient) * musicColorSensitivity, 0.0, 1.0);
+        float petals = floor(mix(4.0, 10.0, clamp((musicGradient - 0.25) / 2.75, 0.0, 1.0)) + 0.5);
+        float spin = audioTime * (0.45 + 0.85 * mid);
+        float lobe = 0.5 + 0.5 * fastCos(theta * petals + spin);
+        float petalRadius = 0.28 + 0.42 * low + 0.22 * mid * lobe + 0.18 * burst;
+        float core = fastExpNeg(r * r * (2.6 - 1.1 * low));
+        float crest = fastExpNeg(abs(r - petalRadius) * 5.5) * (0.45 + 0.55 * lobe);
+        float tip = smoothstep(0.55, 0.98, lobe) * crest * (0.35 + 0.65 * high);
+        vec3 baseCol = mix(musicColor1.rgb, musicColor2.rgb, clamp(r, 0.0, 1.0));
+        vec3 petalCol = mix(baseCol, musicColor3.rgb, clamp(crest + 0.4 * clamp(audioBrightness, 0.0, 1.0), 0.0, 1.0));
+        vec3 bloom = petalCol * (0.45 * core + 0.85 * crest) + musicColor4.rgb * (tip + 0.55 * burst * crest);
+        return clamp(bloom, 0.0, 1.0);
+    }
     if (musicColorMode > 6.5) {
         // Voice Aura: voiceActive drives a soft organic aura, transient
         // triggers a crisp expanding spark/ring from audioOrigin, and
@@ -243,6 +266,15 @@ float musicStrength(vec2 cell) {
     // x^1.25 = x * fourth-root(x), using the GPU's native sqrt path.
     atten = atten * sqrt(sqrt(atten));
     float h = fract(fastSin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    if (musicColorMode > 7.5) {
+        float lowDrive = clamp(audioLow * musicColorSensitivity, 0.0, 1.0);
+        float midDrive = clamp(audioMid * musicColorSensitivity, 0.0, 1.0);
+        float highDrive = clamp(audioHigh * musicColorSensitivity, 0.0, 1.0);
+        float burstDrive = clamp(max(audioPulse, audioTransient) * musicColorSensitivity, 0.0, 1.0);
+        float drive = clamp(0.10 + 0.45 * lowDrive + 0.40 * midDrive
+                            + 0.30 * highDrive + 0.65 * burstDrive, 0.0, 1.35);
+        return atten * drive * clamp(musicColorStrength, 0.2, 2.5);
+    }
     if (musicColorMode > 6.5) {
         float voiceDrive = clamp(audioVoiceActive, 0.0, 1.0);
         float transDrive = clamp(audioTransient * musicColorSensitivity, 0.0, 1.0);

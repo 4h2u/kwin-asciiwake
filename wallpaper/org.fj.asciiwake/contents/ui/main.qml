@@ -224,7 +224,7 @@ WallpaperItem {
 
     function clampMusicColor(v) {
         var n = Math.round(Number(v))
-        return isFinite(n) ? Math.max(0, Math.min(7, n)) : 3
+        return isFinite(n) ? Math.max(0, Math.min(8, n)) : 3
     }
 
     function clampMusicGradient(v) {

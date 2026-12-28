@@ -1933,7 +1933,7 @@ Item {
                     RowLayout {
                         visible: settings.MusicReactive === true
                         Label { font.family: root.menuFont; text: "Music colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: musicColorChoice; objectName: "MusicColorChoice"; model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse", "Voice Aura"]; currentIndex: Number(settings.MusicColor); onActivated: root.set("MusicColor", currentIndex) }
+                        Choice { id: musicColorChoice; objectName: "MusicColorChoice"; model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse", "Voice Aura", "Spectrum Bloom"]; currentIndex: Number(settings.MusicColor); onActivated: root.set("MusicColor", currentIndex) }
                     }
                     RowLayout {
                         id: musicBandColorsRow

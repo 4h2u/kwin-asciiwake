@@ -769,7 +769,7 @@ Kirigami.FormLayout {
         id: musicColorBox
         Kirigami.FormData.label: "Music colors:"
         visible: root.cfg_MusicReactive
-        model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse", "Voice Aura"]
+        model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse", "Voice Aura", "Spectrum Bloom"]
         currentIndex: root.cfg_MusicColor
         onActivated: root.cfg_MusicColor = currentIndex
     }
@@ -916,7 +916,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicGradientSlider
         Kirigami.FormData.label: "Music gradient:"
-        visible: root.cfg_MusicReactive && (root.cfg_MusicColor === 1 || root.cfg_MusicColor === 2 || root.cfg_MusicColor === 5 || root.cfg_MusicColor === 6)
+        visible: root.cfg_MusicReactive && (root.cfg_MusicColor === 1 || root.cfg_MusicColor === 2 || root.cfg_MusicColor >= 5)
         from: 0.25
         to: 3.0
         stepSize: 0.05
