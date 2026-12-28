@@ -28,6 +28,7 @@ Kirigami.FormLayout {
     property real cfg_ScrambleSpeed: 1.85
     property real cfg_GlitchStrength: 2.0
     property bool cfg_MusicReactive: true
+    property bool musicAdvancedOpen: false
     property bool cfg_MusicPauseUnderWindows: true
     property bool cfg_MusicCapture: false
     property bool cfg_MusicBlast: true
@@ -599,14 +600,14 @@ Kirigami.FormLayout {
     }
     CheckBox {
         id: musicPauseUnderWindowsBox
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen
         text: "Pause music visualization under covering windows"
         checked: root.cfg_MusicPauseUnderWindows
         onClicked: root.cfg_MusicPauseUnderWindows = checked
     }
     CheckBox {
         id: musicCaptureBox
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen
         text: "Native low-latency audio capture (Cava fallback)"
         checked: root.cfg_MusicCapture
         onClicked: root.cfg_MusicCapture = checked
@@ -614,14 +615,14 @@ Kirigami.FormLayout {
     CheckBox {
         id: musicBlastBox
         visible: root.cfg_MusicReactive
-        text: "Loudness fire at figure edges (no beat required)"
+        text: "Flames / Loudness blast at figure edges"
         checked: root.cfg_MusicBlast
         onClicked: root.cfg_MusicBlast = checked
     }
     Slider {
         id: musicBlastThresholdSlider
         Kirigami.FormData.label: "Difference to base tone strength:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicBlast
         from: 0.1
         to: 0.99
         stepSize: 0.01
@@ -631,7 +632,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicBlastFlameGradientSlider
         Kirigami.FormData.label: "Flame gradient (reach):"
-        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicBlast
         from: 0.0
         to: 1.0
         stepSize: 0.01
@@ -645,7 +646,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicBlastBaseSlider
         Kirigami.FormData.label: "Base tone strength:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicBlast
         from: 0.0
         to: 0.5
         stepSize: 0.01
@@ -656,16 +657,9 @@ Kirigami.FormLayout {
         visible: musicBlastBaseSlider.visible
         text: Number(musicBlastBaseSlider.value).toFixed(2)
     }
-    CheckBox {
-        id: musicSmoothBox
-        text: "Smooth audio visualization"
-        visible: root.cfg_MusicReactive
-        checked: root.cfg_MusicSmooth
-        onClicked: root.cfg_MusicSmooth = checked
-    }
     RowLayout {
         Kirigami.FormData.label: "Flame colors:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicBlast
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicBlast
         spacing: 6
         RowLayout {
             spacing: 2
@@ -752,7 +746,7 @@ Kirigami.FormLayout {
     ComboBox {
         id: musicOriginBox
         Kirigami.FormData.label: "Beat origin:"
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen
         model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal", "Center"]
         currentIndex: root.cfg_MusicOrigin
         onActivated: root.cfg_MusicOrigin = currentIndex
@@ -914,9 +908,33 @@ Kirigami.FormLayout {
         }
     }
     Slider {
+        id: musicColorStrengthSlider
+        Kirigami.FormData.label: "Color strength:"
+        visible: root.cfg_MusicReactive && root.cfg_MusicColor > 0
+        from: 0.2; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicColorStrength
+        onMoved: { root.cfg_MusicColorStrength = value; root.cfg_MusicSplitMigrated = true }
+    }
+    Label { visible: musicColorStrengthSlider.visible; text: Number(musicColorStrengthSlider.value).toFixed(2) }
+    Slider {
+        id: musicVibrationStrengthSlider
+        Kirigami.FormData.label: "Motion strength:"
+        visible: root.cfg_MusicReactive
+        from: 0.2; to: 2.5; stepSize: 0.05
+        value: root.cfg_MusicVibrationStrength
+        onMoved: { root.cfg_MusicVibrationStrength = value; root.cfg_MusicSplitMigrated = true }
+    }
+    Label { visible: musicVibrationStrengthSlider.visible; text: Number(musicVibrationStrengthSlider.value).toFixed(2) }
+    Button {
+        id: musicAdvancedToggle
+        visible: root.cfg_MusicReactive
+        text: (root.musicAdvancedOpen ? "▾ " : "▸ ") + "Advanced Music Tuning"
+        onClicked: root.musicAdvancedOpen = !root.musicAdvancedOpen
+    }
+    Slider {
         id: musicGradientSlider
         Kirigami.FormData.label: "Music gradient:"
-        visible: root.cfg_MusicReactive && (root.cfg_MusicColor === 1 || root.cfg_MusicColor === 2 || root.cfg_MusicColor >= 5)
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && (root.cfg_MusicColor === 1 || root.cfg_MusicColor === 2 || root.cfg_MusicColor >= 5)
         from: 0.25
         to: 3.0
         stepSize: 0.05
@@ -930,7 +948,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicColorSensitivitySlider
         Kirigami.FormData.label: "Color sensitivity:"
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicColor > 0
         from: 0.25; to: 3.0; stepSize: 0.05
         value: root.cfg_MusicColorSensitivity
         onMoved: { root.cfg_MusicColorSensitivity = value; root.cfg_MusicSplitMigrated = true }
@@ -939,43 +957,25 @@ Kirigami.FormLayout {
     Slider {
         id: musicVibrationSensitivitySlider
         Kirigami.FormData.label: "Vibration sensitivity:"
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen
         from: 0.25; to: 3.0; stepSize: 0.05
         value: root.cfg_MusicVibrationSensitivity
         onMoved: { root.cfg_MusicVibrationSensitivity = value; root.cfg_MusicSplitMigrated = true }
     }
     Label { visible: musicVibrationSensitivitySlider.visible; text: Number(musicVibrationSensitivitySlider.value).toFixed(2) }
     Slider {
-        id: musicColorStrengthSlider
-        Kirigami.FormData.label: "Color strength:"
-        visible: root.cfg_MusicReactive
-        from: 0.2; to: 2.5; stepSize: 0.05
-        value: root.cfg_MusicColorStrength
-        onMoved: { root.cfg_MusicColorStrength = value; root.cfg_MusicSplitMigrated = true }
-    }
-    Label { visible: musicColorStrengthSlider.visible; text: Number(musicColorStrengthSlider.value).toFixed(2) }
-    Slider {
-        id: musicVibrationStrengthSlider
-        Kirigami.FormData.label: "Vibration strength:"
-        visible: root.cfg_MusicReactive
-        from: 0.2; to: 2.5; stepSize: 0.05
-        value: root.cfg_MusicVibrationStrength
-        onMoved: { root.cfg_MusicVibrationStrength = value; root.cfg_MusicSplitMigrated = true }
-    }
-    Label { visible: musicVibrationStrengthSlider.visible; text: Number(musicVibrationStrengthSlider.value).toFixed(2) }
-    Slider {
         id: musicSmoothnessSlider
-        Kirigami.FormData.label: "Music smoothness:"
-        visible: root.cfg_MusicReactive
+        Kirigami.FormData.label: "Music smoothness (0 = off):"
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen
         from: 0; to: 1; stepSize: 0.05
-        value: root.cfg_MusicSmoothness
-        onMoved: { root.cfg_MusicSmoothness = value; root.cfg_MusicSplitMigrated = true }
+        value: root.cfg_MusicSmooth === false ? 0 : root.cfg_MusicSmoothness
+        onMoved: { root.cfg_MusicSmoothness = value; root.cfg_MusicSmooth = value > 0; root.cfg_MusicSplitMigrated = true }
     }
     Label { visible: musicSmoothnessSlider.visible; text: Number(musicSmoothnessSlider.value).toFixed(2) }
     Slider {
         id: musicDynamicsSlider
         Kirigami.FormData.label: "Dynamics:"
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen
         from: 0; to: 1; stepSize: 0.05
         value: root.cfg_MusicDynamics
         onMoved: root.cfg_MusicDynamics = value
@@ -984,7 +984,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicBassBoostSlider
         Kirigami.FormData.label: "Bass boost:"
-        visible: root.cfg_MusicReactive
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicBassBoost
         onMoved: root.cfg_MusicBassBoost = value
@@ -993,7 +993,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicVibrateSpeedSlider
         Kirigami.FormData.label: "Vibrate speed:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 0
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 0
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicVibrateSpeed
         onMoved: root.cfg_MusicVibrateSpeed = value
@@ -1002,7 +1002,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicRepelSwaySlider
         Kirigami.FormData.label: "Repel sway:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 1
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 1
         from: 0; to: 2; stepSize: 0.05
         value: root.cfg_MusicRepelSway
         onMoved: root.cfg_MusicRepelSway = value
@@ -1011,7 +1011,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicRepelFalloffSlider
         Kirigami.FormData.label: "Repel falloff:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 1
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 1
         from: 0.6; to: 1.5; stepSize: 0.05
         value: root.cfg_MusicRepelFalloff
         onMoved: root.cfg_MusicRepelFalloff = value
@@ -1020,7 +1020,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicRippleSpeedSlider
         Kirigami.FormData.label: "Ripple speed:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 2
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 2
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicRippleSpeed
         onMoved: root.cfg_MusicRippleSpeed = value
@@ -1029,7 +1029,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicRippleSpacingSlider
         Kirigami.FormData.label: "Ripple spacing:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 2
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 2
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicRippleSpacing
         onMoved: root.cfg_MusicRippleSpacing = value
@@ -1038,7 +1038,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicSwirlSpeedSlider
         Kirigami.FormData.label: "Swirl speed:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 3
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 3
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicSwirlSpeed
         onMoved: root.cfg_MusicSwirlSpeed = value
@@ -1047,7 +1047,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicSwirlRadialSlider
         Kirigami.FormData.label: "Swirl radial:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 3
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 3
         from: 0; to: 2; stepSize: 0.05
         value: root.cfg_MusicSwirlRadial
         onMoved: root.cfg_MusicSwirlRadial = value
@@ -1056,7 +1056,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicShakeSpeedSlider
         Kirigami.FormData.label: "Shake speed:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 4
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 4
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicShakeSpeed
         onMoved: root.cfg_MusicShakeSpeed = value
@@ -1065,7 +1065,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicShakeBeatSlider
         Kirigami.FormData.label: "Shake beat:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 4
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 4
         from: 0; to: 1; stepSize: 0.05
         value: root.cfg_MusicShakeBeat
         onMoved: root.cfg_MusicShakeBeat = value
@@ -1074,7 +1074,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicWaveSpeedSlider
         Kirigami.FormData.label: "Wave speed:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 5
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 5
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicWaveSpeed
         onMoved: root.cfg_MusicWaveSpeed = value
@@ -1083,7 +1083,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicWaveSpacingSlider
         Kirigami.FormData.label: "Wave spacing:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 5
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 5
         from: 0.5; to: 2.5; stepSize: 0.05
         value: root.cfg_MusicWaveSpacing
         onMoved: root.cfg_MusicWaveSpacing = value
@@ -1092,7 +1092,7 @@ Kirigami.FormLayout {
     Slider {
         id: musicMosaicSizeSlider
         Kirigami.FormData.label: "Mosaic size:"
-        visible: root.cfg_MusicReactive && root.cfg_MusicMode === 6
+        visible: root.cfg_MusicReactive && root.musicAdvancedOpen && root.cfg_MusicMode === 6
         from: 2; to: 8; stepSize: 1
         value: root.cfg_MusicMosaicSize
         onMoved: root.cfg_MusicMosaicSize = value

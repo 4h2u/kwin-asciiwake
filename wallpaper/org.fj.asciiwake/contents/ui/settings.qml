@@ -67,6 +67,7 @@ Item {
         commit()
     }
     property string musicPresetName: ""
+    property bool musicAdvancedOpen: false
     function musicPresetValues(name) {
         var values = {
             MusicColor: 3, MusicMode: 4, MusicOrigin: 6, MusicGradient: 2.0,
@@ -437,8 +438,11 @@ Item {
         if (settings.MusicReactive === true || musicOriginChoice.visible || musicModeChoice.visible)
             throw new Error("music default/origin visibility mismatch")
         musicReactiveCheck.clicked()
-        if (settings.MusicReactive !== true || !musicOriginChoice.visible || !musicModeChoice.visible)
-            throw new Error("music reactive activation mismatch")
+        if (settings.MusicReactive !== true || !musicModeChoice.visible || musicOriginChoice.visible)
+            throw new Error("music reactive basic/advanced default visibility mismatch")
+        root.musicAdvancedOpen = true
+        if (!musicOriginChoice.visible)
+            throw new Error("advanced music controls did not open")
         if (settings.MusicPauseUnderWindows !== true || !musicPauseUnderWindowsCheck.visible)
             throw new Error("music covering pause default/visibility mismatch")
         root.set("MusicPauseUnderWindows", false)
@@ -470,8 +474,8 @@ Item {
             throw new Error("flame gradient default mismatch")
         if (Math.abs(Number(settings.MusicBlastBase) - 0.12) > 0.001)
             throw new Error("blast base default mismatch")
-        if (settings.MusicSmooth !== true || !musicSmoothCheck.visible)
-            throw new Error("smooth audio default/visibility mismatch")
+        if (!musicSmoothnessField.visible)
+            throw new Error("smoothness slider visibility mismatch")
         if (settings.Glow !== false || !colorGlowCheck.visible)
             throw new Error("color glow default/visibility mismatch")
         root.set("Glow", true)
@@ -1811,14 +1815,14 @@ Item {
                     Check { id: musicReactiveCheck; objectName: "MusicReactiveCheck"; text: "Music reactive (system output)"; checked: settings.MusicReactive; onClicked: root.set("MusicReactive", !settings.MusicReactive) }
                     Check {
                         id: musicPauseUnderWindowsCheck
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen
                         text: "Pause music visualization under covering windows"
                         checked: settings.MusicPauseUnderWindows !== false
                         onClicked: root.set("MusicPauseUnderWindows", !settings.MusicPauseUnderWindows)
                     }
                     Check {
                         id: musicCaptureCheck
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen
                         text: "Native low-latency audio capture (Cava fallback)"
                         checked: settings.MusicCapture === true
                         onClicked: root.set("MusicCapture", !settings.MusicCapture)
@@ -1826,13 +1830,13 @@ Item {
                     Check {
                         id: musicBlastCheck
                         visible: settings.MusicReactive === true
-                        text: "Loudness fire at figure edges (no beat required)"
+                        text: "Flames / Loudness blast at figure edges"
                         checked: settings.MusicBlast === true
                         onClicked: root.set("MusicBlast", !settings.MusicBlast)
                     }
                     RealSlider {
                         id: musicBlastThresholdField
-                        visible: settings.MusicReactive === true && settings.MusicBlast === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && settings.MusicBlast === true
                         label: "Difference to base tone strength"
                         from: 0.1; to: 0.99; stepSize: 0.01
                         value: settings.MusicBlastThreshold === undefined ? 0.61 : Number(settings.MusicBlastThreshold)
@@ -1840,7 +1844,7 @@ Item {
                     }
                     RealSlider {
                         id: musicBlastFlameGradientField
-                        visible: settings.MusicReactive === true && settings.MusicBlast === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && settings.MusicBlast === true
                         label: "Flame gradient (reach)"
                         from: 0.0; to: 1.0; stepSize: 0.01
                         value: settings.MusicBlastFlameGradient === undefined ? 0.6 : Number(settings.MusicBlastFlameGradient)
@@ -1848,21 +1852,14 @@ Item {
                     }
                     RealSlider {
                         id: musicBlastBaseField
-                        visible: settings.MusicReactive === true && settings.MusicBlast === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && settings.MusicBlast === true
                         label: "Base tone strength"
                         from: 0.0; to: 0.5; stepSize: 0.01
                         value: settings.MusicBlastBase === undefined ? 0.12 : Number(settings.MusicBlastBase)
                         onModified: root.set("MusicBlastBase", value)
                     }
-                    Check {
-                        id: musicSmoothCheck
-                        visible: settings.MusicReactive === true
-                        text: "Smooth audio visualization"
-                        checked: settings.MusicSmooth !== false
-                        onClicked: root.set("MusicSmooth", !settings.MusicSmooth)
-                    }
                     RowLayout {
-                        visible: settings.MusicReactive === true && settings.MusicBlast === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && settings.MusicBlast === true
                         Label { font.family: root.menuFont; text: "Flame colors"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         RowLayout {
                             spacing: 5
@@ -1921,7 +1918,7 @@ Item {
                         }
                     }
                     RowLayout {
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen
                         Label { font.family: root.menuFont; text: "Beat origin"; color: "#6b4a56"; Layout.preferredWidth: 132 }
                         Choice { id: musicOriginChoice; objectName: "MusicOriginChoice"; model: ["Canvas line", "Top", "Bottom", "Left", "Right", "Diagonal", "Center"]; currentIndex: Number(settings.MusicOrigin); onActivated: root.set("MusicOrigin", currentIndex) }
                     }
@@ -2044,9 +2041,36 @@ Item {
                         }
                     }
                     RealSlider {
+                        id: musicColorStrengthField
+                        visible: settings.MusicReactive === true && Number(settings.MusicColor) > 0
+                        label: "Color strength"
+                        from: 0.2; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicColorStrength || 1.5)
+                        onModified: root.set("MusicColorStrength", value)
+                    }
+                    RealSlider {
+                        id: musicVibrationStrengthField
+                        visible: settings.MusicReactive === true
+                        label: "Motion strength"
+                        from: 0.2; to: 2.5; stepSize: 0.05
+                        value: Number(settings.MusicVibrationStrength || 2.0)
+                        onModified: root.set("MusicVibrationStrength", value)
+                    }
+                    RowLayout {
+                        visible: settings.MusicReactive === true
+                        Layout.fillWidth: true
+                        Layout.topMargin: 6
+                        Button {
+                            id: musicAdvancedToggle
+                            objectName: "MusicAdvancedToggle"
+                            text: (root.musicAdvancedOpen ? "▾ " : "▸ ") + "Advanced Music Tuning"
+                            onClicked: root.musicAdvancedOpen = !root.musicAdvancedOpen
+                        }
+                    }
+                    RealSlider {
                         id: musicGradientField
                         objectName: "MusicGradientField"
-                        visible: settings.MusicReactive === true && (Number(settings.MusicColor) === 1 || Number(settings.MusicColor) === 2 || Number(settings.MusicColor) === 5 || Number(settings.MusicColor) === 6)
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && (Number(settings.MusicColor) === 1 || Number(settings.MusicColor) === 2 || Number(settings.MusicColor) >= 5)
                         label: "Music gradient"
                         from: 0.25
                         to: 3.0
@@ -2056,7 +2080,7 @@ Item {
                     }
                     RealSlider {
                         id: musicColorSensitivityField
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicColor) > 0
                         label: "Color sensitivity"
                         from: 0.25; to: 3.0; stepSize: 0.05
                         value: Number(settings.MusicColorSensitivity || 1.2)
@@ -2064,39 +2088,23 @@ Item {
                     }
                     RealSlider {
                         id: musicVibrationSensitivityField
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen
                         label: "Vibration sensitivity"
                         from: 0.25; to: 3.0; stepSize: 0.05
                         value: Number(settings.MusicVibrationSensitivity || 1.0)
                         onModified: root.set("MusicVibrationSensitivity", value)
                     }
                     RealSlider {
-                        id: musicColorStrengthField
-                        visible: settings.MusicReactive === true
-                        label: "Color strength"
-                        from: 0.2; to: 2.5; stepSize: 0.05
-                        value: Number(settings.MusicColorStrength || 1.5)
-                        onModified: root.set("MusicColorStrength", value)
-                    }
-                    RealSlider {
-                        id: musicVibrationStrengthField
-                        visible: settings.MusicReactive === true
-                        label: "Vibration strength"
-                        from: 0.2; to: 2.5; stepSize: 0.05
-                        value: Number(settings.MusicVibrationStrength || 2.0)
-                        onModified: root.set("MusicVibrationStrength", value)
-                    }
-                    RealSlider {
                         id: musicSmoothnessField
-                        visible: settings.MusicReactive === true
-                        label: "Music smoothness"
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen
+                        label: "Music smoothness (0 = off)"
                         from: 0; to: 1; stepSize: 0.05
-                        value: Number(settings.MusicSmoothness || 0.15)
-                        onModified: root.set("MusicSmoothness", value)
+                        value: settings.MusicSmooth === false ? 0 : Number(settings.MusicSmoothness || 0.15)
+                        onModified: { root.set("MusicSmoothness", value); root.set("MusicSmooth", value > 0) }
                     }
                     RealSlider {
                         id: musicDynamicsField
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen
                         label: "Dynamics"
                         from: 0; to: 1; stepSize: 0.05
                         value: settings.MusicDynamics === undefined ? 0.5 : Number(settings.MusicDynamics)
@@ -2104,7 +2112,7 @@ Item {
                     }
                     RealSlider {
                         id: musicBassBoostField
-                        visible: settings.MusicReactive === true
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen
                         label: "Bass boost"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicBassBoost || 2.2)
@@ -2112,7 +2120,7 @@ Item {
                     }
                     RealSlider {
                         id: musicVibrateSpeedField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 0
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 0
                         label: "Vibrate speed"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicVibrateSpeed || 1)
@@ -2120,7 +2128,7 @@ Item {
                     }
                     RealSlider {
                         id: musicRepelSwayField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 1
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 1
                         label: "Repel sway"
                         from: 0; to: 2; stepSize: 0.05
                         value: settings.MusicRepelSway === undefined ? 1.0 : Number(settings.MusicRepelSway)
@@ -2128,7 +2136,7 @@ Item {
                     }
                     RealSlider {
                         id: musicRepelFalloffField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 1
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 1
                         label: "Repel falloff"
                         from: 0.6; to: 1.5; stepSize: 0.05
                         value: Number(settings.MusicRepelFalloff || 1)
@@ -2136,7 +2144,7 @@ Item {
                     }
                     RealSlider {
                         id: musicRippleSpeedField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 2
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 2
                         label: "Ripple speed"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicRippleSpeed || 1)
@@ -2144,7 +2152,7 @@ Item {
                     }
                     RealSlider {
                         id: musicRippleSpacingField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 2
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 2
                         label: "Ripple spacing"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicRippleSpacing || 1)
@@ -2152,7 +2160,7 @@ Item {
                     }
                     RealSlider {
                         id: musicSwirlSpeedField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 3
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 3
                         label: "Swirl speed"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicSwirlSpeed || 1.5)
@@ -2160,7 +2168,7 @@ Item {
                     }
                     RealSlider {
                         id: musicSwirlRadialField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 3
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 3
                         label: "Swirl radial"
                         from: 0; to: 2; stepSize: 0.05
                         value: settings.MusicSwirlRadial === undefined ? 0.55 : Number(settings.MusicSwirlRadial)
@@ -2168,7 +2176,7 @@ Item {
                     }
                     RealSlider {
                         id: musicShakeSpeedField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 4
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 4
                         label: "Shake speed"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicShakeSpeed || 1)
@@ -2176,7 +2184,7 @@ Item {
                     }
                     RealSlider {
                         id: musicShakeBeatField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 4
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 4
                         label: "Shake beat"
                         from: 0; to: 1; stepSize: 0.05
                         value: settings.MusicShakeBeat === undefined ? 1.0 : Number(settings.MusicShakeBeat)
@@ -2184,7 +2192,7 @@ Item {
                     }
                     RealSlider {
                         id: musicWaveSpeedField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 5
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 5
                         label: "Wave speed"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicWaveSpeed || 1)
@@ -2192,7 +2200,7 @@ Item {
                     }
                     RealSlider {
                         id: musicWaveSpacingField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 5
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 5
                         label: "Wave spacing"
                         from: 0.5; to: 2.5; stepSize: 0.05
                         value: Number(settings.MusicWaveSpacing || 1)
@@ -2200,7 +2208,7 @@ Item {
                     }
                     RealSlider {
                         id: musicMosaicSizeField
-                        visible: settings.MusicReactive === true && Number(settings.MusicMode) === 6
+                        visible: settings.MusicReactive === true && root.musicAdvancedOpen && Number(settings.MusicMode) === 6
                         label: "Mosaic size"
                         from: 2; to: 8; stepSize: 1
                         value: Number(settings.MusicMosaicSize || 8)
