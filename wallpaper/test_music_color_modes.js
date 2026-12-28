@@ -86,6 +86,6 @@ const end = main.indexOf("    function clampHexColor", start)
 const context = { Math, Number, isFinite }
 vm.createContext(context)
 vm.runInContext(main.slice(start, end), context)
-for (let mode = 0; mode <= 8; ++mode) assert.strictEqual(context.clampMusicColor(mode), mode)
-assert.strictEqual(context.clampMusicColor(9), 8)
+for (let mode = 0; mode <= 7; ++mode) assert.strictEqual(context.clampMusicColor(mode), mode)
+assert.strictEqual(context.clampMusicColor(8), 7)
 console.log("Dominant normalization, Aurora flow fixtures, pulse-only drive/gate and clamps OK")

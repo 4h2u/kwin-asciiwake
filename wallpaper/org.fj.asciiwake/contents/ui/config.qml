@@ -755,7 +755,7 @@ Kirigami.FormLayout {
         id: musicModeBox
         Kirigami.FormData.label: "Music effect:"
         visible: root.cfg_MusicReactive
-        model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave", "Mosaic"]
+        model: ["Vibrate", "Repel", "Ripple", "Swirl", "Shake", "Wave", "Mosaic", "Spectrum Bloom"]
         currentIndex: root.cfg_MusicMode
         onActivated: root.cfg_MusicMode = currentIndex
     }
@@ -763,7 +763,7 @@ Kirigami.FormLayout {
         id: musicColorBox
         Kirigami.FormData.label: "Music colors:"
         visible: root.cfg_MusicReactive
-        model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse", "Voice Aura", "Spectrum Bloom"]
+        model: ["Off", "Cava gradient", "Rainbow", "Bands", "Dominant", "Aurora", "Pulse", "Voice Aura"]
         currentIndex: root.cfg_MusicColor
         onActivated: root.cfg_MusicColor = currentIndex
     }

@@ -182,11 +182,11 @@
       <default>6</default>
     </entry>
     <entry name="MusicMode" type="Int">
-      <label>Music motion, 0 Vibrate, 1 Repel, 2 Ripple, 3 Swirl, 4 Shake, 5 Wave, 6 Mosaic</label>
+      <label>Music motion, 0 Vibrate, 1 Repel, 2 Ripple, 3 Swirl, 4 Shake, 5 Wave, 6 Mosaic, 7 Spectrum Bloom</label>
       <default>4</default>
     </entry>
     <entry name="MusicColor" type="Int">
-      <label>Music color mode, 0 Off, 1 Cava gradient, 2 Rainbow, 3 Bands, 4 Dominant, 5 Aurora, 6 Pulse</label>
+      <label>Music color mode, 0 Off, 1 Cava gradient, 2 Rainbow, 3 Bands, 4 Dominant, 5 Aurora, 6 Pulse, 7 Voice Aura</label>
       <default>3</default>
     </entry>
     <entry name="MusicGradient" type="Double">

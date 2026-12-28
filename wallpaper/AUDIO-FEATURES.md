@@ -30,9 +30,9 @@ The WebSocket `audio` object retains `level`, `levelRaw`, `low`, `mid`, `high`,
 - `voiceConfidence`: agreement of band, flatness, ZCR, concentration and stereo
   center cues, 0..1; this is **not** a semantic speech classifier or vocal stem;
 - `voiceActive`: confidence with hysteresis (on 0.32, off 0.20);
-- `transient`: fast-attack/release onset envelope, 0..1 (drives Voice Aura spark/ring flashes and Spectrum Bloom crests);
+- `transient`: fast-attack/release onset envelope, 0..1 (drives Voice Aura spark/ring flashes and Spectrum Bloom motion crests);
 - `onsetConfidence`: normalized spectral-flux strength, 0..1 (native only);
-- `brightness` / `tonal`: normalized spectral centroid and tonality proxy, 0..1 (modulate Voice Aura and Spectrum Bloom palettes);
+- `brightness` / `tonal`: normalized spectral centroid and tonality proxy, 0..1 (modulate Voice Aura palette and Spectrum Bloom tip shimmer);
 - `voiceNative`: true only when the descriptors came from the native helper;
   Cava's fallback values are display-only and must not replace its old
   mid-band fire or full-strength beat pulse.
