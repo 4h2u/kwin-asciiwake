@@ -197,7 +197,6 @@ After installation, log out and back in so the patched KWin loads. The installer
 
 **Requirements:** Plasma 6 and KWin, plus a user systemd session. Arch and EndeavourOS are tested; other distributions need equivalent packages for CMake/Ninja, Qt6 WebSockets/Tools, Python, ImageMagick, Cava, Rust and PipeWire. `./install.sh --dry-run` shows what is missing without installing anything.
 
-The installer logs to `${XDG_STATE_HOME:-~/.local/state}/asciiwake/installer.log`; the window can show, copy or open the log. Started from a terminal, the installer detaches itself; use `--foreground` to keep it attached.
 
 ## 🌸 Updates
 
