@@ -63,6 +63,25 @@ def test_clamp_and_qml_video_key_markers() -> None:
         assert "|ai-lineart:v1" in text, f"{name} missing |ai-lineart:v1 video key marker"
 
 
+def test_image_cache_stamps_include_ai_marker() -> None:
+    stamp_sobel = ge.index_stamp(3, 17, 3, 8, 0, False,
+                                 "#ffffff", "#000000", 1, 1.2, 0.12, True, 0)
+    stamp_ai = ge.index_stamp(3, 17, 3, 8, 0, False,
+                              "#ffffff", "#000000", 2, 1.2, 0.12, True, 0)
+    stamp_contour = ge.index_stamp(3, 17, 3, 8, 0, False,
+                                   "#ffffff", "#000000", 0, 1.2, 0.12, True, 0)
+    assert ":ai-lineart:v1" in stamp_ai
+    assert stamp_ai != stamp_sobel and stamp_ai != stamp_contour
+    # The bridge's static-image state hash must also distinguish AI from 0/1.
+    import asciiwake_bridge as bridge
+    src = str(HERE / "org.fj.asciiwake/contents/ui/ascii.png")
+    hashes = {
+        effect: bridge.state_hash(src, style=3, line_art_effect=effect)
+        for effect in (0, 1, 2)
+    }
+    assert len(set(hashes.values())) == 3, hashes
+
+
 def test_recipe_cache_and_explicit_missing_error() -> None:
     rgb = np.full((32, 48, 3), 200, dtype=np.uint8)
     with tempfile.TemporaryDirectory() as td_str:
@@ -146,6 +165,7 @@ def test_video_convert_full_per_frame_with_fake_vpaint() -> None:
 
 if __name__ == "__main__":
     test_clamp_and_qml_video_key_markers()
+    test_image_cache_stamps_include_ai_marker()
     test_recipe_cache_and_explicit_missing_error()
     test_stabilize_ai_masks_majority()
     test_video_convert_full_per_frame_with_fake_vpaint()

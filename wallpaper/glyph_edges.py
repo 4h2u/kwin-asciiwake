@@ -1286,6 +1286,8 @@ def index_stamp(style: int, glyph_count: int,
         if clamp_line_art_effect(line_art_effect) == 1:
             suffix += (f":sobel:{clamp_sobel_strength(sobel_strength):.6g}"
                        f":{clamp_sobel_threshold(sobel_threshold):.6g}")
+        elif clamp_line_art_effect(line_art_effect) == 2:
+            suffix += ":ai-lineart:v1"
         if not line_art_glyphs:
             suffix += ":direct"
         elif clamp_line_art_glyph_set(line_art_glyph_set):
