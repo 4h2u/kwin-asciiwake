@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from glyph_edges import (
     atlas_image, convert_array, edge_overrides, fast_line_ids, index_stamp,
     line_art_ids, line_art_ids_2x, line_art_mask, line_art_rasterize, rasterize,
-    render_line_mask, sobel_line_mask,
+    render_line_mask, scharr_dizenzo_line_mask, sobel_line_mask,
 )
 from glyph_sets import get_glyph_set
 
@@ -256,6 +256,53 @@ def test_sobel_bridge_cache_hash() -> None:
         finally:
             bridge.PLUGIN = old_plugin
 
+        scharr_hash = bridge.state_hash(str(source), style=3, line_art_effect=2)
+        assert scharr_hash != default_hash
+        assert scharr_hash != sobel_hash
+        assert scharr_hash != bridge.state_hash(str(source), style=3, line_art_effect=2,
+                                                sobel_strength=3.3)
+        assert scharr_hash != bridge.state_hash(str(source), style=3, line_art_effect=2,
+                                                sobel_threshold=0.26)
+
+
+def test_scharr_dizenzo_color_edges_and_hysteresis() -> None:
+    flat = np.full((32, 32, 3), 120, dtype=np.uint8)
+    assert not scharr_dizenzo_line_mask(flat, strength=4.0, threshold=0.0).any()
+    assert not scharr_dizenzo_line_mask(_step_image(), strength=0.0, threshold=0.1).any()
+    assert not scharr_dizenzo_line_mask(_step_image(), strength=2.0, threshold=1.0).any()
+
+    # Isoluminant red vs teal (both Rec.601 luma ~= 108): luma Sobel misses it, Di Zenzo finds it.
+    isoluminant = np.zeros((48, 48, 3), dtype=np.uint8)
+    isoluminant[:, :24] = (220, 60, 60)
+    isoluminant[:, 24:] = (0, 165, 165)
+    assert not sobel_line_mask(isoluminant, strength=1.77, threshold=0.28).any()
+    color_edges = scharr_dizenzo_line_mask(isoluminant, strength=1.77, threshold=0.28)
+    assert color_edges[:, 23:25].all()
+    assert not color_edges[:, :20].any()
+    assert not color_edges[:, 28:].any()
+
+    # Subtle texture noise is suppressed by the 3x3 guided filter.
+    yy, xx = np.indices((48, 48))
+    noisy = np.full((48, 48, 3), 128, dtype=np.uint8)
+    noisy[(xx + yy) % 2 == 0] = 144
+    assert not scharr_dizenzo_line_mask(noisy, strength=1.77, threshold=0.28).any()
+
+    # Dispatch, glyph conversion, video path, and cache stamp plumbing for effect 2.
+    step = _step_image()
+    assert np.array_equal(
+        line_art_mask(step, 3, line_art_effect=2, sobel_strength=1.5, sobel_threshold=0.2),
+        scharr_dizenzo_line_mask(step, 1.5, 0.2),
+    )
+    grid = convert_array(isoluminant, 4, 4, line_art=True, line_art_effect=2,
+                         sobel_strength=1.77, sobel_threshold=0.28)
+    assert (grid.ids > 0).any()
+    video_ids = fast_line_ids(isoluminant[::3, ::3], 4, 4, line_art_effect=2,
+                              sobel_strength=1.77, sobel_threshold=0.28)
+    assert (video_ids > 0).any()
+    assert edge_overrides(3, 8, 2)["line_art_effect"] == 2
+    assert ":scharr:3.3:0.26" in index_stamp(
+        3, 17, 3, 8, line_art_effect=2, sobel_strength=3.3, sobel_threshold=0.26)
+
 
 if __name__ == "__main__":
     test_crossings()
@@ -267,4 +314,5 @@ if __name__ == "__main__":
     test_direct_line_mask_colors_without_glyphs()
     test_line_art_glyph_sets_share_ids_and_use_selected_atlases()
     test_sobel_bridge_cache_hash()
-    print("line-art crossings, DoG/Sobel selection, and cache plumbing OK")
+    test_scharr_dizenzo_color_edges_and_hysteresis()
+    print("line-art crossings, DoG/Sobel/Scharr selection, and cache plumbing OK")

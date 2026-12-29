@@ -67,8 +67,8 @@ def main() -> int:
     ap.add_argument("--line-index-out", default="")
     ap.add_argument("--edge-threshold", type=int, default=3)
     ap.add_argument("--edge-colors", type=int, default=8)
-    ap.add_argument("--line-art-effect", type=int, choices=(0, 1), default=0,
-                    help="line art: 0 Contour (DoG), 1 Sobel Lines")
+    ap.add_argument("--line-art-effect", type=int, choices=(0, 1, 2), default=0,
+                    help="line art: 0 Contour (DoG), 1 Sobel Lines, 2 Scharr Color (Di Zenzo)")
     ap.add_argument("--sobel-strength", type=float, default=1.2)
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
     ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,

@@ -136,6 +136,8 @@ Item {
             + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors)
         if (Number(settings.Style) === 3 && Number(settings.LineArtEffect) === 1)
             key += "|sobel:" + Number(settings.SobelStrength) + ":" + Number(settings.SobelThreshold)
+        else if (Number(settings.Style) === 3 && Number(settings.LineArtEffect) === 2)
+            key += "|scharr:" + Number(settings.SobelStrength) + ":" + Number(settings.SobelThreshold)
         if (Number(settings.Style) === 3 && usesLineArtGlyphs() && Number(settings.LineArtGlyphSet) > 0)
             key += "|line-glyphs:" + Number(settings.LineArtGlyphSet)
         if (Number(settings.Style) === 3 && !usesLineArtGlyphs()) {
@@ -1625,7 +1627,7 @@ Item {
                         Layout.fillWidth: true
                         visible: settings.Style === 3
                         Label { font.family: root.menuFont; text: "Line effect"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: lineArtEffectChoice; objectName: "LineArtEffectChoice"; model: ["Contour (DoG)", "Sobel Lines (recommended)"]; currentIndex: Number(settings.LineArtEffect); onActivated: root.set("LineArtEffect", currentIndex) }
+                        Choice { id: lineArtEffectChoice; objectName: "LineArtEffectChoice"; model: ["Contour (DoG)", "Sobel Lines (recommended)", "Scharr Color (Di Zenzo)"]; currentIndex: Number(settings.LineArtEffect); onActivated: root.set("LineArtEffect", currentIndex) }
                     }
                     RowLayout {
                         visible: settings.Style === 3
@@ -1641,9 +1643,9 @@ Item {
                     ColumnLayout {
                         id: sobelControls
                         Layout.fillWidth: true
-                        visible: settings.Style === 3 && Number(settings.LineArtEffect) === 1
-                        RealSlider { id: sobelStrengthField; objectName: "SobelStrengthField"; label: "Sobel strength"; from: 0; to: 4; stepSize: 0.01; value: settings.SobelStrength; onModified: root.set("SobelStrength", value) }
-                        RealSlider { id: sobelThresholdField; objectName: "SobelThresholdField"; label: "Sobel threshold"; from: 0; to: 1; stepSize: 0.01; value: settings.SobelThreshold; onModified: root.set("SobelThreshold", value) }
+                        visible: settings.Style === 3 && Number(settings.LineArtEffect) > 0
+                        RealSlider { id: sobelStrengthField; objectName: "SobelStrengthField"; label: Number(settings.LineArtEffect) === 2 ? "Line strength" : "Sobel strength"; from: 0; to: 4; stepSize: 0.01; value: settings.SobelStrength; onModified: root.set("SobelStrength", value) }
+                        RealSlider { id: sobelThresholdField; objectName: "SobelThresholdField"; label: Number(settings.LineArtEffect) === 2 ? "Line threshold" : "Sobel threshold"; from: 0; to: 1; stepSize: 0.01; value: settings.SobelThreshold; onModified: root.set("SobelThreshold", value) }
                     }
                     RowLayout {
                         visible: settings.Style === 3
@@ -1680,7 +1682,7 @@ Item {
                     RowLayout {
                         visible: settings.Style === 1 || settings.Style === 2
                                  || (settings.Style === 3 && Number(settings.LineArtEffect) === 0)
-                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: settings.Style === 3 ? "Contour threshold" : "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && !(settings.Style === 3 && Number(settings.LineArtEffect) === 1) }
+                        NumberField { id: edgeThresholdField; objectName: "EdgeThresholdField"; label: settings.Style === 3 ? "Contour threshold" : "Edge threshold"; from: 1; to: 12; value: settings.EdgeThreshold; onModified: root.set("EdgeThreshold", value); enabled: settings.Style > 0 && !(settings.Style === 3 && Number(settings.LineArtEffect) > 0) }
                         NumberField { id: edgeColorsField; objectName: "EdgeColorsField"; visible: settings.Style === 1 || settings.Style === 2; label: "Edge colours"; from: 2; to: 8; value: settings.EdgeColors; onModified: root.set("EdgeColors", value); enabled: settings.Style > 0 && settings.Style !== 3 }
                     }
                     Check { text: "Use video colour loop"; checked: settings.VideoEnabled; onToggled: root.set("VideoEnabled", checked )}
