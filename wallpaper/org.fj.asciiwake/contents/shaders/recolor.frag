@@ -327,6 +327,31 @@ float radialBackgroundGlow(vec2 cellIndex, vec2 localCoord, vec2 invGrid, float 
     }
     return weightSum > 0.0 ? clamp((glowSum / weightSum) * 0.48, 0.0, 0.48) : 0.0;
 }
+float lineArtGlowSource(vec2 cell, vec2 invGrid) {
+    return step(0.001, texture(glyphIndexTexture, (cell + 0.5) * invGrid).r);
+}
+// Smooth, roundish background glow for Line Art: uses occupied line-art cells
+// from glyphIndexTexture with the same continuous sub-cell circular falloff.
+float radialLineArtGlow(vec2 cellIndex, vec2 localCoord, vec2 invGrid) {
+    vec2 maxCell = grid - vec2(1.0);
+    float glowSum = 0.0;
+    float weightSum = 0.0;
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            vec2 d = localCoord - vec2(0.5) - vec2(float(dx), float(dy));
+            float d2 = dot(d, d);
+            if (d2 >= 6.25)
+                continue;
+            float w = fastExpNeg(d2 * 0.72) * smoothstep(6.25, 3.2, d2);
+            float occupied = lineArtGlowSource(
+                clamp(cellIndex + vec2(float(dx), float(dy)),
+                      vec2(0.0), maxCell), invGrid);
+            glowSum += occupied * w;
+            weightSum += w;
+        }
+    }
+    return weightSum > 0.0 ? clamp((glowSum / weightSum) * 0.48, 0.0, 0.48) : 0.0;
+}
 float bayer4(vec2 p) {
     vec2 q = floor(mod(p, 4.0));
     float v = mod(q.x, 2.0) * 0.5;
@@ -785,15 +810,21 @@ void main() {
                 || (musicColorMode > 2.5
                     && (audioLow > 0.01 || audioMid > 0.01 || audioHigh > 0.01))));
     if (lineArt > 0.5) {
-        // Strict two-colour output intentionally excludes colour glow: adding
-        // source-colour bloom would break the flat line-art palette.
         float edge = step(0.5, coverage);
         vec3 edgeColor = lineEdge.rgb;
         if (colorActive && edge > 0.5) {
             float strength = musicStrength(cellIndex);
             edgeColor = clamp(edgeColor + musicColorAt(cellIndex) * strength, 0.0, 1.0);
         }
-        vec3 lineResult = mix(lineBackground.rgb, edgeColor, edge);
+        vec3 bgColor = lineBackground.rgb;
+        if (colorGlowEnabled > 0.5 && atlasMode > 0.5) {
+            float bgGlow = radialLineArtGlow(cellIndex, localCoord, invGrid);
+            float bgLuma = dot(bgColor, vec3(0.299, 0.587, 0.114));
+            vec3 glowTarget = bgLuma < 0.5 ? vec3(1.0) : lineEdge.rgb;
+            float glowAmount = bgLuma < 0.5 ? bgGlow : bgGlow * 0.55;
+            bgColor = mix(bgColor, glowTarget, glowAmount);
+        }
+        vec3 lineResult = mix(bgColor, edgeColor, edge);
         if (musicBlastEnabled > 0.5 && musicActive > 0.5) {
             float fire = edgeFire(cellIndex, -1.0);
             if (fire > 0.004) {

@@ -81,10 +81,14 @@ assert.match(config, /text: "Color glow"/)
 assert.match(settings, /objectName: "ColorGlowCheck"/)
 assert.match(xml, /<entry name="Glow" type="Bool">[\s\S]*?<default>false<\/default>/)
 
-// Line-art intentionally bypasses bloom to preserve its flat palette.
+// Line-art supports smooth radial background glow behind crisp line glyphs.
 const lineStart = shader.indexOf("    if (lineArt > 0.5)")
 const lineEnd = shader.indexOf("    // Whole-image tint", lineStart)
-assert.ok(!shader.slice(lineStart, lineEnd).includes("colorGlow"))
+const lineBlock = shader.slice(lineStart, lineEnd)
+assert.match(shader, /float radialLineArtGlow\(vec2 cellIndex, vec2 localCoord, vec2 invGrid\)/)
+assert.match(lineBlock, /if \(colorGlowEnabled > 0\.5 && atlasMode > 0\.5\)/)
+assert.match(lineBlock, /float bgGlow = radialLineArtGlow\(cellIndex, localCoord, invGrid\);/)
+assert.match(lineBlock, /vec3 lineResult = mix\(bgColor, edgeColor, edge\);/)
 
 // Partial conversion uses continuous UV radial white glow behind foreground glyphs.
 assert.match(partial, /float colorGlowEnabled;/)
@@ -98,7 +102,7 @@ assert.ok(partial.indexOf("if (tintHue >= 0.0)") < partial.indexOf("partialRadia
 assert.match(partial, /vec4\(clamp\(rgb, 0\.0, 1\.0\), src\.a\) \* qt_Opacity/)
 assert.match(main, /property real colorGlowEnabled: \{[\s\S]*?root\.configuration\.Glow === true[\s\S]*?Style\) !== 3/)
 assert.match(main, /property vector2d grid: Qt\.vector2d\(field\.columns, field\.rows\)/)
-assert.match(glyph, /property real colorGlowEnabled: root\.glow && !root\.lineArt/)
+assert.match(glyph, /property real colorGlowEnabled: root\.glow \? 1\.0 : 0\.0/)
 assert.match(glyph, /property vector2d grid: Qt\.vector2d\(root\.columns, root\.rows\)/)
 
 for (const name of ["recolor.frag.qsb", "partial-tint.frag.qsb"]) {
