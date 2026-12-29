@@ -179,18 +179,18 @@ if [[ "$runtime_behind" -eq 1 || "$docs_behind" -eq 1 ]]; then
     echo "Merge or rebase onto origin, then run the update again. Nothing was pulled." >&2
     exit 2
   fi
-  git -C "$SOURCE" pull --ff-only
+  git -C "$SOURCE" merge --ff-only "$upstream"
 fi
 
 head="$(git -C "$SOURCE" rev-parse HEAD)"
 if [[ "${ASCIIWAKE_UPDATE_REEXEC:-0}" != 1 && "$head" != "$before" ]]; then
   if git -C "$SOURCE" diff --name-only "$before" "$head" | grep -Eq '^(update\.sh|common\.sh)$'; then
     echo "re-exec update.sh after pull"
-    ASCIIWAKE_UPDATE_REEXEC=1 exec "$SOURCE/update.sh" "$@"
+    ASCIIWAKE_UPDATE_REEXEC=1 ASCIIWAKE_UPDATE_BEFORE="$before" exec "$SOURCE/update.sh" "$@"
   fi
 fi
 
-old="${REV:-$before}"
+old="${REV:-${ASCIIWAKE_UPDATE_BEFORE:-$before}}"
 mapfile -t changed < <(git -C "$SOURCE" diff --name-only "$old" "$head" || true)
 
 need_kwin_rebuild=$STALE

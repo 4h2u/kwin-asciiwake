@@ -238,6 +238,48 @@ grep -q 're-exec update.sh after pull' "$AW_TEST_LOG/out" || fail "re-exec was n
 grep -q 'install-args:--rebuild' "$AW_TEST_LOG/install" || fail "re-exec did not rebuild for patch.diff"
 grep -q REEXEC_SENTINEL "$repo/update.sh" || fail "pull did not land"
 
+# --- re-exec without rev marker must still diff against pre-pull HEAD ---
+AW_TEST_LOG="$TMP/log-reexec-norev"
+repo="$TMP/reexec-norev"
+rev="$(new_repo reexec-norev)"
+home="$TMP/home-reexec-norev"
+prepare_home "$home" "$repo" "$rev"
+rm -f "$home/.local/share/kwin-alpha/rev"
+git -C "$repo" checkout -q -B remote-work
+python3 - "$repo/update.sh" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+needle = "set -euo pipefail\n"
+text = text.replace(needle, needle + "echo REEXEC_NOREV_SENTINEL\n", 1)
+path.write_text(text)
+PY
+printf 'reexec-norev-patch\n' >> "$repo/patch.diff"
+git -C "$repo" add update.sh patch.diff
+git -C "$repo" commit -qm 'updater and patch without rev'
+git -C "$repo" push -q origin HEAD:main
+git -C "$repo" checkout -q -B main "$rev"
+git -C "$repo" branch -u origin/main
+run_update "$home" "$repo" > "$AW_TEST_LOG/out" 2> "$AW_TEST_LOG/err"
+grep -q REEXEC_NOREV_SENTINEL "$AW_TEST_LOG/out" || fail "re-exec without rev did not run new updater"
+grep -q 'install-args:--rebuild' "$AW_TEST_LOG/install" || fail "re-exec without rev dropped patch.diff"
+
+# --- branch without upstream tracking still fast-forwards from origin/main ---
+AW_TEST_LOG="$TMP/log-untracked"
+repo="$TMP/untracked"
+rev="$(new_repo untracked)"
+home="$TMP/home-untracked"
+prepare_home "$home" "$repo" "$rev"
+git -C "$repo" checkout -q -B remote-work
+printf 'untracked-patch\n' >> "$repo/patch.diff"
+git -C "$repo" add patch.diff
+git -C "$repo" commit -qm 'untracked upstream patch'
+git -C "$repo" push -q origin HEAD:main
+git -C "$repo" checkout -q -B main "$rev"
+git -C "$repo" branch --unset-upstream
+run_update "$home" "$repo" > "$AW_TEST_LOG/out" 2> "$AW_TEST_LOG/err"
+grep -q 'install-args:--rebuild' "$AW_TEST_LOG/install" || fail "untracked branch did not apply origin/main update"
+
 # --- source fallback finds a complete tree and records it ---
 AW_TEST_LOG="$TMP/log-source"
 home="$TMP/home-source"

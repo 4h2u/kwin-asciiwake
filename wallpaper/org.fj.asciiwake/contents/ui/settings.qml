@@ -2643,7 +2643,7 @@ Item {
             anchors.margins: 24
             spacing: 14
             Text {
-                text: "Update available"
+                text: backend.updateRunning ? "Updating…" : (backend.updateCanApply ? "Update available" : "Update status")
                 color: "#7a173a"
                 font.family: root.menuFont
                 font.pixelSize: 22
@@ -2660,12 +2660,13 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                AppButton { text: "Later"; onClicked: updatePopup.close() }
+                AppButton { text: backend.updateCanApply ? "Later" : "Close"; onClicked: updatePopup.close() }
                 AppButton {
                     id: updateNowButton
                     text: "Update now"
                     selected: true
-                    enabled: !backend.updateRunning
+                    visible: backend.updateCanApply
+                    enabled: !backend.updateRunning && backend.updateCanApply
                     onClicked: {
                         if (!backend.applyUpdate()) {
                             root.showResult("ASCII Wake updater not found")

@@ -305,8 +305,12 @@ class Backend(QObject):
         self._accent_backup_done = False
         self._deskclear_message = ""
         self._outline_message = ""
-        self._update_check_started = False
+        self._update_lock = threading.Lock()
+        self._update_check_running = False
+        self._update_last_checked = 0.0
         self._update_available = False
+        self._update_can_apply = False
+        self._update_applied = False
         self._update_summary = ""
         self._update_running = False
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
@@ -455,6 +459,10 @@ class Backend(QObject):
     def updateAvailable(self) -> bool:
         return self._update_available
 
+    @pyqtProperty(bool, notify=updateAvailableChanged)
+    def updateCanApply(self) -> bool:
+        return self._update_can_apply
+
     @pyqtProperty(str, notify=updateAvailableChanged)
     def updateSummary(self) -> str:
         return self._update_summary
@@ -462,6 +470,25 @@ class Backend(QObject):
     @pyqtProperty(bool, notify=updateAvailableChanged)
     def updateRunning(self) -> bool:
         return self._update_running
+
+    def _emit_update_changed(self) -> None:
+        try:
+            self.updateAvailableChanged.emit()
+        except RuntimeError:
+            pass
+
+    def _set_update_state(self, available: bool, summary: str, can_apply: bool) -> None:
+        changed = False
+        with self._update_lock:
+            if (self._update_available != available
+                    or self._update_summary != summary
+                    or self._update_can_apply != can_apply):
+                self._update_available = available
+                self._update_summary = summary
+                self._update_can_apply = can_apply
+                changed = True
+        if changed:
+            self._emit_update_changed()
 
     def _update_source(self) -> Path | None:
         marker = HOME / ".local/share/kwin-alpha/source"
@@ -501,79 +528,110 @@ class Backend(QObject):
 
     @pyqtSlot()
     def checkUpdates(self) -> None:
-        if self.test_mode or self._update_check_started:
+        if self.test_mode:
             return
-        self._update_check_started = True
+        now = time.monotonic()
+        with self._update_lock:
+            if self._update_check_running or self._update_running:
+                return
+            if self._update_last_checked > 0.0 and (now - self._update_last_checked) < 15.0:
+                return
+            self._update_check_running = True
         threading.Thread(target=self._check_updates_worker, daemon=True).start()
 
+    def _clear_stale_update_notice(self) -> None:
+        with self._update_lock:
+            if self._update_applied or not self._update_available:
+                return
+        self._set_update_state(False, "", False)
+
     def _check_updates_worker(self) -> None:
-        source = self._update_source()
-        if source is None:
-            return
-        env = os.environ.copy()
-        env["GIT_TERMINAL_PROMPT"] = "0"
         try:
-            if subprocess.run(
-                    ["git", "-C", str(source), "rev-parse", "--is-inside-work-tree"],
-                    capture_output=True, timeout=5, env=env).returncode != 0:
+            source = self._update_source()
+            if source is None:
                 return
-            head = subprocess.run(
-                ["git", "-C", str(source), "rev-parse", "HEAD"],
-                capture_output=True, text=True, timeout=5, env=env).stdout.strip()
-            rev_file = HOME / ".local/share/kwin-alpha/rev"
+            env = os.environ.copy()
+            env["GIT_TERMINAL_PROMPT"] = "0"
             try:
-                base = rev_file.read_text(encoding="utf-8").strip() or head
-            except OSError:
-                base = head
-            # Checkout revision is the primary update trigger. Local commits
-            # must show up even before they are pushed or fetched.
-            valid_base = bool(base) and len(base) >= 7 and all(
-                c in "0123456789abcdef" for c in base.lower())
-            if head and valid_base and head != base:
-                if self._runtime_changes(source, base, head, env):
-                    self._update_summary = (
-                        f"The installed copy ({base[:7]}) does not match the current "
-                        f"checkout ({head[:7]}). Run the updater to apply the checkout; "
-                        "plasmashell may reload, while a KWin library update waits for "
-                        "the next login."
-                    )
-                    self._update_available = True
-                    try:
-                        self.updateAvailableChanged.emit()
-                    except RuntimeError:
-                        pass
+                if subprocess.run(
+                        ["git", "-C", str(source), "rev-parse", "--is-inside-work-tree"],
+                        capture_output=True, timeout=5, env=env).returncode != 0:
                     return
-            if subprocess.run(
-                    ["git", "-C", str(source), "fetch", "--quiet", "origin"],
-                    capture_output=True, timeout=20, env=env).returncode != 0:
-                return
-            upstream = subprocess.run(
-                ["git", "-C", str(source), "rev-parse", "--verify", "-q",
-                 "@{u}"], capture_output=True, text=True, timeout=5, env=env).stdout.strip()
-            if not upstream:
+                head = subprocess.run(
+                    ["git", "-C", str(source), "rev-parse", "HEAD"],
+                    capture_output=True, text=True, timeout=5, env=env).stdout.strip()
+                rev_file = HOME / ".local/share/kwin-alpha/rev"
+                try:
+                    base = rev_file.read_text(encoding="utf-8").strip() or head
+                except OSError:
+                    base = head
+                # Checkout revision is the primary update trigger. Local commits
+                # must show up even before they are pushed or fetched.
+                valid_base = bool(base) and len(base) >= 7 and all(
+                    c in "0123456789abcdef" for c in base.lower())
+                if head and valid_base and head != base:
+                    if self._runtime_changes(source, base, head, env):
+                        self._set_update_state(
+                            True,
+                            (
+                                f"The installed copy ({base[:7]}) does not match the current "
+                                f"checkout ({head[:7]}). Run the updater to apply the checkout; "
+                                "plasmashell may reload, while a KWin library update waits for "
+                                "the next login."
+                            ),
+                            True,
+                        )
+                        return
+                if subprocess.run(
+                        ["git", "-C", str(source), "fetch", "--quiet", "origin"],
+                        capture_output=True, timeout=20, env=env).returncode != 0:
+                    return
                 upstream = subprocess.run(
                     ["git", "-C", str(source), "rev-parse", "--verify", "-q",
-                     "origin/main"], capture_output=True, text=True, timeout=5, env=env).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            return
-        if not upstream or upstream == base:
-            return
-        contained = subprocess.run(
-            ["git", "-C", str(source), "merge-base", "--is-ancestor", upstream, head],
-            capture_output=True, timeout=5, env=env).returncode == 0
-        if contained:
-            return
-        if not self._runtime_changes(source, base, upstream, env):
-            return
-        self._update_summary = (
-            "A newer upstream ASCII Wake revision is available. The updater may reload "
-            "plasmashell; a KWin library update waits for the next login."
-        )
-        self._update_available = True
-        try:
-            self.updateAvailableChanged.emit()
-        except RuntimeError:
-            pass
+                     "@{u}"], capture_output=True, text=True, timeout=5, env=env).stdout.strip()
+                if not upstream:
+                    upstream = subprocess.run(
+                        ["git", "-C", str(source), "rev-parse", "--verify", "-q",
+                         "origin/main"], capture_output=True, text=True, timeout=5, env=env).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                return
+            if not upstream or upstream == base:
+                self._clear_stale_update_notice()
+                return
+            contained = subprocess.run(
+                ["git", "-C", str(source), "merge-base", "--is-ancestor", upstream, head],
+                capture_output=True, timeout=5, env=env).returncode == 0
+            if contained:
+                self._clear_stale_update_notice()
+                return
+            fast_forward = subprocess.run(
+                ["git", "-C", str(source), "merge-base", "--is-ancestor", head, upstream],
+                capture_output=True, timeout=5, env=env).returncode == 0
+            if not fast_forward:
+                self._set_update_state(
+                    True,
+                    (
+                        "Your local ASCII Wake checkout has diverged from upstream. "
+                        "Merge or rebase it onto origin, then run kwin-asciiwake-update."
+                    ),
+                    False,
+                )
+                return
+            if not self._runtime_changes(source, base, upstream, env):
+                self._clear_stale_update_notice()
+                return
+            self._set_update_state(
+                True,
+                (
+                    "A newer upstream ASCII Wake revision is available. The updater may reload "
+                    "plasmashell; a KWin library update waits for the next login."
+                ),
+                True,
+            )
+        finally:
+            with self._update_lock:
+                self._update_check_running = False
+                self._update_last_checked = time.monotonic()
 
     def _watch_update(self, process, log_path: Path) -> None:
         try:
@@ -583,23 +641,40 @@ class Backend(QObject):
             code = process.wait()
             append_update_log(log_path, "exit", f"exit code {code}")
             if code == 0:
-                self._update_summary = "Update completed successfully. KWin was not restarted by the updater."
-                self._update_available = False
+                rebuild_marker = HOME / ".local/share/kwin-alpha/lib.rebuild"
+                try:
+                    full_rebuild = rebuild_marker.read_text(encoding="utf-8").strip() == "full"
+                except OSError:
+                    full_rebuild = False
+                with self._update_lock:
+                    self._update_applied = True
+                    self._update_can_apply = False
+                    self._update_available = True
+                    self._update_summary = (
+                        "Update completed successfully. Log out and back in to load the updated KWin library."
+                        if full_rebuild
+                        else "Update completed successfully. KWin was not restarted by the updater."
+                    )
             else:
-                self._update_summary = f"Update failed with exit {code}. See {log_path} for the actual output."
+                with self._update_lock:
+                    self._update_available = True
+                    self._update_can_apply = True
+                    self._update_summary = f"Update failed with exit {code}. See {log_path} for the actual output."
         except (OSError, subprocess.SubprocessError) as exc:
-            self._update_summary = f"Update output could not be read: {exc}. See {log_path}."
+            with self._update_lock:
+                self._update_available = True
+                self._update_can_apply = True
+                self._update_summary = f"Update output could not be read: {exc}. See {log_path}."
         finally:
-            self._update_running = False
-            try:
-                self.updateAvailableChanged.emit()
-            except RuntimeError:
-                pass
+            with self._update_lock:
+                self._update_running = False
+            self._emit_update_changed()
 
     @pyqtSlot(result=bool)
     def applyUpdate(self) -> bool:
-        if self._update_running:
-            return False
+        with self._update_lock:
+            if self._update_running or not self._update_can_apply:
+                return False
         candidates = [
             HOME / ".local/bin/kwin-asciiwake-update",
             Path("/usr/bin/kwin-asciiwake-update"),
@@ -622,9 +697,10 @@ class Backend(QObject):
                         text=True,
                         start_new_session=True,
                     )
-                    self._update_running = True
-                    self._update_summary = f"Update started. Output is logged to {log_path}"
-                    self.updateAvailableChanged.emit()
+                    with self._update_lock:
+                        self._update_running = True
+                        self._update_summary = f"Update started. Output is logged to {log_path}"
+                    self._emit_update_changed()
                     threading.Thread(
                         target=self._watch_update, args=(process, log_path), daemon=True).start()
                     return True
@@ -1184,8 +1260,35 @@ def main() -> int:
                 if idle_timer is not None and idle_timer.isActive():
                     idle_timer.stop()
                 b = raise_target["backend"]
+                stamps = raise_target.get("stamps")
+                stamp_paths = raise_target.get("stamp_paths")
+                if stamps is not None and stamp_paths is not None:
+                    current_stamps = []
+                    for p in stamp_paths:
+                        try:
+                            st = p.stat()
+                            current_stamps.append((st.st_mtime_ns, st.st_size))
+                        except OSError:
+                            current_stamps.append(None)
+                    if current_stamps != stamps:
+                        connection.disconnectFromServer()
+                        server.close()
+                        QLocalServer.removeServer(server_name)
+                        if instance_lock is not None:
+                            instance_lock.unlock()
+                        try:
+                            subprocess.Popen(
+                                [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]],
+                                stdin=subprocess.DEVNULL,
+                                start_new_session=True,
+                            )
+                        except OSError:
+                            pass
+                        app.quit()
+                        return
                 if b is not None:
                     b.reloadRequested.emit()
+                    b.checkUpdates()
                 target = raise_target["view"]
                 if target is not None:
                     target.showNormal()
@@ -1228,6 +1331,16 @@ def main() -> int:
     QTimer.singleShot(50, view.requestActivate)
     raise_target["view"] = view
     raise_target["backend"] = backend
+    stamp_paths = [Path(__file__).resolve(), qml.resolve()]
+    startup_stamps = []
+    for p in stamp_paths:
+        try:
+            st = p.stat()
+            startup_stamps.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            startup_stamps.append(None)
+    raise_target["stamp_paths"] = stamp_paths
+    raise_target["stamps"] = startup_stamps
     close_filter = None
     if resident_enabled:
         app.setQuitOnLastWindowClosed(False)
@@ -1238,6 +1351,9 @@ def main() -> int:
         raise_target["idle_timer"] = idle_timer
 
         def hide_to_resident() -> None:
+            if backend._update_applied:
+                app.quit()
+                return
             view.hide()
             idle_timer.start()
 
