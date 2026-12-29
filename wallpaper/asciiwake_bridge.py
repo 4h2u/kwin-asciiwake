@@ -1117,8 +1117,7 @@ def clamp_edge_colors(value) -> int:
 
 def clamp_line_art_effect(value) -> int:
     try:
-        n = int(value)
-        return n if n in (0, 1, 2) else 0
+        return 1 if int(value) == 1 else 0
     except (TypeError, ValueError, OverflowError):
         return 0
 
@@ -1198,8 +1197,6 @@ def state_hash(image: str, contrast: int = 0, hue: int = 0, saturation: int = 0,
         if clamp_line_art_effect(line_art_effect) == 1:
             base += (f":sobel:{clamp_sobel_strength(sobel_strength):.6g}"
                      f":{clamp_sobel_threshold(sobel_threshold):.6g}")
-        elif clamp_line_art_effect(line_art_effect) == 2:
-            base += ":ai-lineart:v1"
         if not clamp_line_art_glyphs(line_art_glyphs):
             base += ":direct"
         elif clamp_line_art_glyph_set(line_art_glyph_set):

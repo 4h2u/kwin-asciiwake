@@ -17,14 +17,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-import hashlib
-import json
-import os
 from pathlib import Path
-import shutil
-import subprocess
-import sys
-import tempfile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -439,10 +432,9 @@ def thin_ridges(rgb: np.ndarray, delta: float = RIDGE_DELTA,
 
 
 def clamp_line_art_effect(value) -> int:
-    """0 is adaptive DoG contour; 1 is Sobel Lines; 2 is AI Line-Art (vkpaint)."""
+    """0 is the existing adaptive DoG contour; 1 is vkpaint Sobel Lines."""
     try:
-        n = int(value)
-        return n if n in (0, 1, 2) else 0
+        return 1 if int(value) == 1 else 0
     except (TypeError, ValueError, OverflowError):
         return DEFAULT_LINE_ART_EFFECT
 
@@ -844,117 +836,12 @@ def drop_isolates(ids: np.ndarray) -> np.ndarray:
     return out
 
 
-_AI_LINEART_RECIPE = {
-    "version": 1,
-    "effects": [
-        {"ai": {"effect": "lineart"}},
-        {"ink_sketch": {"strength": 1.0}},
-        {"brightness_contrast": {"brightness": 0.0, "contrast": 1.0}},
-    ],
-}
-
-
-def vpaint_ai_lineart_available() -> tuple[str | None, Path | None]:
-    """Locate local vpaint binary and lineart-anime model without downloading."""
-    vpaint = os.environ.get("AW_VPAINT_BIN")
-    if vpaint and not (Path(vpaint).is_file() and os.access(vpaint, os.X_OK)):
-        vpaint = None
-    if not vpaint:
-        candidate = Path.home() / ".local/bin/vpaint"
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            vpaint = str(candidate)
-        else:
-            vpaint = shutil.which("vpaint")
-    ai_dir = Path(os.environ.get("VPAINT_AI_DIR", Path.home() / ".local/share/vpaint/ai"))
-    model_dir = ai_dir / "models/lineart-anime"
-    if not vpaint or not model_dir.is_dir():
-        return None, None
-    return vpaint, model_dir
-
-
-def _ai_cache_dir() -> Path:
-    override = os.environ.get("AW_AI_CACHE_DIR")
-    if override:
-        return Path(override)
-    base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    return base / "asciiwake/ai-lineart"
-
-
-def ai_line_mask(rgb: np.ndarray) -> np.ndarray:
-    """Run full vpaint headless AI lineart -> ink_sketch -> contrast max with content cache.
-
-    Never falls back silently to Sobel: raises RuntimeError when vpaint or the
-    lineart-anime model is missing or fails.
-    """
-    vpaint, _ = vpaint_ai_lineart_available()
-    if not vpaint:
-        raise RuntimeError(
-            "AI Line-Art unavailable: vpaint binary or lineart-anime model not installed")
-    h, w = rgb.shape[:2]
-    digest = hashlib.sha256(b"ai-lineart-v1:").copy()
-    digest.update(f"{w}x{h}:".encode())
-    digest.update(np.ascontiguousarray(rgb).tobytes())
-    cache_dir = _ai_cache_dir()
-    cache_file = cache_dir / f"{digest.hexdigest()[:24]}.png"
-    if cache_file.is_file():
-        try:
-            cached = Image.open(cache_file).convert("L")
-            if cached.size == (w, h):
-                mask = np.asarray(cached, dtype=np.uint8) < 128
-                mask[:2] = False; mask[-2:] = False; mask[:, :2] = False; mask[:, -2:] = False
-                return mask
-        except OSError:
-            pass
-    with tempfile.TemporaryDirectory(prefix="aw-ai-lineart-") as td:
-        td_path = Path(td)
-        inp = td_path / "in.png"
-        out = td_path / "out.png"
-        recipe = td_path / "recipe.json"
-        Image.fromarray(rgb, "RGB").save(inp)
-        recipe.write_text(json.dumps(_AI_LINEART_RECIPE), encoding="utf-8")
-        done = subprocess.run(
-            [vpaint, "--headless", "--input", str(inp), "--output", str(out),
-             "--recipe", str(recipe), "--overwrite"],
-            capture_output=True, text=True, timeout=60, check=False)
-        if done.returncode != 0 or not out.is_file():
-            raise RuntimeError(f"AI Line-Art failed: {done.stderr.strip() or f'exit {done.returncode}'}")
-        gray = Image.open(out).convert("L")
-        if gray.size != (w, h):
-            gray = gray.resize((w, h), Image.Resampling.BILINEAR)
-        try:
-            cache_dir.mkdir(parents=True, exist_ok=True)
-            gray.save(cache_file)
-        except OSError:
-            pass
-        mask = np.asarray(gray, dtype=np.uint8) < 128
-        mask[:2] = False; mask[-2:] = False; mask[:, :2] = False; mask[:, -2:] = False
-        return mask
-
-
-def stabilize_ai_masks(masks: list[np.ndarray]) -> list[np.ndarray]:
-    """Light 3-frame temporal majority filter on full per-frame AI masks to suppress 1-frame flicker."""
-    n = len(masks)
-    if n < 3:
-        return masks
-    out = [masks[0]]
-    for i in range(1, n - 1):
-        votes = (masks[i - 1].astype(np.uint8)
-                 + masks[i].astype(np.uint8)
-                 + masks[i + 1].astype(np.uint8))
-        out.append(votes >= 2)
-    out.append(masks[-1])
-    return out
-
-
 def line_art_mask(rgb: np.ndarray, threshold: int,
                   line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
                   sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
                   sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD) -> np.ndarray:
     """Selected source-image line mask; the default DoG path is unchanged."""
-    effect = clamp_line_art_effect(line_art_effect)
-    if effect == 2:
-        return ai_line_mask(rgb)
-    if effect == 1:
+    if clamp_line_art_effect(line_art_effect) == 1:
         return sobel_line_mask(rgb, sobel_strength, sobel_threshold)
     # Image-relative DoG contours plus outlines of large, dark flat regions.
     gray = Image.fromarray(rgb, "RGB").convert("L")
@@ -1201,13 +1088,21 @@ def convert_image(path: str | Path, cols: int, rows: int, **kwargs) -> EdgeGrid:
     return convert_array(np.asarray(img, dtype=np.uint8), cols, rows, **kwargs)
 
 
-def fast_line_ids_from_mask(rgb: np.ndarray, mask: np.ndarray, cols: int, rows: int,
-                            line_art_glyph_set: int = 0) -> np.ndarray:
-    """Convert an already-computed 4x or 2x line mask to monochrome glyph IDs."""
+def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
+                  threshold: int = 3,
+                  line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
+                  sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
+                  sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD,
+                  line_art_glyph_set: int = 0) -> np.ndarray:
+    """Selected 4x mask and shared topology IDs for every line-art atlas."""
     clamp_line_art_glyph_set(line_art_glyph_set)
     work = np.asarray(Image.fromarray(rgb, "RGB").resize(
         (cols * 2, rows * 2), Image.Resampling.BOX))
-    if mask.shape != (rows * 2, cols * 2):
+    # Evaluate ink before BOX downsampling, then max-pool so 1-px whiskers
+    # survive. Existing 2x callers retain the same direct mask path.
+    mask = line_art_mask(rgb, threshold, line_art_effect,
+                         sobel_strength, sobel_threshold)
+    if rgb.shape != (rows * 2, cols * 2, 3):
         mask = mask.reshape(rows * 2, 2, cols * 2, 2).max(axis=(1, 3))
     gray = Image.fromarray(work, "RGB").convert("L")
     work_luma = np.asarray(gray, dtype=np.float32) / 255.0
@@ -1223,18 +1118,6 @@ def fast_line_ids_from_mask(rgb: np.ndarray, mask: np.ndarray, cols: int, rows: 
         levels = _line_art_ramp_levels(spec, coverage)
         ids = np.where(ids > 0, levels, 0).astype(np.uint8)
     return ids
-
-
-def fast_line_ids(rgb: np.ndarray, cols: int, rows: int,
-                  threshold: int = 3,
-                  line_art_effect: int = DEFAULT_LINE_ART_EFFECT,
-                  sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
-                  sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD,
-                  line_art_glyph_set: int = 0) -> np.ndarray:
-    """Selected 4x mask and shared topology IDs for every line-art atlas."""
-    mask = line_art_mask(rgb, threshold, line_art_effect,
-                         sobel_strength, sobel_threshold)
-    return fast_line_ids_from_mask(rgb, mask, cols, rows, line_art_glyph_set)
 
 
 def edge_overrides(threshold: int | None = None, colors: int | None = None,
@@ -1286,8 +1169,6 @@ def index_stamp(style: int, glyph_count: int,
         if clamp_line_art_effect(line_art_effect) == 1:
             suffix += (f":sobel:{clamp_sobel_strength(sobel_strength):.6g}"
                        f":{clamp_sobel_threshold(sobel_threshold):.6g}")
-        elif clamp_line_art_effect(line_art_effect) == 2:
-            suffix += ":ai-lineart:v1"
         if not line_art_glyphs:
             suffix += ":direct"
         elif clamp_line_art_glyph_set(line_art_glyph_set):
