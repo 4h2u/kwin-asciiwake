@@ -112,6 +112,7 @@ Item {
         ticker.running = false
         resetBodies()
         resetWave()
+        activeBursts = []
         burstLeft = 0
         clearFluid()
     }
@@ -592,11 +593,14 @@ Item {
             maxX = Math.max(maxX, hx + cw + 4, ex + cw + 4)
             maxY = Math.max(maxY, hy + ch + 4, ey + ch + 4)
         }
-        if (burstLeft > 0 && burstR > 0) {
-            minX = Math.min(minX, burstX - burstR - 4)
-            minY = Math.min(minY, burstY - burstR - 4)
-            maxX = Math.max(maxX, burstX + burstR + 4)
-            maxY = Math.max(maxY, burstY + burstR + 4)
+        for (var bi = 0; bi < activeBursts.length; ++bi) {
+            var br = activeBursts[bi]
+            if (br.left > 0 && br.r > 0) {
+                minX = Math.min(minX, br.x - br.r - 4)
+                minY = Math.min(minY, br.y - br.r - 4)
+                maxX = Math.max(maxX, br.x + br.r + 4)
+                maxY = Math.max(maxY, br.y + br.r + 4)
+            }
         }
         var w, h, x, y
         if (maxX - minX <= box && maxY - minY <= box) {
@@ -1025,8 +1029,8 @@ Item {
                     body.ch[i2] = ramp.charAt((Math.random() * ramp.length) | 0)
                 } else if (mouseMode === 5) {
                     if (Math.abs(d - ringRadius) < ringBand) {
-                        body.vx[i2] += nx * 7 * fit
-                        body.vy[i2] += ny * 7 * fit
+                        body.vx[i2] += nx * 7 * fit * step
+                        body.vy[i2] += ny * 7 * fit * step
                     }
                     body.ch[i2] = ""
                 } else if (mouseMode === 6) {
@@ -1041,7 +1045,8 @@ Item {
                     body.ch[i2] = ""
                 }
             }
-            if (mouseMode !== 2 && mouseMode !== 4 && mouseMode !== 6) {
+            var isBurstBody = body.burst[i2] !== 0
+            if (isBurstBody || (mouseMode !== 2 && mouseMode !== 4 && mouseMode !== 6)) {
                 body.vx[i2] += springStep * body.x[i2]
                 body.vy[i2] += springStep * body.y[i2]
                 body.vx[i2] *= damp
@@ -1061,10 +1066,12 @@ Item {
                 body.vy[i2] *= 0.5
                 off2 = cap2
             }
+            var settled = off2 < 0.1225 && Math.abs(body.vx[i2]) + Math.abs(body.vy[i2]) < 0.35
             var far = d > farDist
-            var crowded = live >= activePool && d > R
-            if ((far && off2 < 0.1225 && Math.abs(body.vx[i2]) + Math.abs(body.vy[i2]) < 0.35)
-                    || (crowded && d > R + 8)) {
+            var crowded = isBurstBody
+                ? (live >= activePool + 260 && d > R + 8)
+                : (live >= activePool && d > R + 8)
+            if ((settled && (far || (isBurstBody && (!pushing || d > R)))) || crowded) {
                 bodies.removeSlot(slot)
                 live = bodies.live
             }
@@ -1101,11 +1108,12 @@ Item {
                 }
             }
         }
-        stepBurst()
+        stepBurst(step)
         if (videoMode || !overlayOnly)
             videoDisplace.requestPaint()
         paintItems()
     }
+    property var activeBursts: []
     property real burstX: -1
     property real burstY: -1
     property real burstR: 0
@@ -1138,77 +1146,107 @@ Item {
     }
 
     function burst(x, y) {
+        var speed = Math.max(width, height) * 1.15 / 70
+        var limit = Math.sqrt(width * width + height * height)
+        var list = activeBursts
+        if (list.length >= 4)
+            list.shift()
+        list.push({ x: x, y: y, r: 10, left: 80, speed: speed, limit: limit })
+        activeBursts = list
         burstX = x
         burstY = y
         burstR = 10
+        burstSpeed = speed
+        burstLimit = limit
         burstLeft = 80
-        burstSpeed = Math.max(width, height) * 1.15 / 70
-        burstLimit = Math.sqrt(width * width + height * height)
-        ticker.running = true
         ticker.running = true
     }
 
-    function stepBurst() {
+    function stepBurst(step) {
         if (mouseMode === 7)
             stepWave()
         else if (waveLive > 0)
             resetWave()
-        if (burstLeft <= 0)
+        if (activeBursts.length <= 0) {
+            burstLeft = 0
             return
-        var band = Math.max(18 * fit, burstSpeed * 1.6)
+        }
+        var dtStep = step > 0 ? step : 1
         var bgx = contentX
         var bgy = contentY
         var bgcw = cw
         var bgch = ch
-        var minX = burstX - burstR - band
-        var maxX = burstX + burstR + band
-        var minY = burstY - burstR - band
-        var maxY = burstY + burstR + band
-        var c0 = Math.max(0, Math.floor((minX - bgx) / bgcw))
-        var c1 = Math.min(columns - 1, Math.floor((maxX - bgx) / bgcw))
-        var r0 = Math.max(0, Math.floor((minY - bgy) / bgch))
-        var r1 = Math.min(rows - 1, Math.floor((maxY - bgy) / bgch))
         var kicked = 0
-        var minR = Math.max(1, burstR - band)
-        var maxR = burstR + band
-        var minR2 = minR * minR
-        var maxR2 = maxR * maxR
-        var invLimit = 1 / Math.max(1, burstLimit)
-        var burstScale = fit * (1 + burstR * invLimit)
-        for (var r = r0; r <= r1; ++r) {
-            for (var c = c0; c <= c1; ++c) {
-                if (kicked > 260 || live >= activePool + 260)
-                    break
-                var cx = bgx + c * bgcw + bgcw / 2
-                var cy = bgy + r * bgch + bgch / 2
-                var dx = cx - burstX
-                var dy = cy - burstY
-                var dist2 = dx * dx + dy * dy
-                if (dist2 < minR2 || dist2 > maxR2)
-                    continue
-                if (!cellAllowed(cx, cy))
-                    continue
-                var dist = Math.sqrt(dist2)
-                var i = r * columns + c
-                if (!bodies.has(i)) {
-                    bodies.put(i)
+        var nextBursts = []
+        var maxLeft = 0
+        for (var bi = 0; bi < activeBursts.length; ++bi) {
+            var b = activeBursts[bi]
+            var advance = Math.max(8, b.speed) * dtStep
+            var band = Math.max(18 * fit, advance * 1.6)
+            var minX = b.x - b.r - band
+            var maxX = b.x + b.r + band
+            var minY = b.y - b.r - band
+            var maxY = b.y + b.r + band
+            var c0 = Math.max(0, Math.floor((minX - bgx) / bgcw))
+            var c1 = Math.min(columns - 1, Math.floor((maxX - bgx) / bgcw))
+            var r0 = Math.max(0, Math.floor((minY - bgy) / bgch))
+            var r1 = Math.min(rows - 1, Math.floor((maxY - bgy) / bgch))
+            var minR = Math.max(1, b.r - band)
+            var maxR = b.r + band
+            var minR2 = minR * minR
+            var maxR2 = maxR * maxR
+            var invLimit = 1 / Math.max(1, b.limit)
+            var burstScale = fit * (1 + b.r * invLimit)
+            for (var r = r0; r <= r1; ++r) {
+                for (var c = c0; c <= c1; ++c) {
+                    if (kicked > 260 || live >= activePool + 260)
+                        break
+                    var cx = bgx + c * bgcw + bgcw / 2
+                    var cy = bgy + r * bgch + bgch / 2
+                    var dx = cx - b.x
+                    var dy = cy - b.y
+                    var dist2 = dx * dx + dy * dy
+                    if (dist2 < minR2 || dist2 > maxR2)
+                        continue
+                    if (!cellAllowed(cx, cy))
+                        continue
+                    var dist = Math.sqrt(dist2)
+                    var i = r * columns + c
+                    if (!bodies.has(i)) {
+                        bodies.put(i)
+                        live = bodies.live
+                    }
                     bodies.burst[i] = 1
-                    live = bodies.live
+                    var invDist = 1 / dist
+                    var nx = dx * invDist
+                    var ny = dy * invDist
+                    var away = 1 - Math.min(1, dist * invLimit)
+                    var impulse = (16 + 12 * away) * burstScale
+                    bodies.vx[i] += nx * impulse
+                    bodies.vy[i] += ny * impulse
+                    if (mouseMode === 7 && waveLive < waveCap - 128)
+                        waveImpulse(c, r, 1.6)
+                    kicked++
                 }
-                var invDist = 1 / dist
-                var nx = dx * invDist
-                var ny = dy * invDist
-                var away = 1 - Math.min(1, dist * invLimit)
-                var impulse = (16 + 12 * away) * burstScale
-                bodies.vx[i] += nx * impulse
-                bodies.vy[i] += ny * impulse
-                if (mouseMode === 7 && waveLive < waveCap - 128)
-                    waveImpulse(c, r, 1.6)
-                kicked++
+            }
+            b.r += advance
+            b.left -= dtStep
+            if (b.left > 0 && b.r <= b.limit + band) {
+                nextBursts.push(b)
+                if (b.left > maxLeft)
+                    maxLeft = b.left
             }
         }
-        burstR += Math.max(8, burstSpeed)
-        burstLeft--
+        activeBursts = nextBursts
+        burstLeft = Math.ceil(maxLeft)
+        if (nextBursts.length > 0) {
+            var last = nextBursts[nextBursts.length - 1]
+            burstX = last.x
+            burstY = last.y
+            burstR = last.r
+        } else {
+            burstR = 0
+        }
     }
     property int waveLive: 0
     readonly property int waveCap: 900
@@ -1749,13 +1787,20 @@ Item {
                 var glyphY = ly + b.y[i] + root.ch * (centred ? 0.5 : 0.55)
                 root.drawOverlayGlyph(ctx, glyph, glyphX, glyphY)
             }
-            if (root.burstLeft > 0 && root.burstR > 0) {
+            if (root.activeBursts.length > 0) {
                 ctx.strokeStyle = "#7ffcff"
+                if (root.lineArt)
+                    ctx.strokeStyle = root.lineEdge
                 ctx.lineWidth = Math.max(2, 3 * root.fit)
-                ctx.globalAlpha = Math.max(0.15, root.burstLeft / 80)
-                ctx.beginPath()
-                ctx.arc(root.burstX - ox, root.burstY - oy, root.burstR, 0, Math.PI * 2)
-                ctx.stroke()
+                for (var bi = 0; bi < root.activeBursts.length; ++bi) {
+                    var br = root.activeBursts[bi]
+                    if (br.left <= 0 || br.r <= 0)
+                        continue
+                    ctx.globalAlpha = Math.max(0.15, br.left / 80)
+                    ctx.beginPath()
+                    ctx.arc(br.x - ox, br.y - oy, br.r, 0, Math.PI * 2)
+                    ctx.stroke()
+                }
                 ctx.globalAlpha = 1
             }
             overlayTintTexture.scheduleUpdate()

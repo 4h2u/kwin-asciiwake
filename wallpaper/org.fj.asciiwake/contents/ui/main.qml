@@ -859,6 +859,17 @@ WallpaperItem {
                 var p = JSON.parse(message)
                 if (p.seq !== undefined && p.seq > 0 && p.seq < root.appliedSeq)
                     return
+                // HOOK wallpaperOccluded: p.covered is cursor-over-window, not
+                // surface occlusion. Music must keep running under a window.
+                // Apply covered/paused before click/note so a packet that
+                // transitions covered from true->false or false->true handles
+                // the click with the current state instead of the previous one.
+                if (p.covered !== undefined)
+                    root.covered = p.covered
+                if (p.paused !== undefined)
+                    root.videoPaused = p.paused
+                if (p.covering !== undefined)
+                    root.covering = p.covering
                 // KWin reports global cursor coordinates. Without the
                 // screen offset a pointer on the second monitor maps outside
                 // the grid and the effect never fires there.
@@ -875,18 +886,10 @@ WallpaperItem {
                     root.lastResponseSeq = Math.max(root.lastResponseSeq, p.seq)
                 if (p.converted === false && (p.seq === undefined || p.seq === root.lastSentSeq))
                     root.lastConvertRequest = "\u0000"
-                // HOOK wallpaperOccluded: p.covered is cursor-over-window, not
-                // surface occlusion. Music must keep running under a window.
-                if (p.covered !== undefined)
-                    root.covered = p.covered
                 if (p.musicClients !== undefined)
                     root.musicClients = Number(p.musicClients) || 0
                 if (p.battery !== undefined)
                     root.onBattery = p.battery
-                if (p.paused !== undefined)
-                    root.videoPaused = p.paused
-                if (p.covering !== undefined)
-                    root.covering = p.covering
                 if (p.configPush) {
                     root.configEpoch++
                     configPushTimer.restart()
