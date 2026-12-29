@@ -571,6 +571,8 @@ from PyQt6.QtWidgets import QApplication
 from wallpaper.asciiwake_settings import Backend
 app = QApplication([])
 b = Backend()
+# applyUpdate is only allowed while an update is available/can apply.
+b._set_update_state(True, "fixture update available", True)
 assert b.applyUpdate()
 for _ in range(100):
     if "Update failed with exit 3" in b.updateSummary:
