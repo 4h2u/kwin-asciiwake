@@ -155,7 +155,8 @@ WallpaperItem {
     }
 
     function clampLineArtEffect(v) {
-        return Math.round(Number(v)) === 0 ? 0 : 1
+        var n = Math.round(Number(v))
+        return (n === 0 || n === 1 || n === 2) ? n : 1
     }
 
     function clampLineArtGlyphs(v) {
@@ -389,6 +390,8 @@ WallpaperItem {
                   + root.clampEdgeColors(root.configuration.EdgeColors)
         if (effect === 1)
             key += "|sobel:" + strength + ":" + threshold
+        if (effect === 2)
+            key += "|ai-lineart:v1"
         var lineGlyphSet = root.clampLineArtGlyphs(root.configuration.LineArtGlyphs)
                            ? root.clampLineArtGlyphSet(root.configuration.LineArtGlyphSet) : 0
         if (lineGlyphSet > 0)

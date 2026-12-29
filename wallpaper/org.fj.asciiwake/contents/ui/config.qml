@@ -226,6 +226,8 @@ Kirigami.FormLayout {
                                    + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
                                    + (root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
                                       ? "|sobel:" + root.cfg_SobelStrength + ":" + root.cfg_SobelThreshold : "")
+                                   + (root.cfg_Style === 3 && root.cfg_LineArtEffect === 2
+                                      ? "|ai-lineart:v1" : "")
                                    + (root.cfg_Style === 3 && !root.cfg_LineArtGlyphs
                                       ? "|direct:" + root.cfg_LineBackground + ":" + root.cfg_LineEdge : "")
                                    + (root.cfg_Style === 3 && root.cfg_LineArtGlyphs && root.cfg_LineArtGlyphSet > 0
@@ -462,7 +464,7 @@ Kirigami.FormLayout {
         id: lineArtEffectBox
         Kirigami.FormData.label: "Line effect:"
         visible: root.cfg_Style === 3
-        model: ["Contour (DoG)", "Sobel Lines (recommended)"]
+        model: ["Contour (DoG)", "Sobel Lines (recommended)", "AI Line-Art (vkpaint)"]
         currentIndex: root.cfg_LineArtEffect
         onActivated: root.cfg_LineArtEffect = currentIndex
     }
@@ -1405,7 +1407,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Line art uses one Edge color on one solid Background color (default black on white), including video. Use glyphs selects glyph rendering; Line-art glyphs chooses Box drawing, ASCII, Kanji, Katakana, Hiragana or Blocks; off shows the direct line mask instead, with a lossless colored video loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. Contour (DoG) is the existing adaptive 2D detector and uses Contour threshold. Sobel Lines applies vkpaint's Rec.601 3x3 Sobel mask directly to the original source image; Strength (0–4) and Threshold (0–1) control its remaining black lines. Edge colours is disabled."
+        text: "Line art uses one Edge color on one solid Background color (default black on white), including video. Use glyphs selects glyph rendering; Line-art glyphs chooses Box drawing, ASCII, Kanji, Katakana, Hiragana or Blocks; off shows the direct line mask instead, with a lossless colored video loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. Contour (DoG) is the existing adaptive 2D detector and uses Contour threshold. Sobel Lines applies vkpaint's Rec.601 3x3 Sobel mask directly to the original source image; Strength (0–4) and Threshold (0–1) control its remaining black lines. AI Line-Art (vkpaint) runs the full per-frame chain AI Line-Art Extraction (lineart-anime) -> Ink Sketch -> Contrast max via optional headless vpaint; video conversion runs offline per frame and is slower (~1.2 s/frame cold, cached on repeat), and fails explicitly if vpaint or the lineart-anime model is missing (no silent Sobel fallback). Edge colours is disabled."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

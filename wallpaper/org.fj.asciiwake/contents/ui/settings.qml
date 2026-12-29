@@ -136,6 +136,8 @@ Item {
             + Number(settings.EdgeThreshold) + "|" + Number(settings.EdgeColors)
         if (Number(settings.Style) === 3 && Number(settings.LineArtEffect) === 1)
             key += "|sobel:" + Number(settings.SobelStrength) + ":" + Number(settings.SobelThreshold)
+        if (Number(settings.Style) === 3 && Number(settings.LineArtEffect) === 2)
+            key += "|ai-lineart:v1"
         if (Number(settings.Style) === 3 && usesLineArtGlyphs() && Number(settings.LineArtGlyphSet) > 0)
             key += "|line-glyphs:" + Number(settings.LineArtGlyphSet)
         if (Number(settings.Style) === 3 && !usesLineArtGlyphs()) {
@@ -1625,7 +1627,7 @@ Item {
                         Layout.fillWidth: true
                         visible: settings.Style === 3
                         Label { font.family: root.menuFont; text: "Line effect"; color: "#6b4a56"; Layout.preferredWidth: 132 }
-                        Choice { id: lineArtEffectChoice; objectName: "LineArtEffectChoice"; model: ["Contour (DoG)", "Sobel Lines (recommended)"]; currentIndex: Number(settings.LineArtEffect); onActivated: root.set("LineArtEffect", currentIndex) }
+                        Choice { id: lineArtEffectChoice; objectName: "LineArtEffectChoice"; model: ["Contour (DoG)", "Sobel Lines (recommended)", "AI Line-Art (vkpaint)"]; currentIndex: Number(settings.LineArtEffect); onActivated: root.set("LineArtEffect", currentIndex) }
                     }
                     RowLayout {
                         visible: settings.Style === 3

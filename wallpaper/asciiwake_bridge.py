@@ -1117,7 +1117,8 @@ def clamp_edge_colors(value) -> int:
 
 def clamp_line_art_effect(value) -> int:
     try:
-        return 1 if int(value) == 1 else 0
+        n = int(value)
+        return n if n in (0, 1, 2) else 0
     except (TypeError, ValueError, OverflowError):
         return 0
 

@@ -67,8 +67,8 @@ def main() -> int:
     ap.add_argument("--line-index-out", default="")
     ap.add_argument("--edge-threshold", type=int, default=3)
     ap.add_argument("--edge-colors", type=int, default=8)
-    ap.add_argument("--line-art-effect", type=int, choices=(0, 1), default=0,
-                    help="line art: 0 Contour (DoG), 1 Sobel Lines")
+    ap.add_argument("--line-art-effect", type=int, choices=(0, 1, 2), default=0,
+                    help="line art: 0 Contour (DoG), 1 Sobel Lines, 2 AI Line-Art (full per-frame vkpaint)")
     ap.add_argument("--sobel-strength", type=float, default=1.2)
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
     ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,
@@ -137,7 +137,15 @@ def main() -> int:
             print("--line-direct-out missing", file=sys.stderr)
             return 2
         import numpy as np
-        from glyph_edges import fast_line_ids, line_art_mask
+        from PIL import Image
+        from glyph_edges import (
+            ai_line_mask, fast_line_ids, fast_line_ids_from_mask, line_art_mask,
+            stabilize_ai_masks, vpaint_ai_lineart_available,
+        )
+        if args.line_art_effect == 2 and not vpaint_ai_lineart_available()[0]:
+            print("AI Line-Art unavailable: vpaint binary or lineart-anime model not installed",
+                  file=sys.stderr)
+            return 2
         from glyph_sets import normalize_color
 
         cols, rows = max(8, args.cols), max(8, args.rows)
@@ -168,7 +176,9 @@ def main() -> int:
             start_new_session=True)
         frame_size = aw * ah * 3
         frames = 0
-        deadline = time.monotonic() + 180
+        ai_frames: list[np.ndarray] = []
+        ai_masks: list[np.ndarray] = []
+        deadline = time.monotonic() + (600 if args.line_art_effect == 2 else 180)
         completed = False
         try:
             while True:
@@ -185,7 +195,20 @@ def main() -> int:
                 if len(raw) != frame_size:
                     raise RuntimeError("incomplete video frame")
                 rgb = np.frombuffer(raw, dtype=np.uint8).reshape(ah, aw, 3)
-                if direct:
+                if args.line_art_effect == 2:
+                    # Full per-frame AI Line-Art -> Ink Sketch -> Contrast max.
+                    # Glyph-index mode runs at 2x (the exact working grid of
+                    # fast_line_ids), cutting per-frame GPU time nearly in half.
+                    work_rgb = rgb if direct else np.asarray(
+                        Image.fromarray(rgb, "RGB").resize((cols * 2, rows * 2), Image.Resampling.BOX))
+                    ai_masks.append(ai_line_mask(work_rgb))
+                    if not direct:
+                        ai_frames.append(rgb.copy())
+                    frames += 1
+                    if frames % 10 == 0:
+                        print(f"AI Line-Art: processed {frames} frames...", flush=True)
+                    continue
+                elif direct:
                     mask = line_art_mask(
                         rgb, args.edge_threshold, args.line_art_effect,
                         args.sobel_strength, args.sobel_threshold)
@@ -202,6 +225,19 @@ def main() -> int:
                         line_art_glyph_set=args.line_art_glyph_set)
                     encoder.stdin.write(ids.tobytes())
                 frames += 1
+            if args.line_art_effect == 2 and ai_masks:
+                stable = stabilize_ai_masks(ai_masks)
+                for idx, mask in enumerate(stable):
+                    if direct:
+                        pixels = np.empty((ah, aw, 3), dtype=np.uint8)
+                        pixels[:] = direct_bg
+                        pixels[mask] = direct_ink
+                        encoder.stdin.write(pixels.tobytes())
+                    else:
+                        ids = fast_line_ids_from_mask(
+                            ai_frames[idx], mask, cols, rows,
+                            line_art_glyph_set=args.line_art_glyph_set)
+                        encoder.stdin.write(ids.tobytes())
             completed = True
         except TimeoutError:
             print("video decode timed out", file=sys.stderr)
