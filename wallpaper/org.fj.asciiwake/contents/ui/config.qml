@@ -225,7 +225,9 @@ Kirigami.FormLayout {
                     videoLineKey: path + "|" + detail + "|" + (rowsSpin.value > 0 ? "rows:" + rowsSpin.value : "auto") + "|" + root.cfg_Style
                                    + "|" + edgeThresholdSpin.value + "|" + edgeColorsSpin.value
                                    + (root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
-                                      ? "|sobel:" + root.cfg_SobelStrength + ":" + root.cfg_SobelThreshold : "")
+                                      ? "|sobel:" + root.cfg_SobelStrength + ":" + root.cfg_SobelThreshold
+                                      : root.cfg_Style === 3 && root.cfg_LineArtEffect === 2
+                                      ? "|scharr:" + root.cfg_SobelStrength + ":" + root.cfg_SobelThreshold : "")
                                    + (root.cfg_Style === 3 && !root.cfg_LineArtGlyphs
                                       ? "|direct:" + root.cfg_LineBackground + ":" + root.cfg_LineEdge : "")
                                    + (root.cfg_Style === 3 && root.cfg_LineArtGlyphs && root.cfg_LineArtGlyphSet > 0
@@ -462,7 +464,7 @@ Kirigami.FormLayout {
         id: lineArtEffectBox
         Kirigami.FormData.label: "Line effect:"
         visible: root.cfg_Style === 3
-        model: ["Contour (DoG)", "Sobel Lines (recommended)"]
+        model: ["Contour (DoG)", "Sobel Lines (recommended)", "Scharr Color (Di Zenzo)"]
         currentIndex: root.cfg_LineArtEffect
         onActivated: root.cfg_LineArtEffect = currentIndex
     }
@@ -484,8 +486,8 @@ Kirigami.FormLayout {
     }
     Slider {
         id: sobelStrengthSlider
-        Kirigami.FormData.label: "Sobel strength:"
-        visible: root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
+        Kirigami.FormData.label: root.cfg_LineArtEffect === 2 ? "Line strength:" : "Sobel strength:"
+        visible: root.cfg_Style === 3 && root.cfg_LineArtEffect > 0
         from: 0; to: 4; stepSize: 0.01
         value: root.cfg_SobelStrength
         onMoved: root.cfg_SobelStrength = value
@@ -496,8 +498,8 @@ Kirigami.FormLayout {
     }
     Slider {
         id: sobelThresholdSlider
-        Kirigami.FormData.label: "Sobel threshold:"
-        visible: root.cfg_Style === 3 && root.cfg_LineArtEffect === 1
+        Kirigami.FormData.label: root.cfg_LineArtEffect === 2 ? "Line threshold:" : "Sobel threshold:"
+        visible: root.cfg_Style === 3 && root.cfg_LineArtEffect > 0
         from: 0; to: 1; stepSize: 0.01
         value: root.cfg_SobelThreshold
         onMoved: root.cfg_SobelThreshold = value
@@ -515,7 +517,7 @@ Kirigami.FormLayout {
         to: 12
         stepSize: 1
         value: 3
-        enabled: root.cfg_Style > 0 && !(root.cfg_Style === 3 && root.cfg_LineArtEffect === 1)
+        enabled: root.cfg_Style > 0 && !(root.cfg_Style === 3 && root.cfg_LineArtEffect > 0)
     }
     SpinBox {
         id: edgeColorsSpin
@@ -1405,7 +1407,7 @@ Kirigami.FormLayout {
     }
 
     Label {
-        text: "Line art uses one Edge color on one solid Background color (default black on white), including video. Use glyphs selects glyph rendering; Line-art glyphs chooses Box drawing, ASCII, Kanji, Katakana, Hiragana or Blocks; off shows the direct line mask instead, with a lossless colored video loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. Contour (DoG) is the existing adaptive 2D detector and uses Contour threshold. Sobel Lines applies vkpaint's Rec.601 3x3 Sobel mask directly to the original source image; Strength (0–4) and Threshold (0–1) control its remaining black lines. Edge colours is disabled."
+        text: "Line art uses one Edge color on one solid Background color (default black on white), including video. Use glyphs selects glyph rendering; Line-art glyphs chooses Box drawing, ASCII, Kanji, Katakana, Hiragana or Blocks; off shows the direct line mask instead, with a lossless colored video loop. Partial, shading fills, random glyphs, tint and neon are disabled/ignored. Contour (DoG) is the existing adaptive 2D detector and uses Contour threshold. Sobel Lines applies vkpaint's Rec.601 3x3 Sobel mask directly to the original source image. Scharr Color (Di Zenzo) uses an Oklab color structure tensor with 3x3 guided pre-filtering, rotation-invariant Scharr gradients, and hysteresis to preserve isoluminant color edges and close short line gaps. Strength (0–4) and Threshold (0–1) control both Sobel and Scharr Color. Edge colours is disabled."
         wrapMode: Text.WordWrap
         Layout.fillWidth: true
     }

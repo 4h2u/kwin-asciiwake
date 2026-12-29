@@ -432,11 +432,12 @@ def thin_ridges(rgb: np.ndarray, delta: float = RIDGE_DELTA,
 
 
 def clamp_line_art_effect(value) -> int:
-    """0 is the existing adaptive DoG contour; 1 is vkpaint Sobel Lines."""
+    """0 is adaptive DoG contour; 1 is Sobel Lines; 2 is Scharr Color (Di Zenzo)."""
     try:
-        return 1 if int(value) == 1 else 0
+        index = int(value)
     except (TypeError, ValueError, OverflowError):
         return DEFAULT_LINE_ART_EFFECT
+    return index if index in (0, 1, 2) else DEFAULT_LINE_ART_EFFECT
 
 
 def clamp_line_art_glyph_set(value) -> int:
@@ -552,6 +553,108 @@ def sobel_line_mask(rgb: np.ndarray, strength: float = DEFAULT_SOBEL_STRENGTH,
     # min((mag / 4) * s, 1) > t  <==>  mag^2 > (4 * t / s)^2 for 0 <= t < 1, s > 0
     cutoff = (4.0 * t) / s
     return (gx * gx + gy * gy) > (cutoff * cutoff)
+
+
+def _build_srgb_to_linear_lut() -> np.ndarray:
+    x = np.arange(256, dtype=np.float32) * (1.0 / 255.0)
+    return np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+
+_SRGB_TO_LINEAR_LUT = _build_srgb_to_linear_lut()
+
+
+def _box3(arr: np.ndarray) -> np.ndarray:
+    """Fast edge-replicated 3x3 mean filter."""
+    p = np.pad(arr, 1, mode="edge")
+    return (
+        p[:-2, :-2] + p[:-2, 1:-1] + p[:-2, 2:]
+        + p[1:-1, :-2] + p[1:-1, 1:-1] + p[1:-1, 2:]
+        + p[2:, :-2] + p[2:, 1:-1] + p[2:, 2:]
+    ) * (1.0 / 9.0)
+
+
+def _guided_filter_3x3(channel: np.ndarray, eps: float = 0.0025) -> np.ndarray:
+    """Edge-preserving self-guided filter (radius 1) to suppress flat texture noise."""
+    mean_i = _box3(channel)
+    mean_ii = _box3(channel * channel)
+    var_i = np.maximum(0.0, mean_ii - mean_i * mean_i)
+    a = var_i / (var_i + eps)
+    b = mean_i - a * mean_i
+    return _box3(a) * channel + _box3(b)
+
+
+def _scharr_xy(channel: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Rotation-invariant 3x3 Scharr derivatives normalized to match Sobel's 1/4 scale."""
+    p = np.pad(channel, 1, mode="edge")
+    gx = (
+        3.0 * (p[:-2, 2:] - p[:-2, :-2])
+        + 10.0 * (p[1:-1, 2:] - p[1:-1, :-2])
+        + 3.0 * (p[2:, 2:] - p[2:, :-2])
+    ) * (1.0 / 16.0)
+    gy = (
+        3.0 * (p[2:, :-2] - p[:-2, :-2])
+        + 10.0 * (p[2:, 1:-1] - p[:-2, 1:-1])
+        + 3.0 * (p[2:, 2:] - p[:-2, 2:])
+    ) * (1.0 / 16.0)
+    return gx, gy
+
+
+def scharr_dizenzo_line_mask(rgb: np.ndarray, strength: float = DEFAULT_SOBEL_STRENGTH,
+                             threshold: float = DEFAULT_SOBEL_THRESHOLD) -> np.ndarray:
+    """Color-aware line mask using Oklab, 3x3 Guided Filter, Scharr Di Zenzo tensor, and hysteresis.
+
+    Preserves isoluminant color edges (via Di Zenzo's largest structure-tensor eigenvalue in
+    Oklab), improves diagonal isotropy (Scharr vs Sobel), suppresses fine texture noise
+    (edge-preserving 3x3 guided filter), and closes short contour gaps (dual-threshold hysteresis).
+    Normalized so strength (0-4) and threshold (0-1) match Sobel Lines' scale.
+    """
+    src = np.asarray(rgb, dtype=np.uint8)
+    if src.ndim != 3 or src.shape[2] < 3 or src.shape[0] == 0 or src.shape[1] == 0:
+        return np.zeros(src.shape[:2], dtype=bool)
+    s = clamp_sobel_strength(strength)
+    t = clamp_sobel_threshold(threshold)
+    if s <= 0.0 or t >= 1.0:
+        return np.zeros(src.shape[:2], dtype=bool)
+
+    r = _SRGB_TO_LINEAR_LUT[src[..., 0]]
+    g = _SRGB_TO_LINEAR_LUT[src[..., 1]]
+    b = _SRGB_TO_LINEAR_LUT[src[..., 2]]
+
+    l_lms = np.cbrt(np.maximum(0.0, 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b))
+    m_lms = np.cbrt(np.maximum(0.0, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b))
+    s_lms = np.cbrt(np.maximum(0.0, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b))
+
+    ok_l = 0.2104542553 * l_lms + 0.7936177850 * m_lms - 0.0040720468 * s_lms
+    ok_a = (1.9779984951 * l_lms - 2.4285922050 * m_lms + 0.4505937099 * s_lms) * 1.5
+    ok_b = (0.0259040371 * l_lms + 0.7827717662 * m_lms - 0.8086757660 * s_lms) * 1.5
+
+    gxx = np.zeros(src.shape[:2], dtype=np.float32)
+    gyy = np.zeros(src.shape[:2], dtype=np.float32)
+    gxy = np.zeros(src.shape[:2], dtype=np.float32)
+    for ch in (ok_l, ok_a, ok_b):
+        filtered = _guided_filter_3x3(ch, eps=0.0025)
+        gx, gy = _scharr_xy(filtered)
+        gxx += gx * gx
+        gyy += gy * gy
+        gxy += gx * gy
+
+    diff = gxx - gyy
+    lambda_max = 0.5 * (gxx + gyy + np.sqrt(diff * diff + 4.0 * gxy * gxy))
+
+    high = t / s
+    high_sq = high * high
+    strong = lambda_max > high_sq
+    if not strong.any() or high <= 0.0:
+        return strong
+    low = high * 0.55
+    weak = lambda_max > (low * low)
+    edges = strong.copy()
+    for _ in range(3):
+        next_edges = edges | (_dilate(edges) & weak)
+        if np.array_equal(next_edges, edges):
+            break
+        edges = next_edges
+    return edges
 
 
 def transfer_mask(mask: np.ndarray, out_h: int, out_w: int) -> np.ndarray:
@@ -841,8 +944,11 @@ def line_art_mask(rgb: np.ndarray, threshold: int,
                   sobel_strength: float = DEFAULT_SOBEL_STRENGTH,
                   sobel_threshold: float = DEFAULT_SOBEL_THRESHOLD) -> np.ndarray:
     """Selected source-image line mask; the default DoG path is unchanged."""
-    if clamp_line_art_effect(line_art_effect) == 1:
+    effect = clamp_line_art_effect(line_art_effect)
+    if effect == 1:
         return sobel_line_mask(rgb, sobel_strength, sobel_threshold)
+    if effect == 2:
+        return scharr_dizenzo_line_mask(rgb, sobel_strength, sobel_threshold)
     # Image-relative DoG contours plus outlines of large, dark flat regions.
     gray = Image.fromarray(rgb, "RGB").convert("L")
     luma = np.asarray(gray, dtype=np.float32) / 255.0
@@ -1166,8 +1272,12 @@ def index_stamp(style: int, glyph_count: int,
         suffix += ":random:1"
     if style == 3:
         suffix += f":line:{line_background}:{line_edge}"
-        if clamp_line_art_effect(line_art_effect) == 1:
+        effect = clamp_line_art_effect(line_art_effect)
+        if effect == 1:
             suffix += (f":sobel:{clamp_sobel_strength(sobel_strength):.6g}"
+                       f":{clamp_sobel_threshold(sobel_threshold):.6g}")
+        elif effect == 2:
+            suffix += (f":scharr:{clamp_sobel_strength(sobel_strength):.6g}"
                        f":{clamp_sobel_threshold(sobel_threshold):.6g}")
         if not line_art_glyphs:
             suffix += ":direct"

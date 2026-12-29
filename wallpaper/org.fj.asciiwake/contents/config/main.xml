@@ -71,7 +71,7 @@
     <entry name="LineBackground" type="String"><default>#ffffff</default></entry>
     <entry name="LineEdge" type="String"><default>#000000</default></entry>
     <entry name="LineArtEffect" type="Int">
-      <label>Line-art detector, 0 Contour (DoG), 1 Sobel Lines</label>
+      <label>Line-art detector, 0 Contour (DoG), 1 Sobel Lines, 2 Scharr Color (Di Zenzo)</label>
       <default>1</default>
     </entry>
     <entry name="SobelStrength" type="Double">

@@ -460,8 +460,8 @@ def main() -> int:
                     help="0 shaded, 1 edges, 2 hybrid, 3 monochrome line art")
     ap.add_argument("--line-background", default="#ffffff")
     ap.add_argument("--line-edge", default="#000000")
-    ap.add_argument("--line-art-effect", type=int, choices=(0, 1), default=0,
-                    help="line art: 0 Contour (DoG), 1 Sobel Lines")
+    ap.add_argument("--line-art-effect", type=int, choices=(0, 1, 2), default=0,
+                    help="line art: 0 Contour (DoG), 1 Sobel Lines, 2 Scharr Color (Di Zenzo)")
     ap.add_argument("--sobel-strength", type=float, default=1.2)
     ap.add_argument("--sobel-threshold", type=float, default=0.12)
     ap.add_argument("--line-art-glyphs", action=argparse.BooleanOptionalAction,

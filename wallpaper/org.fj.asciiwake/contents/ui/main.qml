@@ -155,7 +155,8 @@ WallpaperItem {
     }
 
     function clampLineArtEffect(v) {
-        return Math.round(Number(v)) === 0 ? 0 : 1
+        var n = Math.round(Number(v))
+        return n === 0 || n === 2 ? n : 1
     }
 
     function clampLineArtGlyphs(v) {
