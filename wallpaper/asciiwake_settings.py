@@ -286,6 +286,7 @@ class Backend(QObject):
     saved = pyqtSignal()
     fontChanged = pyqtSignal(str)
     updateAvailableChanged = pyqtSignal()
+    updatePromptRequested = pyqtSignal()
     reloadRequested = pyqtSignal()
 
     def __init__(self) -> None:
@@ -477,7 +478,14 @@ class Backend(QObject):
         except RuntimeError:
             pass
 
-    def _set_update_state(self, available: bool, summary: str, can_apply: bool) -> None:
+    def _emit_update_prompt(self) -> None:
+        try:
+            self.updatePromptRequested.emit()
+        except RuntimeError:
+            pass
+
+    def _set_update_state(self, available: bool, summary: str, can_apply: bool,
+                          prompt: bool = False) -> None:
         changed = False
         with self._update_lock:
             if (self._update_available != available
@@ -489,6 +497,8 @@ class Backend(QObject):
                 changed = True
         if changed:
             self._emit_update_changed()
+        if prompt and available:
+            self._emit_update_prompt()
 
     def _update_source(self) -> Path | None:
         marker = HOME / ".local/share/kwin-alpha/source"
@@ -530,11 +540,8 @@ class Backend(QObject):
     def checkUpdates(self) -> None:
         if self.test_mode:
             return
-        now = time.monotonic()
         with self._update_lock:
             if self._update_check_running or self._update_running:
-                return
-            if self._update_last_checked > 0.0 and (now - self._update_last_checked) < 15.0:
                 return
             self._update_check_running = True
         threading.Thread(target=self._check_updates_worker, daemon=True).start()
@@ -575,11 +582,12 @@ class Backend(QObject):
                             True,
                             (
                                 f"The installed copy ({base[:7]}) does not match the current "
-                                f"checkout ({head[:7]}). Run the updater to apply the checkout; "
-                                "plasmashell may reload, while a KWin library update waits for "
+                                f"checkout ({head[:7]}). Do you want to update now? "
+                                "Plasmashell may reload, while a KWin library update waits for "
                                 "the next login."
                             ),
                             True,
+                            prompt=True,
                         )
                         return
                 if subprocess.run(
@@ -615,6 +623,7 @@ class Backend(QObject):
                         "Merge or rebase it onto origin, then run kwin-asciiwake-update."
                     ),
                     False,
+                    prompt=True,
                 )
                 return
             if not self._runtime_changes(source, base, upstream, env):
@@ -623,10 +632,11 @@ class Backend(QObject):
             self._set_update_state(
                 True,
                 (
-                    "A newer upstream ASCII Wake revision is available. The updater may reload "
-                    "plasmashell; a KWin library update waits for the next login."
+                    "A newer upstream ASCII Wake revision is available. Do you want to update now? "
+                    "Plasmashell may reload; a KWin library update waits for the next login."
                 ),
                 True,
+                prompt=True,
             )
         finally:
             with self._update_lock:

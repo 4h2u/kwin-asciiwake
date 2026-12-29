@@ -2569,6 +2569,10 @@ Item {
             else
                 updatePopup.close()
         }
+        function onUpdatePromptRequested() {
+            if (backend.updateAvailable)
+                updatePopup.open()
+        }
     }
     Timer {
         id: updateCheckTimer
