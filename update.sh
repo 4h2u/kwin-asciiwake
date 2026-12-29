@@ -31,6 +31,18 @@ if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
   exit 2
 fi
 
+# If launched from inside asciiwake-bridge.service or plasma-plasmashell.service,
+# restarting those services later would send SIGTERM to update.sh itself before
+# $SHARE/rev is written, causing an infinite update loop. Escape to a transient scope.
+if [[ "$CHECK" -eq 0 && "${ASCIIWAKE_UPDATE_SCOPED:-0}" != 1 && -r /proc/self/cgroup ]]; then
+  if grep -Eq '(asciiwake-bridge|plasma-plasmashell)\.service' /proc/self/cgroup 2>/dev/null; then
+    if command -v systemd-run >/dev/null 2>&1; then
+      ASCIIWAKE_UPDATE_SCOPED=1 exec systemd-run --user --scope --quiet --collect \
+        --unit="asciiwake-update-$$" -- "$0" "$@"
+    fi
+  fi
+fi
+
 SHARE="$HOME/.local/share/kwin-alpha"
 PREFIX="$HOME/.local"
 HERE="$(cd "$(dirname "$0")" && pwd)"

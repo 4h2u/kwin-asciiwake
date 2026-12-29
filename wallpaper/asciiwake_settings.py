@@ -313,6 +313,8 @@ class Backend(QObject):
         self._update_can_apply = False
         self._update_applied = False
         self._update_summary = ""
+        self._update_stage = ""
+        self._update_progress = 0.0
         self._update_running = False
         font_dir = HOME / ".local/share/plasma/wallpapers/org.fj.asciiwake/contents/ui/fonts"
         if not font_dir.is_dir():
@@ -467,6 +469,14 @@ class Backend(QObject):
     @pyqtProperty(str, notify=updateAvailableChanged)
     def updateSummary(self) -> str:
         return self._update_summary
+
+    @pyqtProperty(str, notify=updateAvailableChanged)
+    def updateStage(self) -> str:
+        return self._update_stage
+
+    @pyqtProperty(float, notify=updateAvailableChanged)
+    def updateProgress(self) -> float:
+        return self._update_progress
 
     @pyqtProperty(bool, notify=updateAvailableChanged)
     def updateRunning(self) -> bool:
@@ -643,11 +653,38 @@ class Backend(QObject):
                 self._update_check_running = False
                 self._update_last_checked = time.monotonic()
 
+    def _advance_update_progress(self, line: str) -> None:
+        low = line.lower()
+        target_p = 0.0
+        stage = ""
+        if "applied " in low or "no runtime install" in low or "up to date" in low:
+            target_p, stage = 0.95, "Finalizing update…"
+        elif "plasmashell" in low or "restarting" in low or "files copied" in low:
+            target_p, stage = 0.82, "Reloading services and Plasma…"
+        elif "native audio" in low or "effect" in low or "outline" in low or "build" in low:
+            target_p, stage = 0.62, "Updating wallpaper and modules…"
+        elif "re-exec" in low or "venv" in low or "requirements" in low or "cava" in low:
+            target_p, stage = 0.42, "Refreshing runtime dependencies…"
+        elif "updating " in low or "fast-forward" in low or "file changed" in low or "files changed" in low:
+            target_p, stage = 0.25, "Pulled latest changes…"
+        if target_p <= 0.0:
+            return
+        changed = False
+        with self._update_lock:
+            if target_p > self._update_progress or (stage and stage != self._update_stage):
+                self._update_progress = max(self._update_progress, target_p)
+                if stage:
+                    self._update_stage = stage
+                changed = True
+        if changed:
+            self._emit_update_changed()
+
     def _watch_update(self, process, log_path: Path) -> None:
         try:
             if process.stdout is not None:
                 for line in process.stdout:
                     append_update_log(log_path, "stdout", line)
+                    self._advance_update_progress(line)
             code = process.wait()
             append_update_log(log_path, "exit", f"exit code {code}")
             if code == 0:
@@ -660,6 +697,8 @@ class Backend(QObject):
                     self._update_applied = True
                     self._update_can_apply = False
                     self._update_available = True
+                    self._update_progress = 1.0
+                    self._update_stage = "Done"
                     self._update_summary = (
                         "Update completed successfully. Log out and back in to load the updated KWin library."
                         if full_rebuild
@@ -669,11 +708,15 @@ class Backend(QObject):
                 with self._update_lock:
                     self._update_available = True
                     self._update_can_apply = True
+                    self._update_progress = 0.0
+                    self._update_stage = ""
                     self._update_summary = f"Update failed with exit {code}. See {log_path} for the actual output."
         except (OSError, subprocess.SubprocessError) as exc:
             with self._update_lock:
                 self._update_available = True
                 self._update_can_apply = True
+                self._update_progress = 0.0
+                self._update_stage = ""
                 self._update_summary = f"Update output could not be read: {exc}. See {log_path}."
         finally:
             with self._update_lock:
@@ -699,17 +742,31 @@ class Backend(QObject):
                     # could leave an unobserved updater running.
                     log_path = update_log_path()
                     append_update_log(log_path, "process", f"Starting {candidate}")
+                    cmd = [str(candidate)]
+                    env = os.environ.copy()
+                    systemd_run = shutil.which("systemd-run")
+                    runtime_dir = env.get("XDG_RUNTIME_DIR", "")
+                    if systemd_run and runtime_dir and (Path(runtime_dir) / "bus").exists():
+                        env["ASCIIWAKE_UPDATE_SCOPED"] = "1"
+                        cmd = [
+                            systemd_run, "--user", "--scope", "--quiet", "--collect",
+                            f"--unit=asciiwake-update-{int(time.time() * 1000)}",
+                            "--", *cmd,
+                        ]
                     process = subprocess.Popen(
-                        [str(candidate)],
+                        cmd,
                         stdin=subprocess.DEVNULL,
                         stdout=subprocess.PIPE,
                         stderr=subprocess.STDOUT,
                         text=True,
                         start_new_session=True,
+                        env=env,
                     )
                     with self._update_lock:
                         self._update_running = True
-                        self._update_summary = f"Update started. Output is logged to {log_path}"
+                        self._update_progress = 0.08
+                        self._update_stage = "Starting updater…"
+                        self._update_summary = f"Updating ASCII Wake… Output is logged to {log_path}"
                     self._emit_update_changed()
                     threading.Thread(
                         target=self._watch_update, args=(process, log_path), daemon=True).start()

@@ -1657,9 +1657,17 @@ async def ws_handler(ws) -> None:
                 app = HOME / ".local/bin/asciiwake-settings"
                 if not app.is_file():
                     app = TOOLS / "asciiwake_settings.py"
-                subprocess.Popen([str(app)], cwd=HOME, stdin=subprocess.DEVNULL,
+                env = gui_env()
+                cmd = [str(app)]
+                systemd_run = shutil.which("systemd-run")
+                runtime_dir = env.get("XDG_RUNTIME_DIR", "")
+                if systemd_run and runtime_dir and (Path(runtime_dir) / "bus").exists():
+                    cmd = [systemd_run, "--user", "--scope", "--quiet", "--collect",
+                           f"--unit=asciiwake-settings-{int(time.time() * 1000)}",
+                           "--", *cmd]
+                subprocess.Popen(cmd, cwd=HOME, stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                 start_new_session=True, env=gui_env())
+                                 start_new_session=True, env=env)
             if "openVpaint" in data:
                 app = HOME / ".local/bin/vpaint"
                 if not app.is_file():

@@ -2632,10 +2632,10 @@ Item {
         modal: true
         focus: true
         width: 470
-        height: 225
+        height: 255
         x: Math.round((root.width - width) / 2)
         y: Math.round((root.height - height) / 2)
-        closePolicy: Popup.CloseOnEscape
+        closePolicy: backend.updateRunning ? Popup.NoAutoClose : Popup.CloseOnEscape
         background: Rectangle {
             color: "#fbe7ea"
             border.color: "#e2b8c2"
@@ -2645,7 +2645,7 @@ Item {
         contentItem: ColumnLayout {
             anchors.fill: parent
             anchors.margins: 24
-            spacing: 14
+            spacing: 12
             Text {
                 text: backend.updateRunning ? "Updating…" : (backend.updateCanApply ? "Update available" : "Update status")
                 color: "#7a173a"
@@ -2661,10 +2661,49 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
             }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 5
+                visible: backend.updateRunning || backend.updateProgress > 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: backend.updateStage
+                        color: "#6b4a56"
+                        font.family: root.menuFont
+                        font.pixelSize: 12
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: Math.round(Math.max(0, Math.min(1, backend.updateProgress)) * 100) + "%"
+                        color: "#7a173a"
+                        font.family: root.menuFont
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                }
+                Rectangle {
+                    id: updateProgressTrack
+                    Layout.fillWidth: true
+                    height: 10
+                    radius: 5
+                    color: "#efd3da"
+                    border.color: "#d9adb8"
+                    border.width: 1
+                    clip: true
+                    Rectangle {
+                        height: parent.height
+                        width: Math.round(parent.width * Math.max(0, Math.min(1, backend.updateProgress)))
+                        radius: 5
+                        color: "#7a173a"
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    }
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                AppButton { text: backend.updateCanApply ? "Later" : "Close"; onClicked: updatePopup.close() }
+                AppButton { text: backend.updateCanApply ? "Later" : "Close"; enabled: !backend.updateRunning; onClicked: updatePopup.close() }
                 AppButton {
                     id: updateNowButton
                     text: "Update now"
