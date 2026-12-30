@@ -2,7 +2,7 @@
 
 var DT = 1 / 30
 var MAX_CHUNKS = 8
-var MAX_REGION = 32
+var MAX_REGION = 96
 
 function createJelly() {
     var columns = 0, rows = 0, stride = 0, size = 0
@@ -166,8 +166,8 @@ function createJelly() {
         var lattice = { minX: columns + 1, minY: rows + 1, maxX: 0, maxY: 0 }
         if (region) {
             var dt = DT
-            var kSpring = -60 * dt
-            var kLap = 140 * dt
+            var kSpring = -28 * dt
+            var kLap = 58 * dt
             var rx0 = Math.max(2, region.minX), rx1 = Math.min(columns - 1, region.maxX)
             var ry0 = Math.max(2, region.minY), ry1 = Math.min(rows - 1, region.maxY)
             for (var j = ry0; j <= ry1; ++j) {
@@ -175,8 +175,8 @@ function createJelly() {
                 for (var i = rx0; i <= rx1; ++i, ++k) {
                     var lx = jx[k - 1] + jx[k + 1] + jx[k - stride] + jx[k + stride] - 4 * jx[k]
                     var ly = jy[k - 1] + jy[k + 1] + jy[k - stride] + jy[k + stride] - 4 * jy[k]
-                    jvx[k] = (jvx[k] + kSpring * jx[k] + kLap * lx) * 0.90
-                    jvy[k] = (jvy[k] + kSpring * jy[k] + kLap * ly) * 0.90
+                    jvx[k] = (jvx[k] + kSpring * jx[k] + kLap * lx) * 0.91
+                    jvy[k] = (jvy[k] + kSpring * jy[k] + kLap * ly) * 0.91
                 }
             }
             var x0 = Math.max(1, region.minX), x1 = Math.min(columns, region.maxX)
@@ -184,8 +184,8 @@ function createJelly() {
             for (var j2 = y0; j2 <= y1; ++j2) {
                 var k2 = j2 * stride + x0
                 for (var i2 = x0; i2 <= x1; ++i2, ++k2) {
-                    jx[k2] = Math.max(-5, Math.min(5, jx[k2] + jvx[k2] * dt))
-                    jy[k2] = Math.max(-5, Math.min(5, jy[k2] + jvy[k2] * dt))
+                    jx[k2] = Math.max(-2, Math.min(2, jx[k2] + jvx[k2] * dt))
+                    jy[k2] = Math.max(-2, Math.min(2, jy[k2] + jvy[k2] * dt))
                     if (!out.chunks.length) holes[k2] *= 0.90
                     if (holes[k2] < 0.008) holes[k2] = 0
                     if (Math.abs(jx[k2]) < 0.006 && Math.abs(jy[k2]) < 0.006

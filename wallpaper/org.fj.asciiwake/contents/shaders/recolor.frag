@@ -732,8 +732,10 @@ void main() {
                         hole = dtex.b >= 0.5 ? 0.0 : clamp((0.5 - dtex.b) * 2.0, 0.0, 1.0);
                         if (hole > 0.985)
                             continue;
+                        pointer = (dtex.rg - 0.5) * (2.0 * scaleSafe);
+                    } else {
+                        pointer = dtex.b < 0.1 ? vec2(0.0) : (dtex.rg - 0.5) * (2.0 * scaleSafe);
                     }
-                    pointer = dtex.b < 0.1 ? vec2(0.0) : (dtex.rg - 0.5) * (2.0 * scaleSafe);
                 }
                 // Check pointer/music offset and local cell bounds before
                 // sampling videoTexture or running graded(). Moved cells still

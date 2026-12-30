@@ -260,8 +260,28 @@ function createSolver() {
             var k2 = j2 * stride + 2
             for (var i2 = 2; i2 < w; ++i2, ++k2) {
                 if (simMask[k2] > 0.22) {
-                    u[k2] *= 0.6
-                    v[k2] *= 0.6
+                    var iu = u[k2] * 0.88
+                    var iv = v[k2] * 0.88
+                    if (iu > 180) iu = 180
+                    else if (iu < -180) iu = -180
+                    else if (iu > -1e-12 && iu < 1e-12) iu = 0
+                    if (iv > 180) iv = 180
+                    else if (iv < -180) iv = -180
+                    else if (iv > -1e-12 && iv < 1e-12) iv = 0
+                    u[k2] = iu
+                    v[k2] = iv
+                    if (jelly && d[k2] > 0.14) {
+                        var sp2 = iu * iu + iv * iv
+                        if (sp2 > 16) {
+                            var sp = Math.sqrt(sp2)
+                            var cellXIn = (i2 - 0.5) * scale + 0.5
+                            var cellYIn = (j2 - 0.5) * scale + 0.5
+                            // Sub-1.35 impulse creates silky fluid ripples without punching holes.
+                            var softImpulse = Math.min(1.15, sp * scale * d[k2] * 0.035)
+                            jelly.impact(cellXIn, cellYIn, -iu / sp, -iv / sp,
+                                         iu * scale, iv * scale, softImpulse, 1)
+                        }
+                    }
                     continue
                 }
                 var c = curl[k2]

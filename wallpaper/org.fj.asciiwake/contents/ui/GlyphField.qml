@@ -137,6 +137,7 @@ Item {
     property real fluidLastY: -1
     property real fluidLastTime: 0
     property real fluidLastImpact: 0
+    property real fluidLastChunk: 0
     property var nearestResult: [0, 0, 1e9]
     property int fluidFrame: 0
     property real fluidAccumMs: 0
@@ -356,7 +357,7 @@ Item {
         if (mouseMode !== 8 || videoPaused || covered || contentW <= 0 || contentH <= 0)
             return
         var now = Date.now()
-        if (!force && now - fluidLastTime < 22)
+        if (!force && now - fluidLastTime < 16)
             return
         if (fluidSolver.columns !== columns || fluidSolver.rows !== rows) {
             fluidSolver.resize(columns, rows)
@@ -385,12 +386,17 @@ Item {
         var power = fluidPower()
         fluidSolver.splat(gx, gy, vx * power, vy * power,
                           (0.70 + Math.min(0.50, speed / 140)) * power)
-        if (force || now - fluidLastImpact > 80) {
+        if (force || now - fluidLastImpact >= 24) {
             var normalX = speed > 1 ? -vx / speed : 0
             var normalY = speed > 1 ? -vy / speed : -1
-            var impulse = Math.min(2.8, 0.28 + speed / 55) * power
-            var h = fluidSolver.hash01((gx * 13) | 0, (gy * 17) | 0,
-                                       fluidSolver.steps + (now / 80 | 0))
+            var impulse = Math.min(2.6, 0.25 + speed / 60) * power
+            var allowChunk = force || (now - fluidLastChunk >= 90)
+            var h = allowChunk
+                ? fluidSolver.hash01((gx * 13) | 0, (gy * 17) | 0,
+                                     fluidSolver.steps + (now / 80 | 0))
+                : 1.0
+            if (allowChunk)
+                fluidLastChunk = now
             jellySolver.impact(gx, gy, normalX, normalY,
                                vx * power, vy * power, impulse, h)
             fluidLastImpact = now
@@ -473,7 +479,8 @@ Item {
             var col = i - 1, row = j - 1
             var hx = contentX + col * cw
             var hy = contentY + row * ch
-            if (jelly.hole[k] <= 0.01 || jelly.mask[k] <= 0.03
+            if ((jelly.hole[k] <= 0.01 && Math.abs(jelly.jx[k]) + Math.abs(jelly.jy[k]) <= 0.04)
+                    || jelly.mask[k] <= 0.03
                     || !cellAllowed(hx + cw / 2, hy + ch / 2))
                 continue
             if (root.lineArt) {
@@ -1588,7 +1595,7 @@ Item {
         mosaicEnabled: root.videoMosaic
         mosaicRects: root.videoMosaicRects
         displaceSource: videoDisplaceTex
-        displaceScale: 3.0
+        displaceScale: root.mouseMode === 8 ? 2.0 : 3.0
         canvasDisplacementActive: root.canvasDisplacementActive
         searchRadius: root.videoMode && !root.overlayOnly ? root.searchRadius : 0
         occupancyEnabled: false
@@ -1677,7 +1684,7 @@ Item {
         playing: false
         mosaicEnabled: false
         displaceSource: videoDisplaceTex
-        displaceScale: 3.0
+        displaceScale: root.mouseMode === 8 ? 2.0 : 3.0
         canvasDisplacementActive: root.canvasDisplacementActive
         searchRadius: !root.videoMode && !root.overlayOnly ? root.searchRadius : 0
         occupancyEnabled: !root.lineArt && root.occupancyUseful
@@ -1962,7 +1969,7 @@ Item {
         property variant partialTexture: fluidOverlayTexture
         // B/W applies to moving fluid glyphs; tint/glow stay as on the normal
         // partial overlay where those effects are enabled.
-        property real tintHue: -1
+        property real tintHue: root.imageTintHue
         property real blackAndWhiteEnabled: root.blackAndWhite && !root.lineArt ? 1.0 : 0.0
         property real colorGlowEnabled: 0.0
         property vector2d grid: Qt.vector2d(root.columns, root.rows)
