@@ -314,12 +314,21 @@ Item {
         if (root.selectedPresetIndex >= list.length)
             root.selectedPresetIndex = Math.max(0, list.length - 1)
     }
+    function hasPresetMedia(obj) {
+        if (!obj)
+            return false
+        if (obj.VideoEnabled === true)
+            return Boolean(String(obj.VideoLineSource || obj.VideoLoop || "").trim())
+        return Boolean(String(obj.Image || "").trim())
+    }
     function presetChoiceLabels() {
         if (!root.presets || root.presets.length === 0)
             return ["No presets saved"]
         var labels = []
-        for (var i = 0; i < root.presets.length; ++i)
-            labels.push(root.presets[i].name + " (" + root.presets[i].imageName + ")")
+        for (var i = 0; i < root.presets.length; ++i) {
+            var prefix = root.presets[i].mediaKind === "video" ? "Video: " : ""
+            labels.push(root.presets[i].name + " (" + prefix + root.presets[i].imageName + ")")
+        }
         return labels
     }
     function selectedPresetName() {
@@ -329,8 +338,8 @@ Item {
         return String(root.presets[idx].name || "")
     }
     function applyPresetSettings(parsed) {
-        if (!parsed || !parsed.Image) {
-            root.presetStatus = "Preset must include an image"
+        if (!root.hasPresetMedia(parsed)) {
+            root.presetStatus = "Preset must include an image or active video loop"
             root.showResult(root.presetStatus)
             return false
         }
@@ -351,8 +360,10 @@ Item {
             root.showResult(root.presetStatus)
             return
         }
-        if (!String(settings.Image || "").trim()) {
-            root.presetStatus = "Choose an image before saving a preset"
+        if (!root.hasPresetMedia(settings)) {
+            root.presetStatus = settings.VideoEnabled === true
+                ? "Choose a video before saving a video preset"
+                : "Choose an image (or enable video loop) before saving a preset"
             root.showResult(root.presetStatus)
             return
         }
@@ -1634,7 +1645,7 @@ Item {
                             id: presetNameField
                             objectName: "PresetNameField"
                             Layout.fillWidth: true
-                            placeholderText: "Preset name (saves current image + settings)"
+                            placeholderText: "Preset name (saves current image/video + settings)"
                             onAccepted: root.saveCurrentPreset(text)
                         }
                         AppButton {
@@ -1650,8 +1661,10 @@ Item {
                             objectName: "ExportPresetButton"
                             text: "Export JSON…"
                             onClicked: {
-                                if (!String(settings.Image || "").trim()) {
-                                    root.presetStatus = "Choose an image before exporting a preset"
+                                if (!root.hasPresetMedia(settings)) {
+                                    root.presetStatus = settings.VideoEnabled === true
+                                        ? "Choose a video before exporting a video preset"
+                                        : "Choose an image (or enable video loop) before exporting"
                                     root.showResult(root.presetStatus)
                                     return
                                 }
@@ -1671,7 +1684,7 @@ Item {
                             elide: Text.ElideRight
                             text: root.presetStatus
                                   ? root.presetStatus
-                                  : "Each preset stores the current image and all settings."
+                                  : "Each preset stores the current image or active video loop + all settings."
                         }
                     }
                 }

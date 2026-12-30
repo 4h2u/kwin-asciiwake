@@ -126,7 +126,20 @@ def main() -> int:
         assert b.deletePreset("Sakura Line Art") is True
         assert [p["name"] for p in b.listPresets()] == ["Sakura Export"]
 
-        # 6. Deleting underlying image causes loadPreset to fail with clear error.
+        # 6. Video presets work when VideoEnabled is True with an existing video file.
+        vid = tmp_path / "loop.mp4"
+        vid.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        vid_disabled = dict(aw.DEFAULTS, Image="", VideoEnabled=False, VideoLoop=str(vid), VideoLineSource=str(vid))
+        assert b.savePreset("Video Off", json.dumps(vid_disabled)) is False
+        vid_enabled = dict(aw.DEFAULTS, Image="", VideoEnabled=True, VideoLoop=str(vid), VideoLineSource=str(vid), Style=3)
+        assert b.savePreset("Loop Video", json.dumps(vid_enabled)) is True
+        vid_items = [p for p in b.listPresets() if p["name"] == "Loop Video"]
+        assert len(vid_items) == 1 and vid_items[0]["mediaKind"] == "video" and vid_items[0]["imageName"] == "loop.mp4"
+        loaded_vid = json.loads(b.loadPreset("Loop Video"))
+        assert loaded_vid["VideoEnabled"] is True and loaded_vid["VideoLoop"] == str(vid)
+        assert b.deletePreset("Loop Video") is True
+
+        # 7. Deleting underlying image causes loadPreset to fail with clear error.
         img.unlink()
         assert b.loadPreset("Sakura Export") == ""
         assert "not found" in b.presetMessage().lower()

@@ -1261,23 +1261,44 @@ class Backend(QObject):
 
     @staticmethod
     def _validate_preset(name: str, raw_settings: dict,
-                         require_existing_image: bool = True) -> dict:
+                         require_existing_media: bool = True) -> dict:
         clean_name = str(name or "").strip()
         if not clean_name:
             raise ValueError("Enter a preset name first")
         if not isinstance(raw_settings, dict):
             raise ValueError("Preset settings must be an object")
+        video_enabled = bool(raw_settings.get("VideoEnabled"))
         image = str(raw_settings.get("Image") or "").strip()
-        if not image:
-            raise ValueError("Preset must include an image")
-        if require_existing_image and not Path(image).is_file():
-            raise ValueError(f"Image file not found: {Path(image).name}")
+        video = str(raw_settings.get("VideoLineSource") or raw_settings.get("VideoLoop") or "").strip()
+        if video_enabled:
+            if not video:
+                raise ValueError("Video preset requires a video file with video loop enabled")
+            if require_existing_media and not Path(video).is_file():
+                raise ValueError(f"Video file not found: {Path(video).name}")
+            media = video
+            media_kind = "video"
+        else:
+            if not image:
+                raise ValueError("Preset must include an image (or enable video loop with a video)")
+            if require_existing_media and not Path(image).is_file():
+                raise ValueError(f"Image file not found: {Path(image).name}")
+            media = image
+            media_kind = "image"
         settings = {key: raw_settings.get(key, default) for key, default in DEFAULTS.items()}
         settings["Image"] = image
+        if video_enabled:
+            settings["VideoEnabled"] = True
+            if not str(settings.get("VideoLineSource") or "").strip():
+                settings["VideoLineSource"] = video
+            if not str(settings.get("VideoLoop") or "").strip():
+                settings["VideoLoop"] = video
         return {
             "version": 1,
             "name": clean_name,
+            "mediaKind": media_kind,
+            "media": media,
             "image": image,
+            "video": video if video_enabled else "",
             "settings": settings,
         }
 
@@ -1318,15 +1339,24 @@ class Backend(QObject):
             raw_settings = data.get("settings")
             if not isinstance(raw_settings, dict):
                 continue
-            image = str(data.get("image") or raw_settings.get("Image") or "").strip()
+            video_enabled = bool(raw_settings.get("VideoEnabled"))
+            if video_enabled:
+                media = str(data.get("video") or raw_settings.get("VideoLineSource")
+                            or raw_settings.get("VideoLoop") or "").strip()
+                media_kind = "video"
+            else:
+                media = str(data.get("image") or raw_settings.get("Image") or "").strip()
+                media_kind = "image"
             name = str(data.get("name") or path.stem).strip()
-            if not name or not image:
+            if not name or not media:
                 continue
             items.append({
                 "name": name,
-                "image": image,
-                "imageName": Path(image).name,
-                "exists": Path(image).is_file(),
+                "mediaKind": media_kind,
+                "media": media,
+                "image": media,
+                "imageName": Path(media).name,
+                "exists": Path(media).is_file(),
             })
         items.sort(key=lambda item: item["name"].lower())
         return items
@@ -1335,7 +1365,7 @@ class Backend(QObject):
     def savePreset(self, name: str, settings_json: str) -> bool:
         try:
             raw = json.loads(settings_json)
-            payload = self._validate_preset(name, raw, require_existing_image=True)
+            payload = self._validate_preset(name, raw, require_existing_media=True)
             directory = self._presets_dir()
             directory.mkdir(parents=True, exist_ok=True)
             existing = self._find_preset_file(payload["name"])
@@ -1356,10 +1386,14 @@ class Backend(QObject):
                 raise ValueError(f"Preset '{name}' not found")
             data = json.loads(path.read_text(encoding="utf-8"))
             raw_settings = data.get("settings") if isinstance(data, dict) else None
-            if isinstance(data, dict) and isinstance(raw_settings, dict) and not raw_settings.get("Image") and data.get("image"):
+            if isinstance(data, dict) and isinstance(raw_settings, dict):
                 raw_settings = dict(raw_settings)
-                raw_settings["Image"] = data["image"]
-            payload = self._validate_preset(str(data.get("name") or name), raw_settings, require_existing_image=True)
+                if not raw_settings.get("Image") and data.get("image"):
+                    raw_settings["Image"] = data["image"]
+                if raw_settings.get("VideoEnabled") and not (raw_settings.get("VideoLineSource") or raw_settings.get("VideoLoop")) and data.get("video"):
+                    raw_settings["VideoLineSource"] = data["video"]
+                    raw_settings["VideoLoop"] = data["video"]
+            payload = self._validate_preset(str(data.get("name") or name), raw_settings, require_existing_media=True)
             self._preset_message = f"Loaded preset '{payload['name']}'"
             return json.dumps(payload["settings"])
         except Exception as exc:
@@ -1389,7 +1423,7 @@ class Backend(QObject):
                 raise ValueError("Choose a destination file")
             raw = json.loads(settings_json)
             fallback_name = Path(dest).stem or "ASCII Wake Preset"
-            payload = self._validate_preset(name or fallback_name, raw, require_existing_image=True)
+            payload = self._validate_preset(name or fallback_name, raw, require_existing_media=True)
             target = Path(dest)
             if target.suffix.lower() != ".json":
                 target = target.with_suffix(".json")
@@ -1414,11 +1448,14 @@ class Backend(QObject):
                 raw_settings = dict(data["settings"])
                 if not raw_settings.get("Image") and data.get("image"):
                     raw_settings["Image"] = data["image"]
+                if raw_settings.get("VideoEnabled") and not (raw_settings.get("VideoLineSource") or raw_settings.get("VideoLoop")) and data.get("video"):
+                    raw_settings["VideoLineSource"] = data["video"]
+                    raw_settings["VideoLoop"] = data["video"]
                 name = str(data.get("name") or src.stem).strip()
             else:
                 raw_settings = data
                 name = src.stem
-            payload = self._validate_preset(name, raw_settings, require_existing_image=True)
+            payload = self._validate_preset(name, raw_settings, require_existing_media=True)
             directory = self._presets_dir()
             directory.mkdir(parents=True, exist_ok=True)
             target = directory / f"{self._preset_slug(payload['name'])}.json"
