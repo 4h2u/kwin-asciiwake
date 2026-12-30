@@ -766,6 +766,7 @@ Item {
         font.family: root.menuFont
         hoverEnabled: true
         property bool selected: false
+        opacity: control.enabled ? 1.0 : 0.42
         palette { button: "#fff7f9"; buttonText: "#3d2730"; highlight: "#7a173a"; highlightedText: "#ffffff" }
         background: Rectangle {
             color: control.selected ? "#7a173a" : "#fff7f9"
@@ -776,14 +777,14 @@ Item {
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: (control.hovered || control.pressed) ? parent.width : 0
+                width: (control.enabled && (control.hovered || control.pressed)) ? parent.width : 0
                 color: "#7a173a"
                 Behavior on width { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
             }
         }
         contentItem: Text {
             text: control.text
-            color: (control.selected || control.hovered || control.pressed) ? "#ffffff" : "#3d2730"
+            color: (control.selected || (control.enabled && (control.hovered || control.pressed))) ? "#ffffff" : "#3d2730"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
@@ -2703,7 +2704,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                AppButton { text: backend.updateCanApply ? "Later" : "Close"; enabled: !backend.updateRunning; onClicked: updatePopup.close() }
+                AppButton { text: backend.updateCanApply ? "Later" : "Close"; enabled: !backend.updateRunning; onClicked: if (!backend.updateRunning) updatePopup.close() }
                 AppButton {
                     id: updateNowButton
                     text: "Update now"
