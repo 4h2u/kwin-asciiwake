@@ -11,7 +11,7 @@
         "Name[de]": "ASCII Wake",
         "Description": "Colored ASCII wallpaper. Each cell reacts when the pointer crosses it. Desktop clicks stay with Plasma.",
         "Description[de]": "Farbiges ASCII-Wallpaper. Jede Zelle reagiert, wenn der Zeiger sie trifft. Klicks bleiben bei Plasma.",
-        "License": "GPL-2.0-or-later",
+        "License": "AGPL-3.0-or-later",
         "Version": "1.0",
         "Website": ""
     },

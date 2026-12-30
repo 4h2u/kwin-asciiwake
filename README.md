@@ -6,7 +6,7 @@
 *Sakura Editorial · Tokyo Atelier · user-local · never writes to `/usr`*
 
 ![KDE Plasma 6](https://img.shields.io/badge/KDE_Plasma-6-7a173a?style=flat-square&labelColor=fbe7ea)
-![License GPL-2.0-or-later](https://img.shields.io/badge/License-GPL--2.0--or--later-e7a3b4?style=flat-square&labelColor=7a173a)
+![License AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-e7a3b4?style=flat-square&labelColor=7a173a)
 ![Sakura Editorial](https://img.shields.io/badge/Theme-Sakura_Editorial-7a173a?style=flat-square&labelColor=fffafb)
 
 <br>
@@ -237,4 +237,4 @@ This removes the user-local drop-in, timer, plugin, library and markers. It does
 - [Support and diagnostics](SUPPORT.md)
 - [Security policy](SECURITY.md)
 
-License: **GPL-2.0-or-later**.
+License: **AGPL-3.0-or-later** for this project's code. Upstream KWin/KDE components and third-party assets retain their original licenses (KWin is GPL-2.0-or-later); see the upstream source headers.

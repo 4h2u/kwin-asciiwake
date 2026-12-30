@@ -9,7 +9,7 @@ pkgrel=1
 pkgdesc='User-local KWin alpha patch and ASCII wake installer (does not replace kwin)'
 arch=('any')
 url='https://github.com/4h2u/kwin-asciiwake'
-license=('GPL-2.0-or-later')
+license=('AGPL-3.0-or-later')
 depends=('kwin' 'bash' 'cmake' 'ninja' 'extra-cmake-modules' 'git' 'patchelf'
          'python' 'plasma-wayland-protocols' 'wayland-protocols' 'vulkan-headers'
          'qt6-websockets' 'qt6-tools' 'imagemagick' 'cava'
