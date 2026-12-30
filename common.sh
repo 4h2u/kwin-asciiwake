@@ -392,6 +392,31 @@ restore_wallpaper_backup() {
 # Music reactivity reads the system output monitor through Cava. Install the
 # package when it is missing; the user-local install still refuses root and
 # only the system package manager may touch system paths.
+qdbus6_command() {
+  local bin
+  for bin in qdbus6 qdbus-qt6; do
+    if command -v "$bin" >/dev/null 2>&1; then
+      command -v "$bin"
+      return 0
+    fi
+  done
+  if [[ -x /usr/lib/qt6/bin/qdbus ]]; then
+    printf '/usr/lib/qt6/bin/qdbus\n'
+    return 0
+  fi
+  return 1
+}
+
+find_dnf_binary() {
+  local bin
+  for bin in dnf5 dnf-3 dnf; do
+    if trusted_binary "$bin" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 ensure_cava() {
   if command -v cava >/dev/null 2>&1; then
     return 0
@@ -417,7 +442,7 @@ ensure_cava() {
       echo "could not install cava with apt-get" >&2
       return 1
     fi
-  elif pm="$(trusted_binary dnf)"; then
+  elif pm="$(find_dnf_binary)"; then
     if ! "${elevate[@]}" "$pm" install -y cava; then
       echo "could not install cava with dnf" >&2
       return 1
@@ -480,7 +505,7 @@ package_manager_error() {
     installer_error "The privilege helper cannot ask for a password without a terminal. Run ./install.sh in a terminal, or use the GUI with pkexec/Polkit installed."
   elif grep -Eiq 'breaks dependency|unresolvable package conflicts|partial upgrade|failed to prepare transaction' "$log"; then
     installer_error "The system has pending or conflicting package upgrades. Run sudo pacman -Syu, resolve any conflicts, then retry. The installer will not force a partial upgrade."
-  elif grep -Eiq 'unable to lock database|failed to init transaction|lock file' "$log"; then
+  elif grep -Eiq 'unable to lock database|failed to init transaction|lock file|could not get lock|dpkg frontend lock|holding the yum lock' "$log"; then
     installer_error "The package database is locked. Close other package managers and wait for them to finish, then retry."
   elif grep -Eiq 'could not resolve host|failed retrieving file|connection timed out|temporary failure in name resolution|network is unreachable' "$log"; then
     installer_error "Packages could not be downloaded. Check the network and package mirrors, then retry."
@@ -517,7 +542,7 @@ detect_package_manager() {
     printf 'pacman\n'
     return 0
   fi
-  if trusted_binary dnf >/dev/null 2>&1; then
+  if find_dnf_binary >/dev/null 2>&1; then
     printf 'dnf\n'
     return 0
   fi
@@ -601,7 +626,7 @@ ensure_system_dependencies() {
     command -v cc >/dev/null 2>&1 || missing+=(cc)
     command -v pkg-config >/dev/null 2>&1 || missing+=(pkg-config)
     command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1 || missing+=(imagemagick)
-    command -v qdbus6 >/dev/null 2>&1 || missing+=(qdbus6)
+    if ! qdbus6_command >/dev/null 2>&1; then missing+=(qdbus6); fi
     if ! qt6_websockets_available; then missing+=(Qt6WebSockets); fi
     if ! command -v cava >/dev/null 2>&1; then missing+=(cava); fi
     if [[ ${#missing[@]} -gt 0 ]]; then
@@ -635,10 +660,11 @@ ensure_system_dependencies() {
       fi
     done
   elif [[ "$pm_kind" == "dnf" ]]; then
-    pm_bin="$(trusted_binary dnf)"
+    pm_bin="$(find_dnf_binary)"
     rpm_bin="$(trusted_binary rpm || true)"
     packages=(
       cmake ninja-build extra-cmake-modules git patchelf python3
+      kwin-devel qt6-qtbase-devel qt6-qtdeclarative-devel
       plasma-wayland-protocols-devel wayland-protocols-devel vulkan-headers
       qt6-qtwebsockets qt6-qtwebsockets-devel qt6-qttools ImageMagick cava
       rust cargo gcc gcc-c++ binutils pkgconf-pkg-config pipewire-devel pipewire
@@ -654,6 +680,7 @@ ensure_system_dependencies() {
     dpkg_bin="$(trusted_binary dpkg-query || true)"
     packages=(
       cmake ninja-build extra-cmake-modules git patchelf python3 python3-venv
+      kwin-dev qt6-base-dev qt6-declarative-dev
       plasma-wayland-protocols wayland-protocols libvulkan-dev
       qml6-module-qtwebsockets qt6-websockets-dev qdbus-qt6 qt6-tools-dev-tools
       imagemagick cava rustc cargo build-essential binutils pkg-config

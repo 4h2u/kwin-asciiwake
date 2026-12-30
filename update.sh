@@ -370,12 +370,13 @@ if [[ "$need_bridge" -eq 1 ]]; then
     exit 1
   fi
 fi
+QDBUS="$(qdbus6_command 2>/dev/null || echo qdbus6)"
 if [[ "$need_effect" -eq 1 ]]; then
-  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect asciiwakeclick >/dev/null 2>&1 || true
-  qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect asciiwakeclick >/dev/null 2>&1 || true
+  "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect asciiwakeclick >/dev/null 2>&1 || true
+  "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect asciiwakeclick >/dev/null 2>&1 || true
 fi
 if [[ "$need_script" -eq 1 ]]; then
-  qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript asciiwake-bridge >/dev/null 2>&1 || true
+  "$QDBUS" org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript asciiwake-bridge >/dev/null 2>&1 || true
   if ! "$PREFIX/bin/asciiwake-load-script.sh"; then
     installer_error "The updated KWin cursor script could not be loaded. Check qdbus6 and KWin scripting; revision marker was not advanced."
     exit 1

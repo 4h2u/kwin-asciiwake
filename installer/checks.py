@@ -26,6 +26,7 @@ PACMAN_PACKAGES = (
 
 DNF_PACKAGES = (
     "cmake", "ninja-build", "extra-cmake-modules", "git", "patchelf", "python3",
+    "kwin-devel", "qt6-qtbase-devel", "qt6-qtdeclarative-devel",
     "plasma-wayland-protocols-devel", "wayland-protocols-devel", "vulkan-headers",
     "qt6-qtwebsockets", "qt6-qtwebsockets-devel", "qt6-qttools", "ImageMagick", "cava",
     "rust", "cargo", "gcc", "gcc-c++", "binutils", "pkgconf-pkg-config",
@@ -35,6 +36,7 @@ DNF_PACKAGES = (
 APT_PACKAGES = (
     "cmake", "ninja-build", "extra-cmake-modules", "git", "patchelf",
     "python3", "python3-venv",
+    "kwin-dev", "qt6-base-dev", "qt6-declarative-dev",
     "plasma-wayland-protocols", "wayland-protocols", "libvulkan-dev",
     "qml6-module-qtwebsockets", "qt6-websockets-dev", "qdbus-qt6", "qt6-tools-dev-tools",
     "imagemagick", "cava", "rustc", "cargo", "build-essential", "binutils",
@@ -272,7 +274,8 @@ def diagnose_failure(text: str) -> str:
         return ("The system has pending or conflicting package upgrades. Run sudo pacman -Syu, "
                 "resolve any conflicts, then retry; the installer will not force a partial upgrade.")
     if any(token in value for token in (
-            "unable to lock database", "failed to init transaction", "lock file")):
+            "unable to lock database", "failed to init transaction", "lock file",
+            "could not get lock", "dpkg frontend lock", "holding the yum lock")):
         return "The package database is locked. Close other package managers, then retry."
     if any(token in value for token in (
             "could not resolve host", "failed retrieving file", "connection timed out",
@@ -398,10 +401,11 @@ def _version_from_command(run, cmd: list[str]) -> str:
 def detect_package_manager(trusted=None) -> tuple[str, str]:
     """Return (kind, binary) for pacman, dnf, or apt, or ('', '') if none found."""
     trusted = trusted_binary if trusted is None else trusted
-    for kind, binary in (("pacman", "pacman"), ("dnf", "dnf"), ("apt", "apt-get")):
-        path = trusted(binary)
-        if path:
-            return kind, path
+    for kind, binaries in (("pacman", ("pacman",)), ("dnf", ("dnf5", "dnf-3", "dnf")), ("apt", ("apt-get",))):
+        for binary in binaries:
+            path = trusted(binary)
+            if path:
+                return kind, path
     return "", ""
 
 

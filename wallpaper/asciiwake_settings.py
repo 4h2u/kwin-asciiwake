@@ -1066,12 +1066,22 @@ class Backend(QObject):
         return self._deskclear_message
 
     @staticmethod
+    def _qdbus6_bin() -> str:
+        for name in ("qdbus6", "qdbus-qt6"):
+            found = shutil.which(name)
+            if found:
+                return found
+        if os.access("/usr/lib/qt6/bin/qdbus", os.X_OK):
+            return "/usr/lib/qt6/bin/qdbus"
+        return "qdbus6"
+
+    @staticmethod
     def outline_plugin_path():
         return HOME / ".local/lib/qt6/plugins/kwin/effects/plugins/winborder43.so"
 
     def outline_loaded(self):
         try:
-            result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
+            result = subprocess.run([self._qdbus6_bin(), "org.kde.KWin", "/Effects",
                                      "org.kde.kwin.Effects.loadedEffects"],
                                     capture_output=True, text=True, timeout=5, check=False)
             if result.returncode == 0:
@@ -1108,7 +1118,7 @@ class Backend(QObject):
                             "--key", "winborder43Enabled", "true" if target else "false", "--notify"],
                            capture_output=True, text=True, timeout=5, check=False)
             method = "loadEffect" if target else "unloadEffect"
-            result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
+            result = subprocess.run([self._qdbus6_bin(), "org.kde.KWin", "/Effects",
                                      "org.kde.kwin.Effects." + method, "winborder43"],
                                     capture_output=True, text=True, timeout=5, check=False)
             # KWin may auto-load/unload on the config change; loadEffect then
@@ -1219,7 +1229,7 @@ class Backend(QObject):
             if TEST_SAVE:
                 TEST_SAVE.write_text(json.dumps(values, sort_keys=True), encoding="utf-8")
             else:
-                subprocess.run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell",
+                subprocess.run([self._qdbus6_bin(), "org.kde.plasmashell", "/PlasmaShell",
                                 "org.kde.PlasmaShell.evaluateScript", _plasma_script(values)],
                                check=True, capture_output=True, text=True, timeout=5)
                 try:

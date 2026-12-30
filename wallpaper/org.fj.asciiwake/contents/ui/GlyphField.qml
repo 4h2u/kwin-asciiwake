@@ -139,7 +139,10 @@ Item {
     property real fluidLastImpact: 0
     property var nearestResult: [0, 0, 1e9]
     property int fluidFrame: 0
+    property real fluidAccumMs: 0
+    property real fluidStepTick: 0
     property url fluidBackdropSource: ""
+    onVideoModeChanged: fluidMaskDirty = true
     readonly property bool fluidRunning: mouseMode === 8 && ticker.running
     readonly property bool canvasDisplacementActive: ticker.running || fluidActive
     readonly property bool musicSignalActive: musicLevel > 0.005 || musicLow > 0.005
@@ -308,6 +311,8 @@ Item {
         fluidLastY = -1
         fluidLastTime = 0
         fluidFrame = 0
+        fluidAccumMs = 0
+        fluidStepTick = 0
         if (fluidSolver)
             fluidSolver.clear()
         if (jellySolver)
@@ -321,32 +326,37 @@ Item {
         jellySolver.source = { chars: chars, colors: colors }
         var mask = jellySolver.mask
         mask.fill(0)
+        var useUniformVideoMask = videoMode || !chars || chars.length === 0
         for (var row = 0; row < rows; ++row) {
             for (var col = 0; col < columns; ++col) {
                 var cell = row * columns + col
-                if (chars.charAt(cell) === " ")
+                if (!useUniformVideoMask && chars.charAt(cell) === " ")
                     continue
                 var x = contentX + (col + 0.5) * cw
                 var y = contentY + (row + 0.5) * ch
                 if (overlayOnly && !cellAllowed(x, y))
                     continue
+                if (useUniformVideoMask || lineArt) {
+                    mask[col + 1 + (row + 1) * jellySolver.stride] = 1
+                    continue
+                }
                 var css = colors[cell] || "#000000"
                 var r = parseInt(css.substr(1, 2), 16) / 255
                 var g = parseInt(css.substr(3, 2), 16) / 255
                 var b = parseInt(css.substr(5, 2), 16) / 255
                 var luma = 0.299 * r + 0.587 * g + 0.114 * b
                 mask[col + 1 + (row + 1) * jellySolver.stride]
-                    = lineArt ? 1 : Math.max(0, Math.min(1, (luma - 0.03) / 0.75))
+                    = Math.max(0, Math.min(1, (luma - 0.03) / 0.75))
             }
         }
         fluidMaskDirty = false
     }
 
-    function emitFluid(px, py) {
+    function emitFluid(px, py, force) {
         if (mouseMode !== 8 || videoPaused || covered || contentW <= 0 || contentH <= 0)
             return
         var now = Date.now()
-        if (now - fluidLastTime < 22)
+        if (!force && now - fluidLastTime < 22)
             return
         if (fluidSolver.columns !== columns || fluidSolver.rows !== rows) {
             fluidSolver.resize(columns, rows)
@@ -358,11 +368,13 @@ Item {
         var gy = (py - contentY) / Math.max(0.001, ch) + 0.5
         var jellyIndex = Math.max(1, Math.min(columns, Math.floor(gx)))
                          + Math.max(1, Math.min(rows, Math.floor(gy))) * jellySolver.stride
-        if (jellySolver.mask[jellyIndex] <= 0.03)
+        if (jellySolver.mask[jellyIndex] <= 0.03) {
+            fluidLastTime = 0
             return
+        }
         var vx = 0, vy = 0
         var dt = 1 / 30
-        if (fluidLastTime > 0) {
+        if (fluidLastTime > 0 && now - fluidLastTime <= 120) {
             dt = Math.max(1 / 240, Math.min(0.08, (now - fluidLastTime) / 1000))
             vx = (gx - fluidLastX) / dt
             vy = (gy - fluidLastY) / dt
@@ -373,7 +385,7 @@ Item {
         var power = fluidPower()
         fluidSolver.splat(gx, gy, vx * power, vy * power,
                           (0.70 + Math.min(0.50, speed / 140)) * power)
-        if (now - fluidLastImpact > 80) {
+        if (force || now - fluidLastImpact > 80) {
             var normalX = speed > 1 ? -vx / speed : 0
             var normalY = speed > 1 ? -vy / speed : -1
             var impulse = Math.min(2.8, 0.28 + speed / 55) * power
@@ -548,7 +560,7 @@ Item {
             aimX = -1
             aimY = -1
             if (mouseMode === 8)
-                clearFluid()
+                fluidLastTime = 0
             return
         }
         aimX = px
@@ -931,9 +943,14 @@ Item {
 
     function physics() {
         if (mouseMode === 8) {
-            ++fluidFrame
-            if ((fluidFrame & 1) === 0)
+            var nowF = Date.now()
+            var fdt = fluidStepTick > 0 ? Math.max(4, Math.min(50, nowF - fluidStepTick)) : 33.33
+            fluidStepTick = nowF
+            fluidAccumMs += fdt
+            if (fluidAccumMs >= 33.33) {
+                fluidAccumMs = Math.min(fluidAccumMs - 33.33, 33.33)
                 stepFluid()
+            }
             return
         }
         var hasPointer = pointerX >= 0 && pointerY >= 0
@@ -1130,7 +1147,7 @@ Item {
         aimY = y
         lastInput = Date.now()
         if (mouseMode === 8) {
-            emitFluid(x, y)
+            emitFluid(x, y, true)
             var gx = (x - contentX) / Math.max(0.001, cw) + 0.5
             var gy = (y - contentY) / Math.max(0.001, ch) + 0.5
             var k = Math.max(1, Math.min(columns, Math.floor(gx)))

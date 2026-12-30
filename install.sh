@@ -139,9 +139,9 @@ for cmd in cmake ninja git patchelf python3 rustc cc ar pkg-config; do
     if command -v pacman >/dev/null 2>&1; then
       echo "sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf python plasma-wayland-protocols wayland-protocols vulkan-headers rust gcc binutils pkgconf libpipewire pipewire" >&2
     elif command -v dnf >/dev/null 2>&1; then
-      echo "sudo dnf install -y cmake ninja-build extra-cmake-modules git patchelf python3 plasma-wayland-protocols-devel wayland-protocols-devel vulkan-headers rust cargo gcc gcc-c++ binutils pkgconf-pkg-config pipewire-devel pipewire" >&2
+      echo "sudo dnf install -y cmake ninja-build extra-cmake-modules git patchelf python3 kwin-devel qt6-qtbase-devel qt6-qtdeclarative-devel plasma-wayland-protocols-devel wayland-protocols-devel vulkan-headers rust cargo gcc gcc-c++ binutils pkgconf-pkg-config pipewire-devel pipewire" >&2
     elif command -v apt-get >/dev/null 2>&1; then
-      echo "sudo apt-get install -y cmake ninja-build extra-cmake-modules git patchelf python3 python3-venv plasma-wayland-protocols wayland-protocols libvulkan-dev rustc cargo build-essential binutils pkg-config libpipewire-0.3-dev pipewire" >&2
+      echo "sudo apt-get install -y cmake ninja-build extra-cmake-modules git patchelf python3 python3-venv kwin-dev qt6-base-dev qt6-declarative-dev plasma-wayland-protocols wayland-protocols libvulkan-dev rustc cargo build-essential binutils pkg-config libpipewire-0.3-dev pipewire" >&2
     else
       echo "install CMake, Ninja, Git, patchelf, Python 3, extra-cmake-modules and Wayland protocol headers with your package manager" >&2
     fi
@@ -170,8 +170,8 @@ if ! qt6_websockets_available; then
   echo "missing: Qt6 WebSockets (QML module QtWebSockets)" >&2
   missing=1
 fi
-if ! command -v qdbus6 >/dev/null 2>&1; then
-  echo "missing: qdbus6 (Qt6 tools)" >&2
+if ! qdbus6_command >/dev/null 2>&1; then
+  echo "missing: qdbus6 / qdbus-qt6 (Qt6 tools)" >&2
   missing=1
 fi
 if [[ "$missing" -eq 1 ]]; then
