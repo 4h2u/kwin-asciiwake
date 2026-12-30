@@ -12,13 +12,20 @@ Item {
     height: 760
     property string title: "ASCII Wake Settings"
     property var settings: backend.config()
+    property var presets: backend.listPresets()
+    property int selectedPresetIndex: 0
+    property string presetStatus: ""
     Connections {
         target: backend
         function onReloadRequested() {
             root.settings = backend.config()
+            root.refreshPresets()
             root.dirty = false
             root.resultText = ""
             root.musicAdvancedOpen = false
+        }
+        function onPresetsChanged() {
+            root.refreshPresets()
         }
     }
     property bool ready: false
@@ -288,6 +295,104 @@ Item {
         busyFallback.stop()
         conversionFallback.stop()
         showResult(message || (ok ? "Done" : "Error"))
+    }
+    function refreshPresets(selectName) {
+        var list = backend.listPresets() || []
+        root.presets = list
+        if (list.length === 0) {
+            root.selectedPresetIndex = 0
+            return
+        }
+        if (selectName) {
+            for (var i = 0; i < list.length; ++i) {
+                if (list[i].name === selectName) {
+                    root.selectedPresetIndex = i
+                    return
+                }
+            }
+        }
+        if (root.selectedPresetIndex >= list.length)
+            root.selectedPresetIndex = Math.max(0, list.length - 1)
+    }
+    function presetChoiceLabels() {
+        if (!root.presets || root.presets.length === 0)
+            return ["No presets saved"]
+        var labels = []
+        for (var i = 0; i < root.presets.length; ++i)
+            labels.push(root.presets[i].name + " (" + root.presets[i].imageName + ")")
+        return labels
+    }
+    function selectedPresetName() {
+        if (!root.presets || root.presets.length === 0)
+            return ""
+        var idx = Math.max(0, Math.min(root.presets.length - 1, root.selectedPresetIndex))
+        return String(root.presets[idx].name || "")
+    }
+    function applyPresetSettings(parsed) {
+        if (!parsed || !parsed.Image) {
+            root.presetStatus = "Preset must include an image"
+            root.showResult(root.presetStatus)
+            return false
+        }
+        var next = {}
+        for (var k in settings)
+            next[k] = settings[k]
+        for (var pk in parsed)
+            next[pk] = parsed[pk]
+        settings = next
+        dirty = true
+        save()
+        return true
+    }
+    function saveCurrentPreset(nameText) {
+        var clean = String(nameText || "").trim()
+        if (!clean) {
+            root.presetStatus = "Enter a preset name first"
+            root.showResult(root.presetStatus)
+            return
+        }
+        if (!String(settings.Image || "").trim()) {
+            root.presetStatus = "Choose an image before saving a preset"
+            root.showResult(root.presetStatus)
+            return
+        }
+        var ok = backend.savePreset(clean, JSON.stringify(settings))
+        root.presetStatus = backend.presetMessage()
+        root.showResult(root.presetStatus || (ok ? "Preset saved" : "Preset save failed"))
+        if (ok) {
+            root.refreshPresets(clean)
+            presetNameField.text = ""
+        }
+    }
+    function loadSelectedPreset() {
+        var name = root.selectedPresetName()
+        if (!name) {
+            root.presetStatus = "No preset selected"
+            root.showResult(root.presetStatus)
+            return
+        }
+        var raw = backend.loadPreset(name)
+        root.presetStatus = backend.presetMessage()
+        if (!raw) {
+            root.showResult(root.presetStatus || "Could not load preset")
+            return
+        }
+        try {
+            root.applyPresetSettings(JSON.parse(raw))
+        } catch (e) {
+            root.presetStatus = "Invalid preset data"
+            root.showResult(root.presetStatus)
+        }
+    }
+    function deleteSelectedPreset() {
+        var name = root.selectedPresetName()
+        if (!name)
+            return
+        var ok = backend.deletePreset(name)
+        root.presetStatus = backend.presetMessage()
+        root.showResult(root.presetStatus || (ok ? "Preset deleted" : "Delete failed"))
+        if (ok)
+            root.refreshPresets()
     }
     function handleBridgeText(message) {
         try {
@@ -1498,6 +1603,79 @@ Item {
                 x: 28
                 y: 24
                 Section {
+                    title: "Presets"
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Choice {
+                            id: presetChoice
+                            objectName: "PresetChoice"
+                            Layout.fillWidth: true
+                            model: root.presetChoiceLabels()
+                            currentIndex: root.selectedPresetIndex
+                            enabled: root.presets.length > 0
+                            onActivated: function(idx) { root.selectedPresetIndex = idx }
+                        }
+                        AppButton {
+                            objectName: "LoadPresetButton"
+                            text: "Load"
+                            enabled: root.presets.length > 0
+                            onClicked: root.loadSelectedPreset()
+                        }
+                        AppButton {
+                            objectName: "DeletePresetButton"
+                            text: "Delete"
+                            enabled: root.presets.length > 0
+                            onClicked: root.deleteSelectedPreset()
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        InputField {
+                            id: presetNameField
+                            objectName: "PresetNameField"
+                            Layout.fillWidth: true
+                            placeholderText: "Preset name (saves current image + settings)"
+                            onAccepted: root.saveCurrentPreset(text)
+                        }
+                        AppButton {
+                            objectName: "SavePresetButton"
+                            text: "Save preset"
+                            selected: true
+                            onClicked: root.saveCurrentPreset(presetNameField.text)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        AppButton {
+                            objectName: "ExportPresetButton"
+                            text: "Export JSON…"
+                            onClicked: {
+                                if (!String(settings.Image || "").trim()) {
+                                    root.presetStatus = "Choose an image before exporting a preset"
+                                    root.showResult(root.presetStatus)
+                                    return
+                                }
+                                presetExportDialog.open()
+                            }
+                        }
+                        AppButton {
+                            objectName: "ImportPresetButton"
+                            text: "Import JSON…"
+                            onClicked: presetImportDialog.open()
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            font.family: root.menuFont
+                            font.pixelSize: 12
+                            color: "#80656e"
+                            elide: Text.ElideRight
+                            text: root.presetStatus
+                                  ? root.presetStatus
+                                  : "Each preset stores the current image and all settings."
+                        }
+                    }
+                }
+                Section {
                     title: "Image & Video"
                     Check {
                         id: blackAndWhiteCheck
@@ -2541,6 +2719,41 @@ Item {
         fileMode: FileDialog.OpenFile
         nameFilters: ["Video (*.mp4 *.mkv *.webm *.mov *.webp *.gif)", "All files (*)"]
         onAccepted: { root.setVideoSource(choosePath(selectedFile)) }
+    }
+    FileDialog {
+        id: presetExportDialog
+        title: "Export ASCII Wake Preset"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["ASCII Wake Preset (*.json)", "All files (*)"]
+        onAccepted: {
+            var dest = choosePath(selectedFile)
+            var name = String(presetNameField.text || "").trim() || root.selectedPresetName()
+            var ok = backend.exportPreset(name, JSON.stringify(settings), dest)
+            root.presetStatus = backend.presetMessage()
+            root.showResult(root.presetStatus || (ok ? "Preset exported" : "Export failed"))
+        }
+    }
+    FileDialog {
+        id: presetImportDialog
+        title: "Import ASCII Wake Preset"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["ASCII Wake Preset (*.json)", "All files (*)"]
+        onAccepted: {
+            var raw = backend.importPreset(choosePath(selectedFile))
+            root.presetStatus = backend.presetMessage()
+            if (!raw) {
+                root.showResult(root.presetStatus || "Import failed")
+                return
+            }
+            try {
+                var imported = JSON.parse(raw)
+                root.refreshPresets(imported.name)
+                root.applyPresetSettings(imported.settings)
+            } catch (e) {
+                root.presetStatus = "Invalid preset file"
+                root.showResult(root.presetStatus)
+            }
+        }
     }
     function convertVideo() {
         var source = String(settings.VideoLineSource || settings.VideoLoop || "")

@@ -287,6 +287,7 @@ class Backend(QObject):
     fontChanged = pyqtSignal(str)
     updateAvailableChanged = pyqtSignal()
     updatePromptRequested = pyqtSignal()
+    presetsChanged = pyqtSignal()
     reloadRequested = pyqtSignal()
 
     def __init__(self) -> None:
@@ -306,6 +307,7 @@ class Backend(QObject):
         self._accent_backup_done = False
         self._deskclear_message = ""
         self._outline_message = ""
+        self._preset_message = ""
         self._update_lock = threading.Lock()
         self._update_check_running = False
         self._update_last_checked = 0.0
@@ -1245,6 +1247,188 @@ class Backend(QObject):
             self._status = str(exc)[:240]
             self.statusChanged.emit(self._status)
             return False
+
+    @staticmethod
+    def _presets_dir() -> Path:
+        override = os.environ.get("AW_TEST_PRESETS_DIR", "").strip()
+        return Path(override) if override else (HOME / ".config/asciiwake-presets")
+
+    @staticmethod
+    def _preset_slug(name: str) -> str:
+        clean = "".join(ch if (ch.isalnum() or ch in "-_") else "-" for ch in name.strip().lower())
+        clean = "-".join(part for part in clean.split("-") if part)[:64]
+        return clean or "preset"
+
+    @staticmethod
+    def _validate_preset(name: str, raw_settings: dict,
+                         require_existing_image: bool = True) -> dict:
+        clean_name = str(name or "").strip()
+        if not clean_name:
+            raise ValueError("Enter a preset name first")
+        if not isinstance(raw_settings, dict):
+            raise ValueError("Preset settings must be an object")
+        image = str(raw_settings.get("Image") or "").strip()
+        if not image:
+            raise ValueError("Preset must include an image")
+        if require_existing_image and not Path(image).is_file():
+            raise ValueError(f"Image file not found: {Path(image).name}")
+        settings = {key: raw_settings.get(key, default) for key, default in DEFAULTS.items()}
+        settings["Image"] = image
+        return {
+            "version": 1,
+            "name": clean_name,
+            "image": image,
+            "settings": settings,
+        }
+
+    def _find_preset_file(self, name: str) -> Path | None:
+        target = str(name or "").strip()
+        if not target:
+            return None
+        directory = self._presets_dir()
+        if not directory.is_dir():
+            return None
+        for path in sorted(directory.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(data, dict) and str(data.get("name") or "").strip() == target:
+                return path
+        candidate = directory / f"{self._preset_slug(target)}.json"
+        return candidate if candidate.is_file() else None
+
+    @pyqtSlot(result=str)
+    def presetMessage(self) -> str:
+        return self._preset_message
+
+    @pyqtSlot(result="QVariantList")
+    def listPresets(self) -> list:
+        directory = self._presets_dir()
+        if not directory.is_dir():
+            return []
+        items = []
+        for path in sorted(directory.glob("*.json")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            raw_settings = data.get("settings")
+            if not isinstance(raw_settings, dict):
+                continue
+            image = str(data.get("image") or raw_settings.get("Image") or "").strip()
+            name = str(data.get("name") or path.stem).strip()
+            if not name or not image:
+                continue
+            items.append({
+                "name": name,
+                "image": image,
+                "imageName": Path(image).name,
+                "exists": Path(image).is_file(),
+            })
+        items.sort(key=lambda item: item["name"].lower())
+        return items
+
+    @pyqtSlot(str, str, result=bool)
+    def savePreset(self, name: str, settings_json: str) -> bool:
+        try:
+            raw = json.loads(settings_json)
+            payload = self._validate_preset(name, raw, require_existing_image=True)
+            directory = self._presets_dir()
+            directory.mkdir(parents=True, exist_ok=True)
+            existing = self._find_preset_file(payload["name"])
+            target = existing if existing is not None else (directory / f"{self._preset_slug(payload['name'])}.json")
+            target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self._preset_message = f"Saved preset '{payload['name']}'"
+            self.presetsChanged.emit()
+            return True
+        except Exception as exc:
+            self._preset_message = str(exc)[:240]
+            return False
+
+    @pyqtSlot(str, result=str)
+    def loadPreset(self, name: str) -> str:
+        try:
+            path = self._find_preset_file(name)
+            if path is None:
+                raise ValueError(f"Preset '{name}' not found")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            raw_settings = data.get("settings") if isinstance(data, dict) else None
+            if isinstance(data, dict) and isinstance(raw_settings, dict) and not raw_settings.get("Image") and data.get("image"):
+                raw_settings = dict(raw_settings)
+                raw_settings["Image"] = data["image"]
+            payload = self._validate_preset(str(data.get("name") or name), raw_settings, require_existing_image=True)
+            self._preset_message = f"Loaded preset '{payload['name']}'"
+            return json.dumps(payload["settings"])
+        except Exception as exc:
+            self._preset_message = str(exc)[:240]
+            return ""
+
+    @pyqtSlot(str, result=bool)
+    def deletePreset(self, name: str) -> bool:
+        try:
+            path = self._find_preset_file(name)
+            if path is None:
+                self._preset_message = f"Preset '{name}' not found"
+                return False
+            path.unlink()
+            self._preset_message = f"Deleted preset '{name}'"
+            self.presetsChanged.emit()
+            return True
+        except OSError as exc:
+            self._preset_message = str(exc)[:240]
+            return False
+
+    @pyqtSlot(str, str, str, result=bool)
+    def exportPreset(self, name: str, settings_json: str, dest_path: str) -> bool:
+        try:
+            dest = str(dest_path or "").strip()
+            if not dest:
+                raise ValueError("Choose a destination file")
+            raw = json.loads(settings_json)
+            fallback_name = Path(dest).stem or "ASCII Wake Preset"
+            payload = self._validate_preset(name or fallback_name, raw, require_existing_image=True)
+            target = Path(dest)
+            if target.suffix.lower() != ".json":
+                target = target.with_suffix(".json")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self._preset_message = f"Exported '{payload['name']}' to {target.name}"
+            return True
+        except Exception as exc:
+            self._preset_message = str(exc)[:240]
+            return False
+
+    @pyqtSlot(str, result=str)
+    def importPreset(self, src_path: str) -> str:
+        try:
+            src = Path(str(src_path or "").strip())
+            if not src.is_file():
+                raise ValueError("Preset file not found")
+            data = json.loads(src.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("Invalid preset file")
+            if isinstance(data.get("settings"), dict):
+                raw_settings = dict(data["settings"])
+                if not raw_settings.get("Image") and data.get("image"):
+                    raw_settings["Image"] = data["image"]
+                name = str(data.get("name") or src.stem).strip()
+            else:
+                raw_settings = data
+                name = src.stem
+            payload = self._validate_preset(name, raw_settings, require_existing_image=True)
+            directory = self._presets_dir()
+            directory.mkdir(parents=True, exist_ok=True)
+            target = directory / f"{self._preset_slug(payload['name'])}.json"
+            target.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self._preset_message = f"Imported preset '{payload['name']}'"
+            self.presetsChanged.emit()
+            return json.dumps({"name": payload["name"], "settings": payload["settings"]})
+        except Exception as exc:
+            self._preset_message = str(exc)[:240]
+            return ""
 
 
 def main() -> int:
