@@ -160,4 +160,17 @@ printf "keep\n" > "$build/keep.txt"
 kwin_alpha_reset_stale_build "$build" "$src"
 [[ "$(cat "$build/keep.txt")" == "keep" ]]
 ' _ "$ROOT" "$TMP"
-echo "KWin version fallbacks, validation, hash, Wayland, symlink and stale-cache OK"
+# Fedora (dnf) and Debian/Ubuntu/Neon (apt-get) dependency dry-run flows.
+mkdir -p "$TMP/pm-bin"
+printf '#!/bin/sh\necho DNF_CALLED "$*"\n' > "$TMP/pm-bin/dnf"
+printf '#!/bin/sh\n[ "$2" = "cava" ] && exit 1\nexit 0\n' > "$TMP/pm-bin/rpm"
+printf '#!/bin/sh\necho APT_CALLED "$*"\n' > "$TMP/pm-bin/apt-get"
+printf '#!/bin/sh\n[ "$3" = "cava" ] && exit 1\necho "install ok installed"\n' > "$TMP/pm-bin/dpkg-query"
+chmod 755 "$TMP/pm-bin"/*
+DNF_OUT=$(bash -c 'PM_BIN="$2"; source "$1/common.sh"; trusted_binary() { case "$1" in dnf|rpm) printf "%s\n" "$PM_BIN/$1";; *) return 1;; esac; }; ensure_system_dependencies --dry-run' _ "$ROOT" "$TMP/pm-bin" 2>/dev/null)
+echo "$DNF_OUT" | grep -q 'dnf install -y cava' || { echo "dnf dry-run failed: $DNF_OUT" >&2; exit 1; }
+APT_OUT=$(bash -c 'PM_BIN="$2"; source "$1/common.sh"; trusted_binary() { case "$1" in apt-get|dpkg-query) printf "%s\n" "$PM_BIN/$1";; *) return 1;; esac; }; ensure_system_dependencies --dry-run' _ "$ROOT" "$TMP/pm-bin" 2>/dev/null)
+echo "$APT_OUT" | grep -q 'apt-get update -qq' || { echo "apt dry-run missing update: $APT_OUT" >&2; exit 1; }
+echo "$APT_OUT" | grep -q 'apt-get install -y cava' || { echo "apt dry-run missing install: $APT_OUT" >&2; exit 1; }
+
+echo "KWin version fallbacks, validation, hash, Wayland, symlink, stale-cache and dnf/apt OK"

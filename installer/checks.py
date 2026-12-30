@@ -15,13 +15,31 @@ import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-# Same pacman set as common.sh. The project itself is never installed to /usr.
+# Same package sets as common.sh. The project itself is never installed to /usr.
 PACMAN_PACKAGES = (
     "cmake", "ninja", "extra-cmake-modules", "git", "patchelf", "python",
     "plasma-wayland-protocols", "wayland-protocols", "vulkan-headers",
     "qt6-websockets", "qt6-tools", "imagemagick", "cava",
     "rust", "gcc", "binutils", "pkgconf", "libpipewire", "pipewire",
     "python-pyqt6",
+)
+
+DNF_PACKAGES = (
+    "cmake", "ninja-build", "extra-cmake-modules", "git", "patchelf", "python3",
+    "plasma-wayland-protocols-devel", "wayland-protocols-devel", "vulkan-headers",
+    "qt6-qtwebsockets", "qt6-qtwebsockets-devel", "qt6-qttools", "ImageMagick", "cava",
+    "rust", "cargo", "gcc", "gcc-c++", "binutils", "pkgconf-pkg-config",
+    "pipewire-devel", "pipewire", "python3-pyqt6",
+)
+
+APT_PACKAGES = (
+    "cmake", "ninja-build", "extra-cmake-modules", "git", "patchelf",
+    "python3", "python3-venv",
+    "plasma-wayland-protocols", "wayland-protocols", "libvulkan-dev",
+    "qml6-module-qtwebsockets", "qt6-websockets-dev", "qdbus-qt6", "qt6-tools-dev-tools",
+    "imagemagick", "cava", "rustc", "cargo", "build-essential", "binutils",
+    "pkg-config", "libpipewire-0.3-dev", "pipewire",
+    "python3-pyqt6", "python3-pyqt6.qtquick",
 )
 
 MANUAL_PACKAGES = (
@@ -39,6 +57,19 @@ class Check:
     blocking: bool
     why: str
     detail: str = ""
+
+
+def _active_pm(facts: dict) -> str:
+    explicit = str(facts.get("package_manager") or "").strip().lower()
+    if explicit in ("pacman", "dnf", "apt"):
+        return explicit
+    if facts.get("pacman"):
+        return "pacman"
+    if facts.get("dnf"):
+        return "dnf"
+    if facts.get("apt"):
+        return "apt"
+    return ""
 
 
 def evaluate(facts: dict) -> list[Check]:
@@ -65,19 +96,21 @@ def evaluate(facts: dict) -> list[Check]:
               else "The Plasma desktop shell (plasmashell) was not found. "
                    "Install KDE Plasma 6, then open this window again."),
     ))
-    pacman = bool(facts.get("pacman"))
+    pm = _active_pm(facts)
+    has_pm = bool(pm)
     missing = list(facts.get("missing_packages") or [])
     rows.append(Check(
-        "pacman", "Package manager", pacman, True,
-        "pacman can install the missing system packages. Project files still stay in ~/.local."
-        if pacman else
-        "Automatic install is only implemented for pacman (Arch and EndeavourOS). "
-        "This window will not start an install. Install these by hand, then run install.sh: "
+        "pacman", "Package manager", has_pm, True,
+        f"{pm} can install the missing system packages. Project files still stay in ~/.local."
+        if has_pm else
+        "Automatic install is implemented for pacman (Arch/EndeavourOS), dnf (Fedora) "
+        "and apt (Debian/Ubuntu/KDE Neon). This window will not start an install. "
+        "Install these by hand, then run install.sh: "
         + ", ".join(MANUAL_PACKAGES) + ".",
     ))
     pkexec = bool(facts.get("pkexec"))
     elevate = bool(facts.get("sudo") or facts.get("doas") or pkexec)
-    needs_elevation = pacman and bool(missing) and not root
+    needs_elevation = has_pm and bool(missing) and not root
     rows.append(Check(
         "elevate", "Privilege helper", elevate or not needs_elevation, needs_elevation and not elevate,
         ("Polkit (pkexec) is available for GUI authorization; sudo/doas remains available for CLI installs."
@@ -90,11 +123,12 @@ def evaluate(facts: dict) -> list[Check]:
         "Python 3 is available for the bridge and the converters." if facts.get("python")
         else "Python 3 is missing. The wallpaper bridge cannot run.",
     ))
+    pyqt_pkg = "python-pyqt6" if pm == "pacman" else "python3-pyqt6"
     rows.append(Check(
         "pyqt", "PyQt6", bool(facts.get("pyqt")), False,
         "PyQt6 is available, so this window can run before the project virtualenv exists."
         if facts.get("pyqt") else
-        "PyQt6 is missing. Install python-pyqt6, or use install.sh from a terminal.",
+        f"PyQt6 is missing. Install {pyqt_pkg}, or use install.sh from a terminal.",
     ))
     online = facts.get("network")
     rows.append(Check(
@@ -103,17 +137,17 @@ def evaluate(facts: dict) -> list[Check]:
         else "No network was detected. A first build that must download the KWin tag will fail. "
              "A later install from a cache can still work.",
     ))
-    if missing and pacman:
+    if missing and has_pm:
         rows.append(Check(
             "packages", "Missing system packages", False, False,
-            "These will be installed with pacman before the user-local build: " + ", ".join(missing),
+            f"These will be installed with {pm} before the user-local build: " + ", ".join(missing),
             detail=" ".join(missing),
         ))
     else:
         rows.append(Check(
             "packages", "System packages", True, False,
-            "No missing pacman packages were reported." if pacman
-            else "Package presence was not queried because pacman is not available.",
+            f"No missing {pm} packages were reported." if has_pm
+            else "Package presence was not queried because no supported package manager is available.",
         ))
     installed = bool(facts.get("installed"))
     rows.append(Check(
@@ -309,7 +343,9 @@ def detect_kwin_version(env=None, trusted=None, run=None, libdirs=None) -> str:
         if version:
             return version
     raw_dirs = libdirs if libdirs is not None else env.get(
-        "KWIN_ALPHA_LIBDIRS", "/usr/lib:/usr/lib64:/usr/local/lib")
+        "KWIN_ALPHA_LIBDIRS",
+        "/usr/lib:/usr/lib64:/usr/local/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu",
+    )
     for directory in str(raw_dirs).split(":"):
         if not directory:
             continue
@@ -359,15 +395,52 @@ def _version_from_command(run, cmd: list[str]) -> str:
     return normalize_kwin_version(raw)
 
 
-def query_missing_packages(pacman: str, packages=PACMAN_PACKAGES, run=None) -> list[str]:
-    """Read-only pacman -Q. A timeout or failure counts the package as missing."""
-    if not pacman:
+def detect_package_manager(trusted=None) -> tuple[str, str]:
+    """Return (kind, binary) for pacman, dnf, or apt, or ('', '') if none found."""
+    trusted = trusted_binary if trusted is None else trusted
+    for kind, binary in (("pacman", "pacman"), ("dnf", "dnf"), ("apt", "apt-get")):
+        path = trusted(binary)
+        if path:
+            return kind, path
+    return "", ""
+
+
+def query_missing_packages(pm_bin: str, packages=PACMAN_PACKAGES, run=None,
+                           pm_kind: str = "pacman", query_bin: str = "") -> list[str]:
+    """Read-only package presence check for pacman, dnf (rpm), or apt (dpkg-query)."""
+    if not pm_bin:
         return []
     run = _run if run is None else run
     missing: list[str] = []
+    if pm_kind == "dnf":
+        rpm = query_bin or trusted_binary("rpm")
+        if not rpm:
+            return list(packages)
+        for package in packages:
+            try:
+                done = run([rpm, "-q", package], timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                missing.append(package)
+                continue
+            if getattr(done, "returncode", 1) != 0:
+                missing.append(package)
+        return missing
+    if pm_kind == "apt":
+        dpkg = query_bin or trusted_binary("dpkg-query")
+        if not dpkg:
+            return list(packages)
+        for package in packages:
+            try:
+                done = run([dpkg, "-W", "-f=${Status}\n", package], timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                missing.append(package)
+                continue
+            if getattr(done, "returncode", 1) != 0 or "install ok installed" not in (getattr(done, "stdout", "") or ""):
+                missing.append(package)
+        return missing
     for package in packages:
         try:
-            done = run([pacman, "-Q", package], timeout=2)
+            done = run([pm_bin, "-Q", package], timeout=2)
         except (OSError, subprocess.TimeoutExpired):
             missing.append(package)
             continue
@@ -381,19 +454,32 @@ def live_facts(env=None, trusted=None, run=None, libdirs=None,
     """Read-only snapshot. Never installs and never writes configuration."""
     env = os.environ if env is None else env
     trusted = trusted_binary if trusted is None else trusted
-    pacman = trusted("pacman")
+    pm_kind, pm_bin = detect_package_manager(trusted)
+    if pm_kind == "pacman":
+        missing = query_missing_packages(pm_bin, PACMAN_PACKAGES, run=run, pm_kind="pacman")
+    elif pm_kind == "dnf":
+        missing = query_missing_packages(pm_bin, DNF_PACKAGES, run=run, pm_kind="dnf",
+                                         query_bin=trusted("rpm"))
+    elif pm_kind == "apt":
+        missing = query_missing_packages(pm_bin, APT_PACKAGES, run=run, pm_kind="apt",
+                                         query_bin=trusted("dpkg-query"))
+    else:
+        missing = []
     return {
         "root": os.geteuid() == 0,
         "kwin": detect_kwin_version(env, trusted, run, libdirs),
         "plasma": detect_plasma_version(env, trusted, run),
-        "pacman": bool(pacman),
+        "pacman": pm_kind == "pacman",
+        "dnf": pm_kind == "dnf",
+        "apt": pm_kind == "apt",
+        "package_manager": pm_kind,
         "sudo": bool(trusted("sudo")),
         "doas": bool(trusted("doas")),
         "pkexec": bool(trusted("pkexec")),
         "python": shutil.which("python3") is not None,
         "pyqt": _pyqt_importable() if pyqt is None else bool(pyqt),
         "network": _network_open() if network is None else bool(network),
-        "missing_packages": query_missing_packages(pacman, run=run),
+        "missing_packages": missing,
         "installed": installation_present(
             Path(env.get("HOME", str(Path.home()))) if env else None),
     }

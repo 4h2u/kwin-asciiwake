@@ -85,7 +85,7 @@ kwin_version() {
     ver="$(normalize_kwin_version "$raw" || true)"
   fi
   if [[ -z "$ver" ]]; then
-    local dirs="${KWIN_ALPHA_LIBDIRS:-/usr/lib:/usr/lib64:/usr/local/lib}"
+    local dirs="${KWIN_ALPHA_LIBDIRS:-/usr/lib:/usr/lib64:/usr/local/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu}"
     local old_ifs="$IFS"
     IFS=':'
     for dir in $dirs; do
@@ -114,16 +114,24 @@ kwin_version() {
 }
 
 qt6_websockets_available() {
-  local pacman_bin
+  local pacman_bin rpm_bin dpkg_bin
   if pacman_bin="$(trusted_binary pacman)"; then
     if "$pacman_bin" -Q qt6-websockets >/dev/null 2>&1; then
+      return 0
+    fi
+  elif rpm_bin="$(trusted_binary rpm)"; then
+    if "$rpm_bin" -q qt6-qtwebsockets >/dev/null 2>&1; then
+      return 0
+    fi
+  elif dpkg_bin="$(trusted_binary dpkg-query)"; then
+    if "$dpkg_bin" -W -f='${Status}\n' qml6-module-qtwebsockets 2>/dev/null | grep -q "install ok installed"; then
       return 0
     fi
   fi
   if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists Qt6WebSockets >/dev/null 2>&1; then
     return 0
   fi
-  local qml_dirs="${KWIN_ALPHA_QML_DIRS:-/usr/lib/qt6/qml:/usr/lib64/qt6/qml:/usr/local/lib/qt6/qml}"
+  local qml_dirs="${KWIN_ALPHA_QML_DIRS:-/usr/lib/qt6/qml:/usr/lib64/qt6/qml:/usr/local/lib/qt6/qml:/usr/lib/x86_64-linux-gnu/qt6/qml:/usr/lib/aarch64-linux-gnu/qt6/qml}"
   if command -v qtpaths6 >/dev/null 2>&1; then
     qml_dirs="$(qtpaths6 --install-qml 2>/dev/null || true):$qml_dirs"
   elif command -v qmake6 >/dev/null 2>&1; then
@@ -504,14 +512,85 @@ run_pacman_install() {
   rm -f "$log"
 }
 
+detect_package_manager() {
+  if trusted_binary pacman >/dev/null 2>&1; then
+    printf 'pacman\n'
+    return 0
+  fi
+  if trusted_binary dnf >/dev/null 2>&1; then
+    printf 'dnf\n'
+    return 0
+  fi
+  if trusted_binary apt-get >/dev/null 2>&1; then
+    printf 'apt\n'
+    return 0
+  fi
+  return 1
+}
+
+run_dnf_install() {
+  local dnf_bin="$1" helper="${2:-}"
+  shift 2
+  local log rc=0
+  if ! log="$(mktemp "${TMPDIR:-/tmp}/asciiwake-dnf.XXXXXX")"; then
+    installer_error "Cannot create a temporary package-manager log. Check /tmp permissions and free space."
+    return 1
+  fi
+  if [[ -n "$helper" ]]; then
+    "$helper" "$dnf_bin" install -y "$@" 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+  else
+    "$dnf_bin" install -y "$@" 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+  fi
+  if [[ "$rc" -ne 0 ]]; then
+    package_manager_error "$log"
+    rm -f "$log"
+    return "$rc"
+  fi
+  rm -f "$log"
+}
+
+run_apt_install() {
+  local apt_bin="$1" helper="${2:-}"
+  shift 2
+  local log rc=0
+  if ! log="$(mktemp "${TMPDIR:-/tmp}/asciiwake-apt.XXXXXX")"; then
+    installer_error "Cannot create a temporary package-manager log. Check /tmp permissions and free space."
+    return 1
+  fi
+  if [[ -n "$helper" ]]; then
+    "$helper" env DEBIAN_FRONTEND=noninteractive "$apt_bin" update -qq 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+    if [[ "$rc" -eq 0 ]]; then
+      "$helper" env DEBIAN_FRONTEND=noninteractive "$apt_bin" install -y "$@" 2>&1 | tee -a "$log"
+      rc=${PIPESTATUS[0]}
+    fi
+  else
+    DEBIAN_FRONTEND=noninteractive "$apt_bin" update -qq 2>&1 | tee "$log"
+    rc=${PIPESTATUS[0]}
+    if [[ "$rc" -eq 0 ]]; then
+      DEBIAN_FRONTEND=noninteractive "$apt_bin" install -y "$@" 2>&1 | tee -a "$log"
+      rc=${PIPESTATUS[0]}
+    fi
+  fi
+  if [[ "$rc" -ne 0 ]]; then
+    package_manager_error "$log"
+    rm -f "$log"
+    return "$rc"
+  fi
+  rm -f "$log"
+}
+
 # Install all system packages needed for the KWin build, wallpaper runtime and
 # the native PipeWire helper. The project itself still stays under ~/.local;
-# only the distro package manager touches /usr. Arch/EndeavourOS (pacman) are
-# the tested target; other package managers keep the manual instructions.
+# only the distro package manager touches /usr. Supports pacman (Arch/EndeavourOS),
+# dnf (Fedora KDE) and apt-get (Debian/Ubuntu/Kubuntu/KDE Neon).
 ensure_system_dependencies() {
   local dry_run="${1:-0}"
-  local pacman_bin
-  if ! pacman_bin="$(trusted_binary pacman)"; then
+  local pm_kind="" pm_bin=""
+  pm_kind="$(detect_package_manager || true)"
+  if [[ -z "$pm_kind" ]]; then
     local missing=()
     command -v cmake >/dev/null 2>&1 || missing+=(cmake)
     command -v ninja >/dev/null 2>&1 || missing+=(ninja)
@@ -526,38 +605,73 @@ ensure_system_dependencies() {
     if ! qt6_websockets_available; then missing+=(Qt6WebSockets); fi
     if ! command -v cava >/dev/null 2>&1; then missing+=(cava); fi
     if [[ ${#missing[@]} -gt 0 ]]; then
-      echo "Automatic dependency install is implemented for pacman (Arch/EndeavourOS)." >&2
+      echo "Automatic dependency install is implemented for pacman (Arch/EndeavourOS), dnf (Fedora) and apt (Debian/Ubuntu/KDE Neon)." >&2
       echo "Missing system dependencies: ${missing[*]}" >&2
       echo "Install CMake, Ninja, extra-cmake-modules, Git, patchelf, Python 3, Rust, C compiler," >&2
       echo "PipeWire headers, Qt6 WebSockets, Qt6 tools (qdbus6), ImageMagick and Cava" >&2
       echo "with your package manager, then rerun install.sh." >&2
-      installer_error "Required dependencies are missing and automatic installation is unavailable without pacman: ${missing[*]}. Install them manually, then retry."
+      installer_error "Required dependencies are missing and automatic installation is unavailable without pacman, dnf or apt: ${missing[*]}. Install them manually, then retry."
       return 1
     fi
     return 0
   fi
 
-  local -a packages=(
-    cmake ninja extra-cmake-modules git patchelf python
-    plasma-wayland-protocols wayland-protocols vulkan-headers
-    qt6-websockets qt6-tools imagemagick cava
-    rust gcc binutils pkgconf libpipewire pipewire
-    python-pyqt6
-  )
+  local -a packages=()
   local -a missing=()
   local -a elevate=()
-  local pkg
-  for pkg in "${packages[@]}"; do
-    if ! "$pacman_bin" -Q "$pkg" >/dev/null 2>&1; then
-      missing+=("$pkg")
-    fi
-  done
+  local pkg rpm_bin="" dpkg_bin=""
+  if [[ "$pm_kind" == "pacman" ]]; then
+    pm_bin="$(trusted_binary pacman)"
+    packages=(
+      cmake ninja extra-cmake-modules git patchelf python
+      plasma-wayland-protocols wayland-protocols vulkan-headers
+      qt6-websockets qt6-tools imagemagick cava
+      rust gcc binutils pkgconf libpipewire pipewire
+      python-pyqt6
+    )
+    for pkg in "${packages[@]}"; do
+      if ! "$pm_bin" -Q "$pkg" >/dev/null 2>&1; then
+        missing+=("$pkg")
+      fi
+    done
+  elif [[ "$pm_kind" == "dnf" ]]; then
+    pm_bin="$(trusted_binary dnf)"
+    rpm_bin="$(trusted_binary rpm || true)"
+    packages=(
+      cmake ninja-build extra-cmake-modules git patchelf python3
+      plasma-wayland-protocols-devel wayland-protocols-devel vulkan-headers
+      qt6-qtwebsockets qt6-qtwebsockets-devel qt6-qttools ImageMagick cava
+      rust cargo gcc gcc-c++ binutils pkgconf-pkg-config pipewire-devel pipewire
+      python3-pyqt6
+    )
+    for pkg in "${packages[@]}"; do
+      if [[ -z "$rpm_bin" ]] || ! "$rpm_bin" -q "$pkg" >/dev/null 2>&1; then
+        missing+=("$pkg")
+      fi
+    done
+  elif [[ "$pm_kind" == "apt" ]]; then
+    pm_bin="$(trusted_binary apt-get)"
+    dpkg_bin="$(trusted_binary dpkg-query || true)"
+    packages=(
+      cmake ninja-build extra-cmake-modules git patchelf python3 python3-venv
+      plasma-wayland-protocols wayland-protocols libvulkan-dev
+      qml6-module-qtwebsockets qt6-websockets-dev qdbus-qt6 qt6-tools-dev-tools
+      imagemagick cava rustc cargo build-essential binutils pkg-config
+      libpipewire-0.3-dev pipewire python3-pyqt6 python3-pyqt6.qtquick
+    )
+    for pkg in "${packages[@]}"; do
+      if [[ -z "$dpkg_bin" ]] || ! "$dpkg_bin" -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+        missing+=("$pkg")
+      fi
+    done
+  fi
+
   if [[ ${#missing[@]} -eq 0 ]]; then
     echo "System dependencies already installed."
     return 0
   fi
   echo "Missing system dependencies: ${missing[*]}" >&2
-  echo "Installing them with pacman (the installer itself still only writes to ~/.local)..." >&2
+  echo "Installing them with $pm_kind (the installer itself still only writes to ~/.local)..." >&2
   installer_event "stage packages"
   installer_event "packages ${missing[*]}"
   local pkg_name
@@ -565,7 +679,13 @@ ensure_system_dependencies() {
     installer_event "package $pkg_name"
   done
   if [[ "$dry_run" == "1" || "$dry_run" == "--dry-run" ]]; then
-    echo "dry-run: would run: ${elevate[*]:-sudo} $pacman_bin -S --needed --noconfirm ${missing[*]}"
+    if [[ "$pm_kind" == "pacman" ]]; then
+      echo "dry-run: would run: ${elevate[*]:-sudo} $pm_bin -S --needed --noconfirm ${missing[*]}"
+    elif [[ "$pm_kind" == "dnf" ]]; then
+      echo "dry-run: would run: ${elevate[*]:-sudo} $pm_bin install -y ${missing[*]}"
+    else
+      echo "dry-run: would run: ${elevate[*]:-sudo} $pm_bin update -qq && ${elevate[*]:-sudo} $pm_bin install -y ${missing[*]}"
+    fi
     return 0
   fi
   if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
@@ -577,7 +697,17 @@ ensure_system_dependencies() {
       return 1
     fi
   fi
-  if ! run_pacman_install "$pacman_bin" "${elevate[0]:-}" "${missing[@]}"; then
-    return 1
+  if [[ "$pm_kind" == "pacman" ]]; then
+    if ! run_pacman_install "$pm_bin" "${elevate[0]:-}" "${missing[@]}"; then
+      return 1
+    fi
+  elif [[ "$pm_kind" == "dnf" ]]; then
+    if ! run_dnf_install "$pm_bin" "${elevate[0]:-}" "${missing[@]}"; then
+      return 1
+    fi
+  else
+    if ! run_apt_install "$pm_bin" "${elevate[0]:-}" "${missing[@]}"; then
+      return 1
+    fi
   fi
 }

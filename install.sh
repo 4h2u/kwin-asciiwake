@@ -138,6 +138,10 @@ for cmd in cmake ninja git patchelf python3 rustc cc ar pkg-config; do
     installer_error "Required command '$cmd' is missing or not executable. Install it, ensure it is on PATH, then retry."
     if command -v pacman >/dev/null 2>&1; then
       echo "sudo pacman -S --needed cmake ninja extra-cmake-modules git patchelf python plasma-wayland-protocols wayland-protocols vulkan-headers rust gcc binutils pkgconf libpipewire pipewire" >&2
+    elif command -v dnf >/dev/null 2>&1; then
+      echo "sudo dnf install -y cmake ninja-build extra-cmake-modules git patchelf python3 plasma-wayland-protocols-devel wayland-protocols-devel vulkan-headers rust cargo gcc gcc-c++ binutils pkgconf-pkg-config pipewire-devel pipewire" >&2
+    elif command -v apt-get >/dev/null 2>&1; then
+      echo "sudo apt-get install -y cmake ninja-build extra-cmake-modules git patchelf python3 python3-venv plasma-wayland-protocols wayland-protocols libvulkan-dev rustc cargo build-essential binutils pkg-config libpipewire-0.3-dev pipewire" >&2
     else
       echo "install CMake, Ninja, Git, patchelf, Python 3, extra-cmake-modules and Wayland protocol headers with your package manager" >&2
     fi
@@ -153,6 +157,10 @@ if ! pkg-config --exists libpipewire-0.3; then
   installer_error "PipeWire development headers (pkg-config libpipewire-0.3) are missing. Install libpipewire/pipewire development packages, then retry."
   if command -v pacman >/dev/null 2>&1; then
     echo "sudo pacman -S --needed libpipewire pipewire" >&2
+  elif command -v dnf >/dev/null 2>&1; then
+    echo "sudo dnf install -y pipewire-devel pipewire" >&2
+  elif command -v apt-get >/dev/null 2>&1; then
+    echo "sudo apt-get install -y libpipewire-0.3-dev pipewire" >&2
   else
     echo "install the PipeWire development headers with your package manager" >&2
   fi
@@ -169,6 +177,10 @@ fi
 if [[ "$missing" -eq 1 ]]; then
   if command -v pacman >/dev/null 2>&1; then
     echo "sudo pacman -S --needed qt6-websockets qt6-tools python imagemagick python-pyqt6" >&2
+  elif command -v dnf >/dev/null 2>&1; then
+    echo "sudo dnf install -y qt6-qtwebsockets qt6-qtwebsockets-devel qt6-qttools python3 ImageMagick python3-pyqt6" >&2
+  elif command -v apt-get >/dev/null 2>&1; then
+    echo "sudo apt-get install -y qml6-module-qtwebsockets qt6-websockets-dev qdbus-qt6 qt6-tools-dev-tools python3 imagemagick python3-pyqt6 python3-pyqt6.qtquick" >&2
   else
     echo "install Qt6 WebSockets, Qt6 tools (qdbus6), Python and ImageMagick with your package manager" >&2
   fi

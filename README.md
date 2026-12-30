@@ -82,10 +82,17 @@ Just download the repo and run:
 
 From a terminal, `./install.sh --ui` opens the same graphical installer.
 
-The graphical installer needs **PyQt6**. On Arch/EndeavourOS, install it with:
+The graphical installer needs **PyQt6**:
 
 ```bash
+# Arch / EndeavourOS
 sudo pacman -S --needed python-pyqt6
+
+# Fedora KDE
+sudo dnf install -y python3-pyqt6
+
+# Debian / Ubuntu / Kubuntu / KDE Neon
+sudo apt-get install -y python3-pyqt6 python3-pyqt6.qtquick
 ```
 
 The CLI installer can install missing dependencies automatically.
@@ -191,11 +198,11 @@ Or use the graphical installer:
 ./install.sh --ui
 ```
 
-The installer checks the requirements first, installs missing packages on Arch/EndeavourOS through `pacman` using `sudo` or `doas`, and shows progress, logs and errors in the window. The project itself always stays under `~/.local`.
+The installer checks the requirements first, installs missing packages automatically via `pacman` (Arch/EndeavourOS), `dnf` (Fedora KDE) or `apt` (Debian/Ubuntu/Kubuntu/KDE Neon) using `pkexec`, `sudo` or `doas`, and shows progress, logs and errors in the window. The project itself always stays under `~/.local`.
 
 After installation, log out and back in so the patched KWin loads. The installer reloads plasmashell when a Wayland session is active, so the wallpaper and desktop context action appear immediately; use `ASCIIWAKE_NO_PLASMA_RESTART=1` to skip that reload. KWin is not restarted automatically.
 
-**Requirements:** Plasma 6 and KWin, plus a user systemd session. Arch and EndeavourOS are tested; other distributions need equivalent packages for CMake/Ninja, Qt6 WebSockets/Tools, Python, ImageMagick, Cava, Rust and PipeWire. `./install.sh --dry-run` shows what is missing without installing anything.
+**Requirements:** Plasma 6 and KWin, plus a user systemd session. Automatic dependency installation supports Arch/EndeavourOS (`pacman`), Fedora KDE (`dnf`) and Debian/Ubuntu/Kubuntu/KDE Neon (`apt`); other distributions need equivalent packages for CMake/Ninja, Qt6 WebSockets/Tools, Python, ImageMagick, Cava, Rust and PipeWire. `./install.sh --dry-run` shows what is missing without installing anything.
 
 
 ## 🌸 Updates
