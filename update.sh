@@ -259,6 +259,26 @@ if [[ "$need_kwin_rebuild" -eq 0 && "$need_install" -eq 0 && "$need_wall" -eq 0 
   exit 0
 fi
 
+# Preflight: before mutating any installed files, verify that
+# plasma-plasmashell.service is active (not a manually spawned plasmashell).
+# Never silently kill a manual plasmashell; abort with distinct exit code 42.
+if [[ "$CHECK" -eq 0 && "${ASCIIWAKE_SKIP_PLASMA_PREFLIGHT:-0}" != 1 ]]; then
+  if [[ "$need_wall" -eq 1 || "$need_kwin_rebuild" -eq 1 || "$need_install" -eq 1 ]]; then
+    if command -v systemctl >/dev/null 2>&1; then
+      if ! systemctl --user is-active --quiet plasma-plasmashell.service 2>/dev/null; then
+        manual_pid="$(pgrep -u "${EUID:-$(id -u)}" -x plasmashell 2>/dev/null | head -n1 || true)"
+        if [[ -n "$manual_pid" ]]; then
+          echo "ASCIIWAKE_PREFLIGHT_PLASMA_MANUAL: plasmashell (PID $manual_pid) is running outside systemd (plasma-plasmashell.service is inactive)." >&2
+        else
+          echo "ASCIIWAKE_PREFLIGHT_PLASMA_INACTIVE: plasma-plasmashell.service is inactive." >&2
+        fi
+        echo "No files were modified. Stop the manual plasmashell, start plasma-plasmashell.service via systemd, and retry the update." >&2
+        exit 42
+      fi
+    fi
+  fi
+fi
+
 if [[ "$need_kwin_rebuild" -eq 1 || "$need_install" -eq 1 ]]; then
   # install.sh verifies files, starts services, reloads plasmashell when needed
   # and commits markers only after those steps succeed. --rebuild is required

@@ -2932,11 +2932,20 @@ Item {
                 Item { Layout.fillWidth: true }
                 AppButton { text: backend.updateCanApply ? "Later" : "Close"; enabled: !backend.updateRunning; onClicked: if (!backend.updateRunning) updatePopup.close() }
                 AppButton {
+                    id: fixPlasmaRetryButton
+                    objectName: "FixPlasmaRetryButton"
+                    text: "Fix Plasma & Retry"
+                    selected: true
+                    visible: backend.updateNeedsPlasmaFix
+                    enabled: !backend.updateRunning && backend.updateNeedsPlasmaFix
+                    onClicked: backend.fixPlasmaAndRetryUpdate()
+                }
+                AppButton {
                     id: updateNowButton
                     text: "Update now"
                     selected: true
-                    visible: backend.updateCanApply
-                    enabled: !backend.updateRunning && backend.updateCanApply
+                    visible: backend.updateCanApply && !backend.updateNeedsPlasmaFix
+                    enabled: !backend.updateRunning && backend.updateCanApply && !backend.updateNeedsPlasmaFix
                     onClicked: {
                         if (!backend.applyUpdate()) {
                             root.showResult("ASCII Wake updater not found")

@@ -386,7 +386,7 @@ exit 0
 EOF
 chmod 755 "$BIN/systemctl"
 set +e
-run_update "$home" "$repo" > "$AW_TEST_LOG/out" 2> "$AW_TEST_LOG/err"
+ASCIIWAKE_SKIP_PLASMA_PREFLIGHT=1 run_update "$home" "$repo" > "$AW_TEST_LOG/out" 2> "$AW_TEST_LOG/err"
 roll_rc=$?
 set -e
 [[ "$roll_rc" -ne 0 ]] || fail "plasma failure was treated as success"

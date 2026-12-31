@@ -314,6 +314,7 @@ class Backend(QObject):
         self._update_available = False
         self._update_can_apply = False
         self._update_applied = False
+        self._update_needs_plasma_fix = False
         self._update_summary = ""
         self._update_stage = ""
         self._update_progress = 0.0
@@ -483,6 +484,10 @@ class Backend(QObject):
     @pyqtProperty(bool, notify=updateAvailableChanged)
     def updateRunning(self) -> bool:
         return self._update_running
+
+    @pyqtProperty(bool, notify=updateAvailableChanged)
+    def updateNeedsPlasmaFix(self) -> bool:
+        return self._update_needs_plasma_fix
 
     def _emit_update_changed(self) -> None:
         try:
@@ -697,6 +702,7 @@ class Backend(QObject):
                     full_rebuild = False
                 with self._update_lock:
                     self._update_applied = True
+                    self._update_needs_plasma_fix = False
                     self._update_can_apply = False
                     self._update_available = True
                     self._update_progress = 1.0
@@ -706,10 +712,23 @@ class Backend(QObject):
                         if full_rebuild
                         else "Update completed successfully. KWin was not restarted by the updater."
                     )
+            elif code == 42:
+                with self._update_lock:
+                    self._update_available = True
+                    self._update_can_apply = True
+                    self._update_needs_plasma_fix = True
+                    self._update_progress = 0.0
+                    self._update_stage = "Preflight failed"
+                    self._update_summary = (
+                        "Update stopped before modifying any files: plasmashell is running outside systemd "
+                        "(plasma-plasmashell.service is inactive). Click 'Fix Plasma & Retry' to stop the "
+                        f"manual plasmashell, start plasma-plasmashell.service, and retry. Log: {log_path}"
+                    )
             else:
                 with self._update_lock:
                     self._update_available = True
                     self._update_can_apply = True
+                    self._update_needs_plasma_fix = False
                     self._update_progress = 0.0
                     self._update_stage = ""
                     self._update_summary = f"Update failed with exit {code}. See {log_path} for the actual output."
@@ -724,6 +743,63 @@ class Backend(QObject):
             with self._update_lock:
                 self._update_running = False
             self._emit_update_changed()
+
+    @pyqtSlot(result=bool)
+    def fixPlasmaAndRetryUpdate(self) -> bool:
+        """Explicit user-confirmed recovery: stop manual plasmashell, start systemd service, retry update."""
+        with self._update_lock:
+            if self._update_running:
+                return False
+            self._update_running = True
+            self._update_needs_plasma_fix = False
+            self._update_progress = 0.05
+            self._update_stage = "Restarting Plasma via systemd…"
+            self._update_summary = "Stopping manual plasmashell and starting plasma-plasmashell.service…"
+        self._emit_update_changed()
+
+        def worker() -> None:
+            log_path = update_log_path()
+            try:
+                append_update_log(log_path, "plasma-fix", "User confirmed manual plasmashell -> systemd recovery")
+                subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "plasmashell"],
+                               capture_output=True, text=True, timeout=5, check=False)
+                time.sleep(0.5)
+                start = subprocess.run(["systemctl", "--user", "start", "plasma-plasmashell.service"],
+                                       capture_output=True, text=True, timeout=20, check=False)
+                append_update_log(log_path, "plasma-fix", f"systemctl start rc={start.returncode} {start.stderr.strip()}")
+                active = False
+                for _ in range(20):
+                    chk = subprocess.run(["systemctl", "--user", "is-active", "--quiet", "plasma-plasmashell.service"],
+                                         timeout=5, check=False)
+                    if chk.returncode == 0:
+                        active = True
+                        break
+                    time.sleep(0.25)
+                if not active:
+                    with self._update_lock:
+                        self._update_running = False
+                        self._update_needs_plasma_fix = True
+                        self._update_progress = 0.0
+                        self._update_stage = "Plasma restart failed"
+                        self._update_summary = (
+                            f"Could not start plasma-plasmashell.service via systemd. See {log_path}."
+                        )
+                    self._emit_update_changed()
+                    return
+                with self._update_lock:
+                    self._update_running = False
+                self.applyUpdate()
+            except (OSError, subprocess.SubprocessError) as exc:
+                with self._update_lock:
+                    self._update_running = False
+                    self._update_needs_plasma_fix = True
+                    self._update_progress = 0.0
+                    self._update_stage = "Plasma restart failed"
+                    self._update_summary = f"Plasma recovery failed: {exc}. See {log_path}."
+                self._emit_update_changed()
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True
 
     @pyqtSlot(result=bool)
     def applyUpdate(self) -> bool:
@@ -1629,7 +1705,7 @@ def main() -> int:
     QTimer.singleShot(50, view.requestActivate)
     raise_target["view"] = view
     raise_target["backend"] = backend
-    stamp_paths = [Path(__file__).resolve(), qml.resolve()]
+    stamp_paths = [Path(__file__).resolve(), qml.resolve(), HOME / ".local/share/kwin-alpha/rev"]
     startup_stamps = []
     for p in stamp_paths:
         try:
